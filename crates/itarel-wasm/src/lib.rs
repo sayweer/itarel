@@ -1,0 +1,197 @@
+//! itarel kripto çekirdeğinin tarayıcı bağlamaları (wasm-bindgen).
+//!
+//! JS tarafı bayt dizileriyle konuşur; adres/strkey işleri TS SDK'dadır.
+//! Çoklu değerler bitişik dizilerle geçer: `mpks` 192'nin, `c1s`/`c2s` 48'in katı.
+
+use itarel_crypto::client::{self, KeyShare};
+use itarel_crypto::consts::{G1_COMPRESSED, G2_UNCOMPRESSED};
+use itarel_crypto::header::Header;
+use itarel_crypto::identity::network_id;
+use itarel_crypto::payload::{Content as CContent, Kind};
+use itarel_crypto::Identity;
+use rand_core::OsRng;
+use wasm_bindgen::prelude::*;
+
+fn arr<const N: usize>(b: &[u8], what: &str) -> Result<[u8; N], JsError> {
+    b.try_into().map_err(|_| JsError::new(&format!("{what}: {N} bayt bekleniyordu, {} geldi", b.len())))
+}
+
+fn chunks<const N: usize>(b: &[u8], what: &str) -> Result<Vec<[u8; N]>, JsError> {
+    if b.is_empty() || b.len() % N != 0 {
+        return Err(JsError::new(&format!("{what}: {N} baytın katı olmalı")));
+    }
+    Ok(b.chunks_exact(N).map(|c| c.try_into().expect("tam parça")).collect())
+}
+
+fn identity(passphrase: &str, engine_id: &[u8], policy_id: &[u8]) -> Result<Identity, JsError> {
+    Ok(Identity::new(&network_id(passphrase), &arr(engine_id, "engine_id")?, &arr(policy_id, "policy_id")?))
+}
+
+fn err(e: itarel_crypto::Error) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+#[wasm_bindgen(js_name = keyId)]
+pub fn key_id(mpk: &[u8]) -> Result<Vec<u8>, JsError> {
+    Ok(itarel_crypto::key_id(&arr::<G2_UNCOMPRESSED>(mpk, "mpk")?).to_vec())
+}
+
+#[wasm_bindgen]
+pub struct Encrypted {
+    header: Vec<u8>,
+    sealed: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl Encrypted {
+    #[wasm_bindgen(getter)]
+    pub fn header(&self) -> Vec<u8> {
+        self.header.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn sealed(&self) -> Vec<u8> {
+        self.sealed.clone()
+    }
+}
+
+/// İçeriği şifreler. `kind`: 0 metin, 1 dosya.
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn encrypt(
+    network_passphrase: &str,
+    engine_id: &[u8],
+    policy_id: &[u8],
+    mpks: &[u8],
+    threshold: u8,
+    kind: u8,
+    name: &str,
+    mime: &str,
+    data: &[u8],
+) -> Result<Encrypted, JsError> {
+    let id = identity(network_passphrase, engine_id, policy_id)?;
+    let mpks = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?;
+    let kind = match kind {
+        0 => Kind::Text,
+        1 => Kind::File,
+        _ => return Err(JsError::new("kind 0 ya da 1 olmalı")),
+    };
+    let content = CContent { kind, name: name.into(), mime: mime.into(), data: data.to_vec() };
+    let (header, sealed) = client::encrypt(&mut OsRng, &mpks, threshold, &id, &content).map_err(err)?;
+    Ok(Encrypted { header, sealed })
+}
+
+#[wasm_bindgen]
+pub struct HeaderInfo {
+    threshold: u8,
+    key_ids: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl HeaderInfo {
+    #[wasm_bindgen(getter)]
+    pub fn threshold(&self) -> u8 {
+        self.threshold
+    }
+    /// Bitişik 32 baytlık key_id'ler, başlıktaki sırayla.
+    #[wasm_bindgen(getter, js_name = keyIds)]
+    pub fn key_ids(&self) -> Vec<u8> {
+        self.key_ids.clone()
+    }
+}
+
+#[wasm_bindgen(js_name = headerInfo)]
+pub fn header_info(header: &[u8]) -> Result<HeaderInfo, JsError> {
+    let h = Header::decode(header).map_err(err)?;
+    Ok(HeaderInfo { threshold: h.threshold, key_ids: h.key_ids.concat() })
+}
+
+/// Tek kullanımlık oturum anahtarı.
+#[wasm_bindgen]
+pub struct Session(client::Session);
+
+#[wasm_bindgen]
+impl Session {
+    #[wasm_bindgen(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Session {
+        Session(client::Session::generate(&mut OsRng))
+    }
+
+    #[wasm_bindgen(js_name = fromBytes)]
+    pub fn from_bytes(b: &[u8]) -> Result<Session, JsError> {
+        Ok(Session(client::Session::from_bytes(&arr(b, "session")?).map_err(err)?))
+    }
+
+    #[wasm_bindgen(js_name = toBytes)]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.0.to_bytes().to_vec()
+    }
+
+    #[wasm_bindgen(js_name = publicKey)]
+    pub fn public_key(&self) -> Vec<u8> {
+        self.0.public_key().to_vec()
+    }
+
+    /// Sunucu yanıtlarıyla içeriği çözer. `indices[i]` payın başlıktaki konumu;
+    /// `mpks`, `c1s`, `c2s` aynı sırayla bitişik.
+    #[allow(clippy::too_many_arguments)]
+    pub fn decrypt(
+        &self,
+        network_passphrase: &str,
+        engine_id: &[u8],
+        policy_id: &[u8],
+        header: &[u8],
+        sealed: &[u8],
+        indices: &[u8],
+        mpks: &[u8],
+        c1s: &[u8],
+        c2s: &[u8],
+    ) -> Result<Content, JsError> {
+        let id = identity(network_passphrase, engine_id, policy_id)?;
+        let mpks = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?;
+        let c1s = chunks::<G1_COMPRESSED>(c1s, "c1s")?;
+        let c2s = chunks::<G1_COMPRESSED>(c2s, "c2s")?;
+        if [mpks.len(), c1s.len(), c2s.len()].iter().any(|&l| l != indices.len()) {
+            return Err(JsError::new("pay dizilerinin uzunlukları farklı"));
+        }
+        let shares = (0..indices.len())
+            .map(|i| {
+                Ok(KeyShare {
+                    index: indices[i],
+                    usk: self.0.open_key_share(&c1s[i], &c2s[i]).map_err(err)?,
+                    mpk: mpks[i],
+                })
+            })
+            .collect::<Result<Vec<_>, JsError>>()?;
+        let c = client::decrypt(header, sealed, &id, &shares).map_err(err)?;
+        Ok(Content { kind: c.kind as u8, name: c.name, mime: c.mime, data: c.data })
+    }
+}
+
+#[wasm_bindgen]
+pub struct Content {
+    kind: u8,
+    name: String,
+    mime: String,
+    data: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl Content {
+    #[wasm_bindgen(getter)]
+    pub fn kind(&self) -> u8 {
+        self.kind
+    }
+    #[wasm_bindgen(getter)]
+    pub fn name(&self) -> String {
+        self.name.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn mime(&self) -> String {
+        self.mime.clone()
+    }
+    #[wasm_bindgen(getter)]
+    pub fn data(&self) -> Vec<u8> {
+        self.data.clone()
+    }
+}

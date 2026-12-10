@@ -1,0 +1,68 @@
+// WASM bağlamalarının gerçek sunucu anahtarlarıyla çevrimdışı gidiş-dönüş testi.
+// Sunucu tarafı `itarel-keyserver keygen` ve `derive` (blst) ile üretilir.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
+import init, { encrypt, headerInfo, keyId, Session } from "../wasm/itarel.js";
+
+const root = fileURLToPath(new URL("../../..", import.meta.url));
+const ks = `${root}target/release/itarel-keyserver`;
+const PASS = "Test SDF Network ; September 2015";
+const ENGINE_STR = "CASZAP6FWUMUU6ZVIY4TZOO6MVUIJLVQ24FMRL3XZKW3H3T33WXSHQK5";
+// Strkey çözme SDK'nın işi; burada sabit bayt yeterli, sunucuya strkey veriyoruz.
+const ENGINE = Buffer.from("25903fc5b5194a7b3546393cb9de656884aeb0d70ac8af77caadb3ee7bddaf23", "hex");
+
+const hex = (b) => Buffer.from(b).toString("hex");
+const unhex = (s) => Uint8Array.from(Buffer.from(s, "hex"));
+const concat = (arrs) => Uint8Array.from(Buffer.concat(arrs.map((a) => Buffer.from(a))));
+
+await init({ module_or_path: readFileSync(new URL("../wasm/itarel_bg.wasm", import.meta.url)) });
+
+test("keyserver ikilisi derlenmiş olmalı", () => {
+  assert.ok(existsSync(ks), "önce: cargo build --release -p itarel-keyserver");
+});
+
+test("WASM şifrele → blst sunucu payları → WASM çöz", () => {
+  const servers = [0, 1, 2].map(() => JSON.parse(execFileSync(ks, ["keygen"], { stdio: ["ignore", "pipe", "ignore"] }).toString()));
+  const mpks = servers.map((s) => unhex(s.mpk));
+  const policy = randomBytes(32);
+  const secret = "WASM gidiş-dönüş: şifre 4417";
+
+  const enc = encrypt(PASS, ENGINE, policy, concat(mpks), 2, 0, "", "text/plain", new TextEncoder().encode(secret));
+  const info = headerInfo(enc.header);
+  assert.equal(info.threshold, 2);
+  assert.equal(hex(info.keyIds.slice(32, 64)), servers[1].key_id);
+  assert.equal(hex(keyId(mpks[2])), servers[2].key_id);
+
+  const session = new Session();
+  const pick = [0, 2];
+  const replies = pick.map((i) =>
+    JSON.parse(
+      execFileSync(ks, ["derive", PASS, ENGINE_STR, hex(policy), hex(session.publicKey())], {
+        env: { ...process.env, ITAREL_MSK: servers[i].msk },
+      }).toString(),
+    ),
+  );
+  const content = session.decrypt(
+    PASS, ENGINE, policy, enc.header, enc.sealed,
+    Uint8Array.from(pick),
+    concat(pick.map((i) => mpks[i])),
+    concat(replies.map((r) => unhex(r.c1))),
+    concat(replies.map((r) => unhex(r.c2))),
+  );
+  assert.equal(content.kind, 0);
+  assert.equal(new TextDecoder().decode(content.data), secret);
+
+  // Oturum baytlarından yeniden kurulan oturum da açar.
+  const again = Session.fromBytes(session.toBytes());
+  assert.equal(hex(again.publicKey()), hex(session.publicKey()));
+
+  // Tek pay yetmez.
+  assert.throws(() =>
+    session.decrypt(PASS, ENGINE, policy, enc.header, enc.sealed, Uint8Array.from([0]),
+      mpks[0], unhex(replies[0].c1), unhex(replies[0].c2)),
+  );
+});

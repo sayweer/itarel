@@ -48,11 +48,34 @@ fn keygen() {
     eprintln!("msk gizlidir: yalnızca sunucunun ortamında saklayın. mpk ve pop Registry kaydı içindir.");
 }
 
+/// Geliştirici/hata ayıklama: zincire bakmadan bir oturum anahtarı için pay üretir.
+/// `derive <ağ parolası> <engine C…> <politika hex> <oturum pk hex>` (msk ortamdan).
+fn derive(args: &[String]) -> Result<()> {
+    let [passphrase, engine, policy, spk] = args else {
+        bail!("kullanım: derive <ağ parolası> <engine> <politika hex> <oturum pk hex>")
+    };
+    let policy: [u8; 32] = hex::decode(policy)?.try_into().map_err(|_| anyhow::anyhow!("politika 32 bayt"))?;
+    let spk: [u8; 48] = hex::decode(spk)?.try_into().map_err(|_| anyhow::anyhow!("oturum pk 48 bayt"))?;
+    let id = itarel_crypto::Identity::new(
+        &itarel_crypto::identity::network_id(passphrase),
+        &chain::parse_contract(engine)?,
+        &policy,
+    );
+    let (c1, c2) = load_msk()?.respond(&id, &spk, &mut OsRng)?;
+    println!("{}", serde_json::json!({ "c1": hex::encode(c1), "c2": hex::encode(c2) }));
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("keygen") {
-        keygen();
-        return Ok(());
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("keygen") => {
+            keygen();
+            return Ok(());
+        }
+        Some("derive") => return derive(&args[2..]),
+        _ => {}
     }
 
     tracing_subscriber::fmt()

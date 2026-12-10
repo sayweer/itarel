@@ -1,0 +1,22 @@
+{
+  "name": "@itarel/crypto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "itarel kripto çekirdeği (Rust → WASM). Kaynak: crates/itarel-wasm",
+  "type": "module",
+  "main": "./wasm/itarel.js",
+  "types": "./wasm/itarel.d.ts",
+  "exports": {
+    ".": {
+      "types": "./wasm/itarel.d.ts",
+      "default": "./wasm/itarel.js"
+    },
+    "./itarel_bg.wasm": "./wasm/itarel_bg.wasm"
+  },
+  "files": ["wasm"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "wasm-pack build ../../crates/itarel-wasm --profile wasm-release --target web --out-dir ../../packages/crypto/wasm --out-name itarel && rm -f wasm/.gitignore wasm/package.json",
+    "test": "node --test test/"
+  }
+}

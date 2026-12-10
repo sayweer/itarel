@@ -1,0 +1,31 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_content_free: (a: number, b: number) => void;
+export const __wbg_encrypted_free: (a: number, b: number) => void;
+export const __wbg_headerinfo_free: (a: number, b: number) => void;
+export const __wbg_session_free: (a: number, b: number) => void;
+export const content_data: (a: number) => [number, number];
+export const content_kind: (a: number) => number;
+export const content_mime: (a: number) => [number, number];
+export const content_name: (a: number) => [number, number];
+export const encrypt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number];
+export const encrypted_header: (a: number) => [number, number];
+export const encrypted_sealed: (a: number) => [number, number];
+export const headerInfo: (a: number, b: number) => [number, number, number];
+export const headerinfo_keyIds: (a: number) => [number, number];
+export const headerinfo_threshold: (a: number) => number;
+export const keyId: (a: number, b: number) => [number, number, number, number];
+export const session_decrypt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
+export const session_fromBytes: (a: number, b: number) => [number, number, number];
+export const session_new: () => number;
+export const session_publicKey: (a: number) => [number, number];
+export const session_toBytes: (a: number) => [number, number];
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_start: () => void;

@@ -24,3 +24,9 @@ lto = true
 # Anahtar sunucusu sözleşme değil; hız için tam optimizasyon
 [profile.release.package.itarel-keyserver]
 opt-level = 3
+
+# Tarayıcı WASM paketi: pairing hızı için tam optimizasyon, wasm-bindgen için semboller korunur
+[profile.wasm-release]
+inherits = "release"
+opt-level = 3
+strip = false
