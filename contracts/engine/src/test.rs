@@ -1,0 +1,385 @@
+extern crate std;
+
+use crate::{BlobRef, Cond, Content, Engine, EngineClient, Error, GRANT_LEDGERS, MAX_INLINE};
+use soroban_sdk::testutils::{Address as _, IssuerFlags, Ledger};
+use soroban_sdk::token::StellarAssetClient;
+use soroban_sdk::{contract, contractimpl, symbol_short, vec, Address, Bytes, BytesN, Env, String, Symbol, Vec};
+
+/// OZ `stellar-access` arayüzünü taklit eden basit rol kaydı.
+#[contract]
+struct Roles;
+
+#[contractimpl]
+impl Roles {
+    pub fn grant_role(env: Env, account: Address, role: Symbol) {
+        env.storage().persistent().set(&(account, role), &0u32);
+    }
+    pub fn revoke_role(env: Env, account: Address, role: Symbol) {
+        env.storage().persistent().remove(&(account, role));
+    }
+    pub fn has_role(env: Env, account: Address, role: Symbol) -> Option<u32> {
+        env.storage().persistent().get(&(account, role))
+    }
+}
+
+/// `has_role` her zaman panikleyen kötü bir kayıt.
+#[contract]
+struct Broken;
+
+#[contractimpl]
+impl Broken {
+    pub fn has_role(_env: Env, _account: Address, _role: Symbol) -> Option<u32> {
+        panic!("kırık")
+    }
+}
+
+struct Setup {
+    env: Env,
+    engine: EngineClient<'static>,
+    creator: Address,
+}
+
+fn setup() -> Setup {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_000_000);
+    env.ledger().set_sequence_number(100);
+    let id = env.register(Engine, ());
+    let engine = EngineClient::new(&env, &id);
+    let creator = Address::generate(&env);
+    Setup { env, engine, creator }
+}
+
+fn header(env: &Env) -> Bytes {
+    Bytes::from_slice(env, &[7u8; 294])
+}
+
+fn inline(env: &Env) -> Content {
+    Content::Inline(Bytes::from_slice(env, b"muhurlu-icerik-0123456789"))
+}
+
+fn salt(env: &Env, n: u8) -> BytesN<32> {
+    BytesN::from_array(env, &[n; 32])
+}
+
+fn spk(env: &Env) -> BytesN<48> {
+    BytesN::from_array(env, &[3u8; 48])
+}
+
+impl Setup {
+    fn create(&self, rule: Vec<Vec<Cond>>) -> BytesN<32> {
+        self.engine.create(
+            &self.creator,
+            &salt(&self.env, 1),
+            &rule,
+            &header(&self.env),
+            &inline(&self.env),
+            &String::from_str(&self.env, "yalnızca üyeler"),
+        )
+    }
+
+    fn try_open(&self, id: &BytesN<32>, who: &Address, clause: u32) -> Result<(), Error> {
+        match self.engine.try_request(id, who, &spk(&self.env), &clause) {
+            Ok(Ok(_)) => Ok(()),
+            Err(Ok(e)) => Err(e),
+            other => panic!("beklenmeyen sonuç: {other:?}"),
+        }
+    }
+}
+
+fn one(env: &Env, c: Cond) -> Vec<Vec<Cond>> {
+    vec![env, vec![env, c]]
+}
+
+#[test]
+fn policy_id_is_bound_to_creator_and_salt() {
+    let s = setup();
+    let other = Address::generate(&s.env);
+    let a = s.engine.policy_id(&s.creator, &salt(&s.env, 1));
+    assert_eq!(a, s.engine.policy_id(&s.creator, &salt(&s.env, 1)));
+    assert_ne!(a, s.engine.policy_id(&other, &salt(&s.env, 1)));
+    assert_ne!(a, s.engine.policy_id(&s.creator, &salt(&s.env, 2)));
+    let id = s.create(one(&s.env, Cond::TimeAfter(0)));
+    assert_eq!(id, a);
+}
+
+#[test]
+fn create_stores_policy_and_rejects_duplicates() {
+    let s = setup();
+    let id = s.create(one(&s.env, Cond::TimeAfter(0)));
+    let p = s.engine.get(&id);
+    assert_eq!(p.creator, s.creator);
+    assert_eq!(p.created_at, 1_000_000);
+    assert!(!p.removed);
+    assert_eq!(p.opens, 0);
+    let dup = s.engine.try_create(
+        &s.creator,
+        &salt(&s.env, 1),
+        &one(&s.env, Cond::TimeAfter(0)),
+        &header(&s.env),
+        &inline(&s.env),
+        &String::from_str(&s.env, ""),
+    );
+    assert_eq!(dup, Err(Ok(Error::Exists)));
+}
+
+#[test]
+fn rule_validation() {
+    let s = setup();
+    let e = &s.env;
+    let bad: [Vec<Vec<Cond>>; 5] = [
+        vec![e],
+        vec![e, vec![e]],
+        {
+            let mut r = vec![e];
+            for _ in 0..5 {
+                r.push_back(vec![e, Cond::TimeAfter(0)]);
+            }
+            r
+        },
+        one(e, Cond::Balance(Address::generate(e), 0)),
+        one(e, Cond::AnyOf(vec![e])),
+    ];
+    for rule in bad.iter() {
+        let r = s.engine.try_create(&s.creator, &salt(e, 9), rule, &header(e), &inline(e), &String::from_str(e, ""));
+        assert_eq!(r, Err(Ok(Error::InvalidRule)));
+    }
+}
+
+#[test]
+fn size_limits() {
+    let s = setup();
+    let e = &s.env;
+    let rule = one(e, Cond::TimeAfter(0));
+    let note = String::from_str(e, "");
+    let big = Content::Inline(Bytes::from_slice(e, &[0u8; MAX_INLINE as usize + 1]));
+    assert_eq!(s.engine.try_create(&s.creator, &salt(e, 2), &rule, &header(e), &big, &note), Err(Ok(Error::TooLarge)));
+    let empty = Content::Inline(Bytes::new(e));
+    assert_eq!(
+        s.engine.try_create(&s.creator, &salt(e, 2), &rule, &header(e), &empty, &note),
+        Err(Ok(Error::InvalidContent))
+    );
+    assert_eq!(
+        s.engine.try_create(&s.creator, &salt(e, 2), &rule, &Bytes::new(e), &inline(e), &note),
+        Err(Ok(Error::TooLarge))
+    );
+    let blob = Content::Blob(BlobRef { sha256: BytesN::from_array(e, &[1; 32]), size: 25_000_000 });
+    s.engine.create(&s.creator, &salt(e, 3), &rule, &header(e), &blob, &note);
+}
+
+#[test]
+fn time_window() {
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create(vec![e, vec![e, Cond::TimeAfter(2_000_000), Cond::TimeBefore(3_000_000)]]);
+    assert_eq!(s.try_open(&id, &reader, 0), Err(Error::NotAllowed));
+    e.ledger().set_timestamp(2_000_000);
+    assert_eq!(s.try_open(&id, &reader, 0), Ok(()));
+    e.ledger().set_timestamp(3_000_000);
+    assert_eq!(s.try_open(&id, &reader, 0), Err(Error::NotAllowed));
+}
+
+#[test]
+fn token_balance() {
+    let s = setup();
+    let e = &s.env;
+    let issuer = Address::generate(e);
+    let sac = e.register_stellar_asset_contract_v2(issuer);
+    let tok = sac.address();
+    let holder = Address::generate(e);
+    let poor = Address::generate(e);
+    StellarAssetClient::new(e, &tok).mint(&holder, &100);
+    StellarAssetClient::new(e, &tok).mint(&poor, &99);
+    let id = s.create(one(e, Cond::Balance(tok.clone(), 100)));
+    assert_eq!(s.try_open(&id, &holder, 0), Ok(()));
+    assert_eq!(s.try_open(&id, &poor, 0), Err(Error::NotAllowed));
+    // Trustline'ı olmayan adres: SAC hata verir, sonuç "sağlanmadı".
+    assert_eq!(s.try_open(&id, &Address::generate(e), 0), Err(Error::NotAllowed));
+}
+
+#[test]
+fn asset_authorization_follows_issuer() {
+    let s = setup();
+    let e = &s.env;
+    let issuer = Address::generate(e);
+    let sac = e.register_stellar_asset_contract_v2(issuer);
+    // AUTH_REQUIRED + AUTH_REVOCABLE: rozet/üyelik varlığı gibi davranır.
+    sac.issuer().set_flag(IssuerFlags::RequiredFlag);
+    sac.issuer().set_flag(IssuerFlags::RevocableFlag);
+    let tok = sac.address();
+    let admin = StellarAssetClient::new(e, &tok);
+    let member = Address::generate(e);
+    let outsider = Address::generate(e);
+    admin.set_authorized(&member, &true);
+    let id = s.create(one(e, Cond::Authorized(tok.clone())));
+    assert_eq!(s.try_open(&id, &member, 0), Ok(()));
+    assert_eq!(s.try_open(&id, &outsider, 0), Err(Error::NotAllowed));
+    admin.set_authorized(&member, &false);
+    assert_eq!(s.try_open(&id, &member, 0), Err(Error::NotAllowed));
+}
+
+#[test]
+fn role_grant_and_revoke() {
+    let s = setup();
+    let e = &s.env;
+    let roles_id = e.register(Roles, ());
+    let roles = RolesClient::new(e, &roles_id);
+    let member = Address::generate(e);
+    let role = symbol_short!("member");
+    let id = s.create(one(e, Cond::Role(roles_id.clone(), role.clone())));
+    assert_eq!(s.try_open(&id, &member, 0), Err(Error::NotAllowed));
+    roles.grant_role(&member, &role);
+    assert_eq!(s.try_open(&id, &member, 0), Ok(()));
+    roles.revoke_role(&member, &role);
+    assert_eq!(s.try_open(&id, &member, 0), Err(Error::NotAllowed));
+}
+
+#[test]
+fn broken_or_missing_role_contract_denies() {
+    let s = setup();
+    let e = &s.env;
+    let broken = e.register(Broken, ());
+    let id = s.create(vec![
+        e,
+        vec![e, Cond::Role(broken, symbol_short!("x"))],
+        vec![e, Cond::TimeAfter(0)],
+    ]);
+    let reader = Address::generate(e);
+    assert_eq!(s.try_open(&id, &reader, 0), Err(Error::NotAllowed));
+    // Diğer dal etkilenmez.
+    assert_eq!(s.try_open(&id, &reader, 1), Ok(()));
+    assert_eq!(s.try_open(&id, &reader, 2), Err(Error::BadClause));
+}
+
+#[test]
+fn address_list_and_dnf() {
+    let s = setup();
+    let e = &s.env;
+    let alice = Address::generate(e);
+    let bob = Address::generate(e);
+    let eve = Address::generate(e);
+    let id = s.create(vec![
+        e,
+        vec![e, Cond::AnyOf(vec![e, alice.clone()])],
+        vec![e, Cond::AnyOf(vec![e, bob.clone()]), Cond::TimeAfter(5_000_000)],
+    ]);
+    assert_eq!(s.try_open(&id, &alice, 0), Ok(()));
+    assert_eq!(s.try_open(&id, &bob, 0), Err(Error::NotAllowed));
+    assert_eq!(s.try_open(&id, &bob, 1), Err(Error::NotAllowed));
+    e.ledger().set_timestamp(5_000_000);
+    assert_eq!(s.try_open(&id, &bob, 1), Ok(()));
+    assert_eq!(s.try_open(&id, &eve, 0), Err(Error::NotAllowed));
+    assert_eq!(s.try_open(&id, &eve, 1), Err(Error::NotAllowed));
+}
+
+#[test]
+fn creator_can_always_open() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.create(one(e, Cond::AnyOf(vec![e, Address::generate(e)])));
+    assert_eq!(s.try_open(&id, &s.creator, 0), Ok(()));
+    assert_eq!(s.engine.get(&id).opens, 0);
+}
+
+#[test]
+fn grant_lifecycle_and_counter() {
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create(one(e, Cond::TimeAfter(0)));
+    assert_eq!(s.engine.grant(&id, &reader), None);
+
+    let g = s.engine.request(&id, &reader, &spk(e), &0);
+    assert_eq!(g.expires_ledger, 100 + GRANT_LEDGERS);
+    assert_eq!(s.engine.grant(&id, &reader), Some(g));
+    assert_eq!(s.engine.get(&id).opens, 1);
+
+    // Geçerli Grant varken tekrar istemek sayacı artırmaz, oturum anahtarını yeniler.
+    let spk2 = BytesN::from_array(e, &[4u8; 48]);
+    s.engine.request(&id, &reader, &spk2, &0);
+    assert_eq!(s.engine.get(&id).opens, 1);
+    assert_eq!(s.engine.grant(&id, &reader).unwrap().session_pk, spk2);
+
+    e.ledger().set_sequence_number(100 + GRANT_LEDGERS + 1);
+    assert_eq!(s.engine.grant(&id, &reader), None);
+    s.engine.request(&id, &reader, &spk(e), &0);
+    assert_eq!(s.engine.get(&id).opens, 2);
+
+    s.engine.request(&id, &Address::generate(e), &spk(e), &0);
+    assert_eq!(s.engine.get(&id).opens, 3);
+}
+
+#[test]
+fn remove_wipes_and_blocks() {
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create(one(e, Cond::TimeAfter(0)));
+    s.engine.remove(&id);
+    let p = s.engine.get(&id);
+    assert!(p.removed);
+    assert!(p.header.is_empty());
+    assert_eq!(p.content, Content::Inline(Bytes::new(e)));
+    assert_eq!(s.try_open(&id, &reader, 0), Err(Error::Removed));
+    assert!(!s.engine.check(&id, &reader, &0));
+    assert_eq!(s.engine.try_remove(&id), Err(Ok(Error::Removed)));
+}
+
+#[test]
+fn check_is_read_only() {
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create(one(e, Cond::TimeAfter(0)));
+    assert!(s.engine.check(&id, &reader, &0));
+    assert_eq!(s.engine.grant(&id, &reader), None);
+    assert_eq!(s.engine.get(&id).opens, 0);
+}
+
+#[test]
+fn unknown_policy() {
+    let s = setup();
+    let e = &s.env;
+    let id = BytesN::from_array(e, &[0; 32]);
+    assert_eq!(s.try_open(&id, &Address::generate(e), 0), Err(Error::NotFound));
+    assert_eq!(s.engine.try_get(&id), Err(Ok(Error::NotFound)));
+}
+
+#[test]
+#[should_panic]
+fn request_requires_caller_auth() {
+    let env = Env::default();
+    let engine = EngineClient::new(&env, &env.register(Engine, ()));
+    let creator = Address::generate(&env);
+    env.mock_all_auths();
+    let id = engine.create(
+        &creator,
+        &salt(&env, 1),
+        &one(&env, Cond::TimeAfter(0)),
+        &header(&env),
+        &inline(&env),
+        &String::from_str(&env, ""),
+    );
+    env.set_auths(&[]);
+    engine.request(&id, &Address::generate(&env), &spk(&env), &0);
+}
+
+#[test]
+#[should_panic]
+fn remove_requires_creator_auth() {
+    let env = Env::default();
+    let engine = EngineClient::new(&env, &env.register(Engine, ()));
+    let creator = Address::generate(&env);
+    env.mock_all_auths();
+    let id = engine.create(
+        &creator,
+        &salt(&env, 1),
+        &one(&env, Cond::TimeAfter(0)),
+        &header(&env),
+        &inline(&env),
+        &String::from_str(&env, ""),
+    );
+    env.set_auths(&[]);
+    engine.remove(&id);
+}
