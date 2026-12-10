@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+.next/
+pkg/
+.env*
+!.env.example
+.DS_Store
+.stellar/
+test_snapshots/
