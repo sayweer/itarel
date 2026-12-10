@@ -1104,6 +1104,8 @@ version = "0.1.0"
 name = "itarel-registry"
 version = "0.1.0"
 dependencies = [
+ "itarel-crypto",
+ "rand_core",
  "soroban-sdk",
 ]
 

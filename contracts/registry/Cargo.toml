@@ -14,3 +14,5 @@ soroban-sdk = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+itarel-crypto = { path = "../../crates/itarel-crypto", features = ["server"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
