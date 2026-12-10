@@ -1,0 +1,20 @@
+[package]
+name = "itarel-cli"
+description = "itarel geliştirici aracı: şifreleme, oturum ve çözme (testler ve demolar için)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "itarel"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+hex = "0.4.3"
+itarel-crypto = { version = "0.1.0", path = "../itarel-crypto" }
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde_json = "1.0.157"
+stellar-xdr = { version = "30", default-features = false, features = ["std"] }
