@@ -1,7 +1,32 @@
 [package]
 name = "itarel-crypto"
+description = "itarel threshold IBE core: BLS12-381 Boneh-Franklin, Shamir, envelope format"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["client"]
+# Tarayıcı/okuyucu tarafı: şifreleme, oturum, pay doğrulama, çözme (arkworks, WASM uyumlu)
+client = ["dep:ark-bls12-381", "dep:ark-ec", "dep:ark-ff", "dep:ark-serialize", "dep:ark-std"]
+# Anahtar sunucusu tarafı: ana anahtar, anahtar türetme, PoP (blst, sabit zamanlı)
+server = ["dep:blst"]
+
 [dependencies]
+sha2 = { version = "0.10", default-features = false }
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+rand_core = { version = "0.6", default-features = false }
+zeroize = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+ark-bls12-381 = { version = "0.5", default-features = false, features = ["curve"], optional = true }
+ark-ec = { version = "0.5", default-features = false, optional = true }
+ark-ff = { version = "0.5", default-features = false, optional = true }
+ark-serialize = { version = "0.5", default-features = false, optional = true }
+ark-std = { version = "0.5", default-features = false, optional = true }
+
+blst = { version = "0.3.17", optional = true }
+
+[dev-dependencies]
+rand_core = { version = "0.6", features = ["getrandom"] }
+hex = "0.4"
