@@ -157,19 +157,7 @@ function Hero({ t }: { t: Dict }) {
             <span className="eyebrow">Stellar testnet</span>
           </div>
         </div>
-        <Horizon className="rise relative mx-auto hidden lg:block [animation-delay:200ms]">
-          {/* Logonun içi saydam: diskin arka yarısı oval çerçevenin içinden görünmesin. */}
-          <span aria-hidden className="absolute inset-[3%_4%] rounded-[50%] bg-paper" />
-          {/* eslint-disable-next-line @next/next/no-img-element -- vektör logo: optimize edilecek bir şey yok */}
-          <img
-            src="/logo.svg"
-            alt="itarel"
-            width={880}
-            height={1104}
-            fetchPriority="high"
-            className="relative block h-[clamp(300px,34vw,460px)] w-auto"
-          />
-        </Horizon>
+        <Horizon className="hidden aspect-square w-[clamp(300px,32vw,440px)] lg:block" />
       </div>
     </section>
   );

@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 /*
-  Olay ufku: logo merkezde, çevresinde eğik bir yığılma diski döner. Diskin arka yarısı logonun
-  arkasında, ön yarısı önünde çizilir; böylece logo diskin "içinde" durur. Yakın parçacıklar
+  Olay ufku: merkezde küçük bir beyaz cüce, çevresinde eğik bir yığılma diski döner. Diskin arka
+  yarısı yıldızın arkasında, ön yarısı önünde çizilir. Yakın parçacıklar
   Kepler'e göre daha hızlı döner, bize yaklaşan taraf biraz daha parlak görünür.
   Ekran dışındayken, sekme gizliyken ve "hareketi azalt" açıkken çizim durur (ya da tek kare çizilir).
 */
@@ -84,17 +84,22 @@ interface Particle {
 }
 
 const TILT = 0.24;
+/** Diskin iç kenarı ve genişliği (birim: alanın yarı genişliği). */
+const INNER = 0.36;
+const SPREAD = 1.55;
+/** Beyaz cücenin yarıçapı. */
+const STAR = 0.075;
 const PARTICLES: Particle[] = (() => {
   // Sabit tohumlu üreteç: sunucu ve istemci aynı diski görür, her yüklemede aynı görünür.
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   return Array.from({ length: 2600 }, () => {
     const u = rnd();
-    return { a: rnd() * Math.PI * 2, r: 1.08 + Math.pow(u, 1.6) * 1.35, size: 0.4 + rnd() * 1.1, glow: 0.35 + rnd() * 0.65, hue: rnd() };
+    return { a: rnd() * Math.PI * 2, r: INNER + Math.pow(u, 1.6) * SPREAD, size: 0.4 + rnd() * 1.1, glow: 0.35 + rnd() * 0.65, hue: rnd() };
   });
 })();
 
-/** Diskin bir yarısını çizer. `half`: "back" logonun arkasında (üst yarı), "front" önünde (alt yarı). */
+/** Diskin bir yarısını çizer. `half`: "back" yıldızın arkasında (üst yarı), "front" önünde (alt yarı). */
 function drawDisk(ctx: CanvasRenderingContext2D, w: number, cx: number, cy: number, unit: number, t: number, half: "back" | "front") {
   // Işık bandı: diskin yumuşak parıltısı. Yalnızca bu yarının (üst/alt) bölgesine çizilir.
   ctx.save();
@@ -103,21 +108,22 @@ function drawDisk(ctx: CanvasRenderingContext2D, w: number, cx: number, cy: numb
   ctx.clip();
   ctx.translate(cx, cy);
   ctx.scale(1, TILT);
-  const band = ctx.createRadialGradient(0, 0, unit * 1.02, 0, 0, unit * 2.5);
-  band.addColorStop(0, "rgba(245,243,238,0.22)");
-  band.addColorStop(0.18, "rgba(143,176,236,0.12)");
+  const band = ctx.createRadialGradient(0, 0, unit * INNER, 0, 0, unit * (INNER + SPREAD));
+  band.addColorStop(0, "rgba(245,243,238,0)");
+  band.addColorStop(0.07, "rgba(245,243,238,0.2)");
+  band.addColorStop(0.22, "rgba(143,176,236,0.11)");
   band.addColorStop(0.55, "rgba(59,108,196,0.05)");
   band.addColorStop(1, "rgba(59,108,196,0)");
   ctx.fillStyle = band;
   ctx.globalAlpha = half === "front" ? 0.5 : 1;
   ctx.beginPath();
-  ctx.arc(0, 0, unit * 2.5, 0, Math.PI * 2);
-  ctx.arc(0, 0, unit * 1.02, 0, Math.PI * 2, true);
+  ctx.arc(0, 0, unit * (INNER + SPREAD), 0, Math.PI * 2);
+  ctx.arc(0, 0, unit * INNER, 0, Math.PI * 2, true);
   ctx.fill();
   ctx.restore();
   ctx.globalCompositeOperation = "lighter";
   for (const p of PARTICLES) {
-    const a = p.a + t * (0.16 / Math.pow(p.r, 1.5));
+    const a = p.a + t * (0.05 / Math.pow(p.r, 1.5));
     const sin = Math.sin(a);
     if ((half === "back") !== sin < 0) continue;
     const cos = Math.cos(a);
@@ -125,22 +131,40 @@ function drawDisk(ctx: CanvasRenderingContext2D, w: number, cx: number, cy: numb
     const x = cx + r * cos;
     const y = cy + r * sin * TILT;
     // Yakın halka sıcak (krem), dış halka soğuk (mavi); yaklaşan taraf (cos > 0) daha parlak.
-    const heat = Math.max(0, 1 - (p.r - 1.08) / 1.35);
+    const heat = Math.max(0, 1 - (p.r - INNER) / SPREAD);
     const alpha = Math.min(1, p.glow * (0.3 + 0.9 * heat) * (0.7 + 0.4 * cos));
     const blue = p.hue < 0.55 || heat < 0.4;
     ctx.fillStyle = blue ? `rgba(143,176,236,${alpha})` : `rgba(245,243,238,${alpha})`;
     ctx.fillRect(x, y, p.size, p.size);
   }
-  // Foton halkası: logonun hemen dışında ince parlak bir çizgi (yalnızca arkada).
-  if (half === "back") {
-    ctx.globalCompositeOperation = "source-over";
-    ctx.strokeStyle = "rgba(245,243,238,0.18)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, unit * 1.04, unit * 1.04 * (276 / 220), 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
+  // Beyaz cüce: arka yarıdan sonra çizilir, diskin uzak tarafını örter; ön yarı onun önünden geçer.
+  if (half === "back") drawStar(ctx, cx, cy, unit, t);
   ctx.globalCompositeOperation = "source-over";
+}
+
+/** Küçük, sıcak-beyaz bir çekirdek ve çok hafif nefes alan soğuk mavi bir hale. */
+function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, unit: number, t: number) {
+  const breathe = 1 + 0.04 * Math.sin(t * 1.2);
+  ctx.globalCompositeOperation = "lighter";
+  const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, unit * 0.75 * breathe);
+  halo.addColorStop(0, "rgba(143,176,236,0.32)");
+  halo.addColorStop(0.25, "rgba(59,108,196,0.12)");
+  halo.addColorStop(1, "rgba(59,108,196,0)");
+  ctx.fillStyle = halo;
+  ctx.fillRect(cx - unit, cy - unit, unit * 2, unit * 2);
+  ctx.globalCompositeOperation = "source-over";
+  const r = unit * STAR;
+  const core = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 0, cx, cy, r);
+  core.addColorStop(0, "#ffffff");
+  core.addColorStop(0.6, "#f5f3ee");
+  core.addColorStop(1, "#c4d5f5");
+  ctx.fillStyle = core;
+  ctx.shadowColor = "rgba(196,213,245,0.9)";
+  ctx.shadowBlur = r * 1.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
 }
 
 interface Anchor {
@@ -153,11 +177,12 @@ const drawBack: Loop = (ctx, w, _h, t, a) => a && drawDisk(ctx, w, a.x, a.y, a.u
 const drawFront: Loop = (ctx, w, _h, t, a) => a && drawDisk(ctx, w, a.x, a.y, a.unit, t, "front");
 
 /**
- * Logoyu diskin içine yerleştirir. Disk, hero boyunca uzanan iki tuvale çizilir (arka yarı logonun
- * arkasında, ön yarı önünde); logonun merkezi her karede ölçülür. Tuvaller ekran genişliğinde
- * olduğundan disk sayfayı yana taşırmaz. En yakın konumlu ata (hero) tuvallerin kutusudur.
+ * Beyaz cüce ve diski. `className` diskin oturduğu boş alanı belirler (merkezi ve yarı genişliği her
+ * karede ölçülür). Disk, hero boyunca uzanan iki tuvale çizilir: arka yarı yıldızın arkasında, ön yarı
+ * önünde. Tuvaller ekran genişliğinde olduğundan disk sayfayı yana taşırmaz. En yakın konumlu ata
+ * (hero) tuvallerin kutusudur.
  */
-export function Horizon({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function Horizon({ className = "" }: { className?: string }) {
   const target = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
@@ -167,9 +192,7 @@ export function Horizon({ children, className = "" }: { children: ReactNode; cla
   return (
     <>
       <canvas ref={back} aria-hidden className={`${bleed} -z-10`} />
-      <div ref={target} className={className}>
-        {children}
-      </div>
+      <div ref={target} aria-hidden className={className} />
       <canvas ref={front} aria-hidden className={`${bleed} z-[5]`} />
     </>
   );
