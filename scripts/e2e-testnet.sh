@@ -13,6 +13,7 @@
 # Gereken: stellar CLI, jq, curl, fonlanabilir testnet. Kullanım:
 #   scripts/e2e-testnet.sh            # yeni dağıtım
 #   ENGINE=C… REGISTRY=C… scripts/e2e-testnet.sh   # var olan sözleşmelerle
+#   Not: REGISTRY yeniden kullanılırsa önceki çalıştırmanın sunucuları (eski anahtarlarla) kayıtlı kalır.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
