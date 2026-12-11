@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { connection } from "next/server";
 import { isPolicyId } from "@/lib/config";
 import { ruleSummary } from "@/lib/format";
 import { reader, tokenMeta } from "@/lib/server";
@@ -19,6 +20,7 @@ const RULE = "#e3ddd2";
 const SEAL = "#a8322a";
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
   const { id } = await params;
   const policy = isPolicyId(id) ? await reader().getPolicy(id).catch(() => null) : null;
   const live = policy && !policy.removed ? policy : null;
@@ -53,7 +55,19 @@ export default async function Image({ params }: { params: Promise<{ id: string }
               justifyContent: "center",
             }}
           >
-            <div style={{ width: 20, height: 14, borderRadius: 3, background: PAPER, marginTop: 8, display: "flex" }} />
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 2 }}>
+              <div
+                style={{
+                  width: 13,
+                  height: 9,
+                  border: `3px solid ${PAPER}`,
+                  borderBottom: "none",
+                  borderRadius: "7px 7px 0 0",
+                  display: "flex",
+                }}
+              />
+              <div style={{ width: 20, height: 14, borderRadius: 3, background: PAPER, display: "flex" }} />
+            </div>
           </div>
           <div style={{ fontFamily: "Serif", fontSize: 40 }}>itarel</div>
           <div style={{ marginLeft: "auto", fontSize: 22, color: INK3, textTransform: "uppercase", letterSpacing: 2 }}>

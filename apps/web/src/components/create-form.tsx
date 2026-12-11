@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Cond, Rule } from "@itarel/sdk";
 import { StrKey } from "@stellar/stellar-sdk";
 import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
@@ -58,7 +58,12 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const [invalid, setInvalid] = useState<Set<number>>(new Set());
   const [done, setDone] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const doneRef = useRef<HTMLElement>(null);
   const ids = useId();
+
+  useEffect(() => {
+    if (done) doneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [done]);
 
   const update = (ci: number, di: number, patch: Partial<Draft>) =>
     setClauses((cs) => cs.map((c, i) => (i !== ci ? c : c.map((d, j) => (j !== di ? d : { ...d, ...patch })))));
@@ -187,7 +192,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
   if (done) {
     const link = `${window.location.origin}/l/${done}`;
     return (
-      <section className="rise rounded-2xl border border-rule bg-field p-6 sm:p-8">
+      <section ref={doneRef} className="rise scroll-mt-6 rounded-2xl border border-rule bg-field p-6 sm:p-8">
         <h2 className="font-serif text-4xl tracking-tight">{t.doneTitle}</h2>
         <p className="mt-2 text-ink-2">{t.doneBody}</p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">

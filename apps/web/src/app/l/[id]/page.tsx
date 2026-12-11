@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { OpenCounter } from "@/components/open-counter";
 import { OpenPanel } from "@/components/open-panel";
@@ -11,6 +12,7 @@ import { dicts } from "@/lib/i18n";
 import { currentLang, reader, tokenMeta } from "@/lib/server";
 
 export async function generateMetadata({ params }: PageProps<"/l/[id]">): Promise<Metadata> {
+  await connection();
   const { id } = await params;
   const policy = isPolicyId(id) ? await reader().getPolicy(id).catch(() => null) : null;
   if (!policy || policy.removed) return { title: "Locked secret", robots: { index: false } };
@@ -24,13 +26,14 @@ export async function generateMetadata({ params }: PageProps<"/l/[id]">): Promis
 
 export default function Page({ params }: PageProps<"/l/[id]">) {
   return (
-    <Suspense fallback={<ShellSkeleton />}>
+    <Suspense fallback={<ShellSkeleton variant="link" />}>
       <LinkPage params={params} />
     </Suspense>
   );
 }
 
 async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
+  await connection();
   const [{ id }, lang] = await Promise.all([params, currentLang()]);
   const t = dicts[lang];
   const policy = isPolicyId(id) ? await reader().getPolicy(id) : null;

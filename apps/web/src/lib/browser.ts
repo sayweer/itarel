@@ -34,6 +34,19 @@ function kit(): Promise<Kit> {
 
 const ADDR_KEY = "itarel:address";
 
+/**
+ * Yalnızca `next dev`: localStorage'daki "itarel:dev-secret" (testnet S… anahtarı) ile
+ * eklentisiz imzalama; tarayıcıda uçtan uca test için. Production derlemesinde
+ * NODE_ENV sabit olduğundan bu dal tamamen çıkarılır.
+ */
+async function devKeypair() {
+  if (process.env.NODE_ENV !== "development") return null;
+  const secret = localStorage.getItem("itarel:dev-secret");
+  if (!secret) return null;
+  const { Keypair } = await import("@stellar/stellar-sdk");
+  return Keypair.fromSecret(secret);
+}
+
 export function savedAddress(): string | null {
   try {
     return localStorage.getItem(ADDR_KEY);
@@ -43,6 +56,11 @@ export function savedAddress(): string | null {
 }
 
 export async function connectWallet(): Promise<string> {
+  const dev = await devKeypair();
+  if (dev) {
+    localStorage.setItem(ADDR_KEY, dev.publicKey());
+    return dev.publicKey();
+  }
   const k = await kit();
   const { address } = await k.authModal();
   localStorage.setItem(ADDR_KEY, address);
@@ -59,6 +77,13 @@ export async function disconnectWallet(): Promise<void> {
 }
 
 export const signTx: SignTx = async (xdr, opts) => {
+  const dev = await devKeypair();
+  if (dev) {
+    const { TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const tx = TransactionBuilder.fromXDR(xdr, opts.networkPassphrase);
+    tx.sign(dev);
+    return tx.toXDR();
+  }
   const k = await kit();
   const { signedTxXdr } = await k.signTransaction(xdr, opts);
   return signedTxXdr;
