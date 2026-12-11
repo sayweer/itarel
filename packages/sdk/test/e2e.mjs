@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { Itarel, MAX_INLINE, validateRequestTx, sponsor, RelayRejected, Session } from "../dist/index.js";
+import { Itarel, MAX_INLINE, validateRequestTx, sponsor, buildActivationTx, RelayRejected, Session } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
 const env = (k) => process.env[k] ?? (() => { throw new Error(`${k} yok`); })();
@@ -107,6 +107,20 @@ const reqXdr = await it.buildRequestTx(reader.address, locked.policyId, s2.publi
 assert.throws(() => validateRequestTx(reqXdr, relay), /unsigned/);
 assert.throws(() => validateRequestTx(reqXdr, { ...relay, engineId: env("REGISTRY") }), RelayRejected);
 ok("sponsor yanlış işlemleri reddetti (remove, imzasız, başka sözleşme)");
+
+// 4. Hiç XLM'i olmayan yeni cüzdan: sponsor hesabı 0 XLM ile açar, okuyucu ücretsiz açar.
+const fresh = Keypair.random();
+const freshSigner = { address: fresh.publicKey(), sign: async (x) => { const t = TransactionBuilder.fromXDR(x, PASS); t.sign(fresh); return t.toXDR(); } };
+const forFresh = await it.lock({
+  creator: creator.address, sign: creator.sign, rule: [[{ type: "anyOf", addresses: [fresh.publicKey()] }]],
+  content: { kind: "text", name: "", mime: "text/plain", data: new TextEncoder().encode("yeni cüzdana hoş geldin") },
+});
+const actXdr = buildActivationTx(await it.rpc.getAccount(sponsorKey.publicKey()), fresh.publicKey(), sponsorKey, PASS);
+await it.submitDirect(await freshSigner.sign(actXdr));
+const freshOpened = await it.open({ policyId: forFresh.policyId, caller: fresh.publicKey(), sign: freshSigner.sign, submit: relaySubmit });
+assert.equal(new TextDecoder().decode(freshOpened.content.data), "yeni cüzdana hoş geldin");
+assert.equal(await balance(fresh.publicKey()), "0.0000000");
+ok("0 XLM'lik yeni cüzdan: sponsorlu etkinleştirme + sponsorlu açma");
 
 const after = await it.getPolicy(locked.policyId);
 ok(`açılış sayacı: ${after.opens}`);

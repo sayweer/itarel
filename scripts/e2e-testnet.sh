@@ -74,7 +74,7 @@ for i in 1 2 3; do
   "$KS" keygen >"$WORK/k$i.json" 2>/dev/null
   MSK=$(jq -r .msk "$WORK/k$i.json"); MPK=$(jq -r .mpk "$WORK/k$i.json"); POP=$(jq -r .pop "$WORK/k$i.json")
   MPKS+=("$MPK")
-  PORT=$((8780 + i))
+  PORT=$((8790 + i))
   invoke "$REGISTRY" itarel-deployer register --operator "$DEPLOYER" \
     --url "http://127.0.0.1:$PORT" --mpk "$MPK" --pop "$POP" >/dev/null
   ITAREL_MSK=$MSK ITAREL_RPC_URL=$RPC ITAREL_NETWORK_PASSPHRASE="$PASS" ITAREL_ENGINES=$ENGINE \
@@ -83,7 +83,8 @@ for i in 1 2 3; do
 done
 sleep 1
 for i in 1 2 3; do
-  curl -sf "http://127.0.0.1:$((8780 + i))/health" >/dev/null || fail "sunucu $i ayakta değil"
+  GOT=$(curl -sf "http://127.0.0.1:$((8790 + i))/v1/info" | jq -r .key_id) || fail "sunucu $i ayakta değil"
+  [[ "$GOT" == "$(jq -r .key_id "$WORK/k$i.json")" ]] || fail "sunucu $i portunda başka bir anahtar çalışıyor"
 done
 ok "3 sunucu kayıtlı (PoP zincirde doğrulandı) ve ayakta"
 
@@ -101,7 +102,7 @@ CREATED=$(invoke "$ENGINE" itarel-deployer create --creator "$DEPLOYER" --salt "
 ok "politika $POLICY"
 
 fetch() { # fetch <i> <caller>  -> HTTP kodu, gövde $WORK/r<i>.json
-  curl -s -o "$WORK/r$1.json" -w '%{http_code}' -X POST "http://127.0.0.1:$((8780 + $1))/v1/key" \
+  curl -s -o "$WORK/r$1.json" -w '%{http_code}' -X POST "http://127.0.0.1:$((8790 + $1))/v1/key" \
     -H 'content-type: application/json' \
     -d "{\"engine\":\"$ENGINE\",\"policy\":\"$POLICY\",\"caller\":\"$2\"}"
 }

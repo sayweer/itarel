@@ -4,10 +4,12 @@
 // çağıranın kendi adına yaptığı isteği öder; ücret tavanı aşılırsa reddeder.
 
 import {
+  Account,
   Address,
   BASE_FEE,
   FeeBumpTransaction,
   Keypair,
+  Operation,
   Transaction,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
@@ -60,4 +62,25 @@ export function sponsor(inner: Transaction, sponsorKey: Keypair, networkPassphra
   const bump = TransactionBuilder.buildFeeBumpTransaction(sponsorKey, String(inclusion), inner, networkPassphrase);
   bump.sign(sponsorKey);
   return bump;
+}
+
+// ---------- sponsorlu hesap etkinleştirme (CAP-33) ----------
+// Ağda hesabı olmayan okuyucu `request` işlemi kuramaz. Sponsor, hesabı 0 XLM ile açar
+// ve taban rezervini kendisi üstlenir. İşlemi önce sponsor imzalar, sonra yeni hesabın
+// sahibi (cüzdan) imzalar: biri değiştirirse sponsor imzası geçersizleşir.
+
+export function buildActivationTx(
+  sponsorAccount: Account,
+  newAccount: string,
+  sponsorKey: Keypair,
+  networkPassphrase: string,
+): string {
+  const tx = new TransactionBuilder(sponsorAccount, { fee: String(Number(BASE_FEE) * 3), networkPassphrase })
+    .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: newAccount }))
+    .addOperation(Operation.createAccount({ destination: newAccount, startingBalance: "0" }))
+    .addOperation(Operation.endSponsoringFutureReserves({ source: newAccount }))
+    .setTimeout(300)
+    .build();
+  tx.sign(sponsorKey);
+  return tx.toXDR();
 }
