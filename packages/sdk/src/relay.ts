@@ -12,6 +12,7 @@ import {
   Operation,
   Transaction,
   TransactionBuilder,
+  rpc,
 } from "@stellar/stellar-sdk";
 
 export interface RelayPolicy {
@@ -19,6 +20,31 @@ export interface RelayPolicy {
   networkPassphrase: string;
   /** İç işlemin toplam ücret tavanı (stroop). */
   maxFee: number;
+}
+
+/** Dahil etme (inclusion) ücreti tavanı, işlem başına stroop. Yoğunlukta bile yeterli. */
+export const MAX_INCLUSION_FEE = 10_000;
+
+function resourceFeeOf(tx: Transaction): number {
+  const env = tx.toEnvelope();
+  const ext = env.type === "envelopeTypeTx" ? env.v1.tx.ext : undefined;
+  return ext?.type === "sorobanData" ? Number(ext.sorobanData.resourceFee) : 0;
+}
+
+/**
+ * Zincirde başarısız olacak işlemin ücreti de sponsordan kesilir. Bu yüzden işlem
+ * gönderilmeden simüle edilir: başarılı olmalı ve beyan edilen kaynak ücreti simülasyonun
+ * bulduğunu fazla aşmamalı. Böylece sponsoru boşaltmak için şişirilmiş ya da başarısız
+ * işlem gönderilemez.
+ */
+export async function vetBySimulation(server: rpc.Server, tx: Transaction): Promise<void> {
+  const declared = resourceFeeOf(tx);
+  const inclusion = Number(tx.fee) - declared;
+  if (inclusion > MAX_INCLUSION_FEE) throw new RelayRejected("inclusion_fee_too_high");
+  const sim = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected("simulation_failed");
+  const needed = Number(sim.minResourceFee);
+  if (declared > needed * 1.5 + 50_000) throw new RelayRejected("resource_fee_too_high");
 }
 
 export class RelayRejected extends Error {}
@@ -55,9 +81,7 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
 
 /** Doğrulanmış iç işlemi sponsor imzalı fee-bump ile sarar. */
 export function sponsor(inner: Transaction, sponsorKey: Keypair, networkPassphrase: string): FeeBumpTransaction {
-  const env = inner.toEnvelope();
-  const ext = env.type === "envelopeTypeTx" ? env.v1.tx.ext : undefined;
-  const resourceFee = ext?.type === "sorobanData" ? Number(ext.sorobanData.resourceFee) : 0;
+  const resourceFee = resourceFeeOf(inner);
   const inclusion = Math.max(Number(BASE_FEE), Number(inner.fee) - resourceFee);
   const bump = TransactionBuilder.buildFeeBumpTransaction(sponsorKey, String(inclusion), inner, networkPassphrase);
   bump.sign(sponsorKey);

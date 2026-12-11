@@ -440,4 +440,12 @@ export function contractErrorMessage(raw: string): string {
   return (m && ENGINE_ERRORS[m[1]!]) || raw;
 }
 
-export { validateRequestTx, sponsor, buildActivationTx, RelayRejected, type RelayPolicy } from "./relay.js";
+export {
+  validateRequestTx,
+  vetBySimulation,
+  sponsor,
+  buildActivationTx,
+  RelayRejected,
+  MAX_INCLUSION_FEE,
+  type RelayPolicy,
+} from "./relay.js";

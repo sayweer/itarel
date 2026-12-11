@@ -83,6 +83,7 @@ const en = {
   open: "Open",
   openBusy: {
     check: "Checking the rule…",
+    activate: "Activating your wallet on Stellar…",
     sign: "Confirm in your wallet…",
     keys: "Collecting key shares…",
   },
@@ -104,6 +105,7 @@ const en = {
   errors: {
     no_wallet: "Connect a wallet first.",
     no_account: "This wallet has no account on the network yet. Fund it with at least 1 XLM.",
+    already_active: "This wallet is already active.",
     not_allowed: "This wallet doesn't meet the rule.",
     removed: "This secret was removed.",
     not_found: "No secret at this link.",
@@ -196,6 +198,7 @@ const tr: Dict = {
   open: "Aç",
   openBusy: {
     check: "Kural kontrol ediliyor…",
+    activate: "Cüzdanın Stellar'da etkinleştiriliyor…",
     sign: "Cüzdanında onayla…",
     keys: "Anahtar payları toplanıyor…",
   },
@@ -217,6 +220,7 @@ const tr: Dict = {
   errors: {
     no_wallet: "Önce bir cüzdan bağla.",
     no_account: "Bu cüzdanın ağda henüz hesabı yok. En az 1 XLM ile etkinleştir.",
+    already_active: "Bu cüzdan zaten etkin.",
     not_allowed: "Bu cüzdan kurala uymuyor.",
     removed: "Bu sır kaldırılmış.",
     not_found: "Bu linkte bir sır yok.",

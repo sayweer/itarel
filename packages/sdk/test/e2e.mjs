@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { Itarel, MAX_INLINE, validateRequestTx, sponsor, buildActivationTx, RelayRejected, Session } from "../dist/index.js";
+import { Itarel, MAX_INLINE, validateRequestTx, vetBySimulation, sponsor, buildActivationTx, RelayRejected, Session } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
 const env = (k) => process.env[k] ?? (() => { throw new Error(`${k} yok`); })();
@@ -86,7 +86,9 @@ ok("değiştirilmiş blob reddedildi");
 const relay = { engineId: env("ENGINE"), networkPassphrase: PASS, maxFee: 5_000_000 };
 const sponsorKey = Keypair.fromSecret(env("CREATOR_SECRET"));
 const relaySubmit = async (signed) => {
-  const bump = sponsor(validateRequestTx(signed, relay), sponsorKey, PASS);
+  const inner = validateRequestTx(signed, relay);
+  await vetBySimulation(it.rpc, inner);
+  const bump = sponsor(inner, sponsorKey, PASS);
   const sent = await it.rpc.sendTransaction(bump);
   assert.notEqual(sent.status, "ERROR", JSON.stringify(sent.errorResult));
   return it.waitFor(sent.hash);
@@ -121,6 +123,12 @@ const freshOpened = await it.open({ policyId: forFresh.policyId, caller: fresh.p
 assert.equal(new TextDecoder().decode(freshOpened.content.data), "yeni cüzdana hoş geldin");
 assert.equal(await balance(fresh.publicKey()), "0.0000000");
 ok("0 XLM'lik yeni cüzdan: sponsorlu etkinleştirme + sponsorlu açma");
+
+// İmzalı, geçerli görünen ama artık zincirde başarısız olacak istek: sponsor ödemez.
+const stale = await freshSigner.sign(await it.buildRequestTx(fresh.publicKey(), forFresh.policyId, new Session().publicKey(), 0));
+await it.submitDirect(await creator.sign(await it.buildRemoveTx(creator.address, forFresh.policyId)));
+await assert.rejects(vetBySimulation(it.rpc, validateRequestTx(stale, relay)), /simulation_failed/);
+ok("başarısız olacak istek simülasyonda reddedildi, sponsor ödemedi");
 
 const after = await it.getPolicy(locked.policyId);
 ok(`açılış sayacı: ${after.opens}`);

@@ -2,13 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { cleanupBlob, client, errorKey, fetchBlob, relaySubmit, signTx, sponsorAvailable } from "@/lib/browser";
+import {
+  activateAccount,
+  cleanupBlob,
+  client,
+  errorKey,
+  fetchBlob,
+  relaySubmit,
+  signTx,
+  sponsorAvailable,
+} from "@/lib/browser";
 import { formatBytes } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { Button, CopyButton, ErrorLine } from "./ui";
 import { useWallet } from "./wallet";
 
-type Phase = "idle" | "check" | "sign" | "keys";
+type Phase = "idle" | "check" | "activate" | "sign" | "keys";
 interface Revealed {
   kind: "text" | "file";
   name: string;
@@ -42,18 +51,31 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
       const c = await client();
       // Okuyucu kendi ödüyorsa doğrudan; değilse sponsor. Yazar her zaman doğrudan öder.
       const useRelay = sponsored && who !== creator;
-      const { content } = await c.open({
-        policyId,
-        caller: who,
-        sign: async (xdr, opts) => {
-          setPhase("sign");
-          const s = await signTx(xdr, opts);
-          setPhase("keys");
-          return s;
-        },
-        submit: useRelay ? relaySubmit : undefined,
-        fetchBlob,
-      });
+      const run = () =>
+        c.open({
+          policyId,
+          caller: who,
+          sign: async (xdr, opts) => {
+            setPhase("sign");
+            const s = await signTx(xdr, opts);
+            setPhase("keys");
+            return s;
+          },
+          submit: useRelay ? relaySubmit : undefined,
+          fetchBlob,
+        });
+      let result;
+      try {
+        result = await run();
+      } catch (e) {
+        // Ağda hesabı yoksa ve sponsor varsa: hesabı 0 XLM ile açtır, sonra yeniden dene.
+        if ((e as { code?: string }).code !== "no_account" || !useRelay) throw e;
+        setPhase("activate");
+        await activateAccount(who, policyId);
+        setPhase("check");
+        result = await run();
+      }
+      const { content } = result;
       setRevealed(content);
       window.dispatchEvent(new CustomEvent("itarel:opened"));
     } catch (e) {

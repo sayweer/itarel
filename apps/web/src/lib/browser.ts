@@ -105,6 +105,20 @@ export async function relaySubmit(signedXdr: string): Promise<string> {
   return c.waitFor(body.hash);
 }
 
+/** Hesabı olmayan okuyucu için sponsorlu hesap açar (kural şu an sağlanıyorsa). */
+export async function activateAccount(address: string, policyId: string): Promise<void> {
+  const res = await fetch("/api/activate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ address, policy: policyId }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { xdr?: string; error?: string };
+  if (!res.ok || !body.xdr) throw Object.assign(new Error(body.error ?? "activate"), { code: body.error });
+  const c = await client();
+  const signed = await signTx(body.xdr, { networkPassphrase: c.cfg.networkPassphrase, address });
+  await c.submitDirect(signed);
+}
+
 export async function sponsorAvailable(): Promise<boolean> {
   const res = await fetch("/api/relay", { method: "GET" }).catch(() => null);
   return !!res?.ok && ((await res.json()) as { enabled: boolean }).enabled;
