@@ -10,17 +10,20 @@ export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
   return (
     <WalletProvider>
       <Header lang={lang} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 sm:px-8">{children}</main>
-      <footer className="border-t border-rule bg-paper-2">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-8 sm:px-8">
-          <span className="flex items-center gap-2">
-            <SealMark className="size-5" />
-            <span className="text-[13px] font-extrabold uppercase tracking-[0.08em]">itarel</span>
-          </span>
-          <span className="eyebrow">Stellar · Soroban · BLS12-381</span>
-          <Link href="/" className="ml-auto text-sm text-ink-3 transition-colors hover:text-ink">
-            {t.makeYourOwn} →
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-24 md:px-20">{children}</main>
+      <footer className="mx-auto w-full max-w-[1440px] px-5 md:px-20">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-rule py-10">
+          <Link href="/" className="flex items-center gap-2.5">
+            <SealMark className="h-8 w-auto" />
+            <span className="text-lg font-extrabold tracking-[-0.02em]">itarel</span>
           </Link>
+          <div className="eyebrow ml-auto flex flex-wrap items-center gap-x-8 gap-y-2">
+            <span>Stellar testnet</span>
+            <span>Soroban · BLS12-381</span>
+            <Link href="/#lock" className="transition-colors hover:text-ink">
+              {t.makeYourOwn} ↗
+            </Link>
+          </div>
         </div>
       </footer>
     </WalletProvider>
@@ -32,8 +35,8 @@ export function ShellSkeleton({ variant = "page" }: { variant?: "page" | "link" 
   const bar = "rounded-md bg-paper-2 animate-pulse";
   return (
     <div aria-hidden className="flex-1">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 border-b border-rule px-5 sm:px-8">
-        <div className="size-7 rounded-full bg-paper-2" />
+      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center gap-3 px-5 md:px-20">
+        <div className="h-10 w-8 rounded-full bg-paper-2" />
         <div className={`h-6 w-16 ${bar}`} />
       </div>
       {variant === "link" && (

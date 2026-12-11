@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { OpenCounter } from "@/components/open-counter";
+import { GuillocheField } from "@/components/guilloche";
 import { OpenPanel } from "@/components/open-panel";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { SealMark } from "@/components/ui";
@@ -70,17 +71,13 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <Shell lang={lang}>
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] overflow-hidden">
-        <div className="stage-grid absolute inset-0 [mask-image:radial-gradient(60%_60%_at_50%_30%,black,transparent)]" />
-        <span className="grid-run grid-run-h top-[288px]" />
-        <span className="grid-run grid-run-v left-[50%] [animation-delay:-3s]" />
-      </div>
-      <article className="mx-auto max-w-2xl pt-10 sm:pt-20">
+      <GuillocheField className="absolute top-0 left-0 -z-10 h-[560px] w-full opacity-60 [mask-image:linear-gradient(180deg,black_40%,transparent)]" />
+      <article className="mx-auto max-w-[760px] pt-10 sm:pt-16">
         <p className="eyebrow rise flex items-center gap-2">
-          <SealMark className="size-4" />
+          <SealMark className="h-6 w-auto" />
           {t.lockedLabel}
         </p>
-        <h1 className="rise mt-4 font-serif text-[clamp(2.4rem,6vw,3.75rem)] leading-[0.98] break-words text-balance [animation-delay:60ms]">
+        <h1 className="rise mt-5 font-serif text-[clamp(2.6rem,6.4vw,4.5rem)] leading-[0.95] break-words text-balance [animation-delay:60ms]">
           {policy.note || t.noNoteTitle}
         </h1>
 
@@ -106,7 +103,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </dl>
 
-        <section className="beam rise mt-9 rounded-2xl border border-rule bg-paper-2 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.9)] [animation-delay:180ms]">
+        <section className="sealed-paper rise mt-10 overflow-hidden rounded-[28px] shadow-[0_40px_100px_-50px_rgb(31_62_108/0.9)] [animation-delay:180ms]">
           <div className="p-5 sm:p-7">
             <h2 className="eyebrow">{t.opensFor}</h2>
             <div className="mt-3 space-y-2">
@@ -119,7 +116,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
                       <span className="h-px flex-1 bg-rule" />
                     </div>
                   )}
-                  <p className="rounded-xl border border-rule bg-field/60 px-4 py-3 text-lg leading-snug font-semibold tracking-[-0.01em]">
+                  <p className="rounded-[16px] border border-rule bg-field px-4 py-3.5 text-lg leading-snug font-semibold tracking-[-0.01em]">
                     {clause.map((c, i) => (
                       <span key={i}>
                         {i > 0 && <span className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-ink-3"> {t.condAnd} </span>}

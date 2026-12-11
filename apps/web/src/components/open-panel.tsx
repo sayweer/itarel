@@ -168,7 +168,7 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button variant="primary" onClick={open} busy={busy} className="h-11 sm:min-w-48">
+        <Button variant="primary" onClick={open} busy={busy} className="h-12 px-7 text-[1rem] sm:min-w-48">
           {busy ? t.openBusy[phase as Exclude<Phase, "idle">] : address ? t.open : t.connect}
         </Button>
         <div className="min-h-5 text-sm">
@@ -212,7 +212,7 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
 
   if (content.kind === "text") {
     return (
-      <div className="beam beam-ok rise relative overflow-hidden rounded-xl border border-ok/30 bg-field">
+      <div className="rise relative overflow-hidden rounded-[20px] border border-ok/30 bg-field">
         <div className="flex items-center justify-between border-b border-rule px-4 py-2.5">
           <span className="eyebrow flex items-center gap-2 text-ok-ink">
             <span className="size-1.5 rounded-full bg-ok" aria-hidden />
@@ -230,7 +230,7 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
     );
   }
   return (
-    <div className="beam beam-ok rise flex flex-col gap-3 rounded-xl border border-ok/30 bg-field p-4 sm:flex-row sm:items-center">
+    <div className="rise flex flex-col gap-3 rounded-[20px] border border-ok/30 bg-field p-4 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
         <p className="eyebrow mb-1 flex items-center gap-2 text-ok-ink">
           <span className="size-1.5 rounded-full bg-ok" aria-hidden />
@@ -244,7 +244,7 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
         href={url ?? undefined}
         aria-disabled={!url}
         download={safeName(content.name) || "itarel-file"}
-        className="inline-flex min-h-10 items-center justify-center rounded-full bg-ok px-5 text-sm font-semibold text-paper transition-colors hover:bg-ok-ink"
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-seal px-6 text-[0.9375rem] font-bold text-seal-ink transition-colors hover:bg-seal-hover"
       >
         {t.download}
       </a>
@@ -298,7 +298,7 @@ function RemoveControl({ lang, policyId, onRemoved }: { lang: Lang; policyId: st
           <ErrorLine>{error && t.errors[error]}</ErrorLine>
         </div>
       ) : (
-        <Button variant="quiet" onClick={() => setConfirming(true)} className="-ml-3 text-seal-text">
+        <Button variant="quiet" onClick={() => setConfirming(true)} className="-ml-3 text-danger">
           {t.removeBtn}
         </Button>
       )}

@@ -13,7 +13,7 @@ export default function LinkError({ reset }: { reset: () => void }) {
       <button
         type="button"
         onClick={reset}
-        className="mt-8 inline-flex min-h-10 items-center rounded-full bg-seal px-5 text-sm font-semibold text-seal-ink hover:bg-seal-hover"
+        className="mt-8 inline-flex min-h-11 items-center rounded-full bg-seal px-6 text-[0.9375rem] font-bold text-seal-ink hover:bg-seal-hover"
       >
         Try again · Yeniden dene
       </button>

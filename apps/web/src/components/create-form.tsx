@@ -8,7 +8,7 @@ import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
 import { blobEnabled, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
-import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
+import { Button, CopyButton, ErrorLine, SealMark, Stamp } from "./ui";
 import { useWallet } from "./wallet";
 
 type CondType = Cond["type"];
@@ -201,19 +201,19 @@ export function CreateForm({ lang }: { lang: Lang }) {
     return (
       <section
         ref={doneRef}
-        className="beam rise relative scroll-mt-24 overflow-hidden rounded-2xl border border-rule bg-paper-2 p-6 sm:p-8"
+        className="sealed-paper rise relative mx-auto max-w-3xl scroll-mt-28 overflow-hidden rounded-[28px] p-7 sm:p-10"
       >
         <Stamp
           rim="SEALED ON STELLAR · SOROBAN · "
           center="itarel"
-          tone="seal"
+          tone="ok"
           className="stamp-slam pointer-events-none absolute -top-3 -right-3 size-28 opacity-80 sm:size-32"
         />
         <p className="eyebrow flex items-center gap-2">
           <span className="size-1.5 rounded-full bg-seal" aria-hidden />
           {t.lockedLabel}
         </p>
-        <h2 className="mt-3 max-w-[16ch] font-serif text-4xl leading-none sm:text-5xl">{t.doneTitle}</h2>
+        <h2 className="mt-4 max-w-[16ch] font-serif text-5xl leading-[0.95] sm:text-6xl">{t.doneTitle}</h2>
         <p className="mt-3 max-w-[48ch] text-ink-2">{t.doneBody}</p>
         <div className="mt-7 flex flex-col gap-2 sm:flex-row">
           <input readOnly value={link} className="field font-mono text-sm" onFocus={(e) => e.currentTarget.select()} />
@@ -222,7 +222,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
         <div className="mt-6 flex flex-wrap gap-2">
           <Link
             href={`/l/${done}`}
-            className="inline-flex min-h-10 items-center rounded-full bg-seal px-5 text-sm font-semibold text-seal-ink transition-colors duration-150 hover:bg-seal-hover"
+            className="inline-flex min-h-11 items-center rounded-full bg-seal px-6 text-[0.9375rem] font-bold text-seal-ink transition-colors duration-150 hover:bg-seal-hover"
           >
             {t.viewLink}
           </Link>
@@ -249,7 +249,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       role="tab"
       aria-selected={kind === k}
       onClick={() => setKind(k)}
-      className={`rounded-full px-3 py-1 font-mono text-[11.5px] uppercase tracking-[0.06em] transition-colors duration-150 ${
+      className={`rounded-full px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.06em] transition-colors duration-150 ${
         kind === k ? "bg-ink font-semibold text-paper" : "text-ink-3 hover:text-ink"
       }`}
     >
@@ -258,20 +258,21 @@ export function CreateForm({ lang }: { lang: Lang }) {
   );
 
   return (
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10">
     <form
-      className="beam rounded-2xl border border-rule bg-paper-2 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.9)]"
+      className="card overflow-hidden"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
       {/* Ne */}
-      <fieldset className="p-5 sm:p-6" disabled={busy}>
+      <fieldset className="p-6 sm:p-7" disabled={busy}>
         <div className="flex items-center justify-between gap-3">
           <legend className="eyebrow">
             <span className="text-seal-text">01</span> · {t.formWhat}
           </legend>
-          <div role="tablist" className="flex rounded-full border border-rule bg-field p-0.5">
+          <div role="tablist" className="flex rounded-full bg-paper-3 p-1">
             {tab("text", t.tabText)}
             {tab("file", t.tabFile)}
           </div>
@@ -318,7 +319,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       </fieldset>
 
       {/* Kim */}
-      <fieldset className="border-t border-rule p-5 sm:p-6" disabled={busy}>
+      <fieldset className="border-t border-rule p-6 sm:p-7" disabled={busy}>
         <legend className="sr-only">{t.formWho}</legend>
         <p aria-hidden className="eyebrow">
           <span className="text-seal-text">02</span> · {t.formWho}
@@ -333,7 +334,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   <span className="h-px flex-1 bg-rule" />
                 </div>
               )}
-              <div className="space-y-2.5 rounded-xl border border-rule bg-field/60 p-3">
+              <div className="space-y-2.5 rounded-[20px] border border-rule-strong bg-[#151515] p-3">
                 {clause.map((d, di) => (
                   <CondRow
                     key={d.id}
@@ -371,7 +372,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       </fieldset>
 
       {/* Not */}
-      <fieldset className="border-t border-rule p-5 sm:p-6" disabled={busy}>
+      <fieldset className="border-t border-rule p-6 sm:p-7" disabled={busy}>
         <label htmlFor={`${ids}-note`} className="eyebrow">
           <span className="text-seal-text">03</span> · {t.formNote}
         </label>
@@ -388,8 +389,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
         />
       </fieldset>
 
-      <div className="flex flex-col gap-3 border-t border-rule p-5 sm:flex-row sm:items-center sm:p-6">
-        <Button type="submit" variant="primary" busy={busy} className="h-11 sm:min-w-52">
+      <div className="flex flex-col gap-4 border-t border-rule p-6 sm:flex-row sm:items-center sm:p-7">
+        <Button type="submit" variant="primary" busy={busy} className="h-12 px-7 text-[1rem] sm:min-w-56">
           {busy ? t.lockBusy[phase as Exclude<Phase, "idle">] : address ? t.lock : t.connect}
         </Button>
         <div className="min-h-5 text-sm">
@@ -397,6 +398,77 @@ export function CreateForm({ lang }: { lang: Lang }) {
         </div>
       </div>
     </form>
+    <Preview lang={lang} kind={kind} file={file} note={note} clauses={clauses} />
+    </div>
+  );
+}
+
+/** Okuyucunun link sayfasında göreceği kart, yazdıkça güncellenir. Kural metni taslaktan özetlenir. */
+function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text" | "file"; file: File | null; note: string; clauses: Draft[][] }) {
+  const t = dicts[lang];
+  const short = (s: string) => (s.trim().length > 12 ? `${s.trim().slice(0, 4)}…${s.trim().slice(-4)}` : s.trim());
+  const describe = (d: Draft): string | null => {
+    const label = t.condTypes[d.type];
+    switch (d.type) {
+      case "anyOf": {
+        const list = d.addresses.split(/[\s,]+/).filter(Boolean);
+        return list.length ? `${label}: ${short(list[0]!)}${list.length > 1 ? ` +${list.length - 1}` : ""}` : null;
+      }
+      case "balance":
+        return d.token.trim() ? `${label}: ${d.min.trim() || "?"} · ${short(d.token)}` : null;
+      case "authorized":
+        return d.token.trim() ? `${label}: ${short(d.token)}` : null;
+      case "role":
+        return d.role.trim() ? `${label}: ${d.role.trim()} · ${short(d.contract)}` : null;
+      case "timeAfter":
+      case "timeBefore": {
+        const ms = Date.parse(d.date);
+        return Number.isNaN(ms) ? null : `${label}: ${new Date(ms).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })}`;
+      }
+    }
+  };
+  const lines = clauses.map((c) => c.map(describe).filter((x): x is string => x !== null)).filter((c) => c.length > 0);
+  const kindLabel = kind === "file" ? (file ? t.kindFile(formatBytes(file.size, lang)) : t.tabFile) : t.kindText;
+  return (
+    <aside aria-label={t.previewLabel} className="lg:sticky lg:top-28">
+      <p className="eyebrow mb-3 px-1">{t.previewLabel}</p>
+      <div className="sealed-paper overflow-hidden rounded-[28px] p-7">
+        <p className="eyebrow flex items-center gap-2">
+          <SealMark className="h-5 w-auto" />
+          {t.lockedLabel}
+        </p>
+        <h3 className={`mt-4 font-serif text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.02] break-words ${note.trim() ? "" : "text-ink-3"}`}>
+          {note.trim() || t.previewNote}
+        </h3>
+        <p className="mt-3 font-mono text-xs text-ink-3">{kindLabel}</p>
+        <p className="eyebrow mt-7">{t.opensFor}</p>
+        <div className="mt-3 space-y-2">
+          {lines.length === 0 ? (
+            <p className="rounded-[16px] border border-dashed border-rule-strong px-4 py-3 text-ink-3">{t.previewRule}</p>
+          ) : (
+            lines.map((c, i) => (
+              <div key={i}>
+                {i > 0 && <p className="eyebrow my-2 text-center">{t.clauseOr}</p>}
+                <p className="rounded-[16px] border border-rule bg-field px-4 py-3 font-semibold leading-snug break-words">
+                  {c.map((x, j) => (
+                    <span key={j}>
+                      {j > 0 && <span className="font-mono text-xs font-medium uppercase text-ink-3"> {t.condAnd} </span>}
+                      {x}
+                    </span>
+                  ))}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="mt-7 flex items-center gap-3">
+          <span aria-hidden className="inline-flex h-11 items-center rounded-full bg-seal px-6 font-bold text-seal-ink opacity-90">
+            {t.open}
+          </span>
+          <span className="text-sm text-ink-3">{t.trust(2, 3)}</span>
+        </div>
+      </div>
+    </aside>
   );
 }
 
@@ -438,7 +510,7 @@ function CondRow({
           <button
             type="button"
             onClick={onRemove}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-sm text-ink-3 transition-colors hover:bg-seal-soft hover:text-seal-text"
+            className="grid size-9 shrink-0 place-items-center rounded-full text-sm text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger"
             aria-label={t.removeCond}
           >
             ✕

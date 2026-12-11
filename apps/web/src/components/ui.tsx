@@ -1,14 +1,15 @@
 "use client";
 
+import Image from "next/image";
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "quiet" | "danger";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-seal text-seal-ink hover:bg-seal-hover shadow-[0_0_0_1px_rgb(255_255_255/0.06)_inset,0_8px_24px_-12px_rgb(227_16_15/0.7)]",
-  secondary: "border border-rule-strong bg-paper-2 text-ink hover:bg-[#18160f] hover:border-ink-3/60",
-  quiet: "text-ink-2 hover:text-ink hover:bg-paper-2",
-  danger: "border border-seal/50 text-seal-text hover:bg-seal-soft",
+  primary: "bg-seal text-seal-ink hover:bg-seal-hover",
+  secondary: "border border-rule-strong bg-paper-3 text-ink hover:border-[#3a3a3a] hover:bg-[#222]",
+  quiet: "text-ink-2 hover:text-ink hover:bg-paper-3",
+  danger: "border border-danger/50 text-danger hover:bg-danger-soft",
 };
 
 export function Button({
@@ -23,7 +24,7 @@ export function Button({
       {...rest}
       disabled={rest.disabled || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-150 ease-out-quart active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 text-[0.9375rem] font-bold transition-[background-color,border-color,color,transform] duration-150 ease-out-quart active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${variants[variant]} ${className}`}
     >
       {busy && <Spinner />}
       {children}
@@ -61,17 +62,9 @@ export function CopyButton({ text, label, done }: { text: string; label: string;
   );
 }
 
-/** itarel işareti: kırmızı bir mühür, ortasında anahtar deliği. */
-export function SealMark({ className = "", color = "var(--seal)" }: { className?: string; color?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <path
-        fill={color}
-        fillRule="evenodd"
-        d="M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6zM16 9.5a3.5 3.5 0 0 0-1.6 6.6L13.5 22h5l-.9-5.9A3.5 3.5 0 0 0 16 9.5z"
-      />
-    </svg>
-  );
+/** itarel logosu: giyoşlu oval çerçevede bukalemun. Küçük boyutlar için PNG, Next görüntü optimizasyonuyla. */
+export function SealMark({ className = "h-8 w-auto", priority }: { className?: string; priority?: boolean }) {
+  return <Image src="/logo-mark.png" alt="" aria-hidden width={204} height={256} className={className} priority={priority} />;
 }
 
 /** Kenarında yazı dönen yuvarlak lastik damga: "açıldı" ve "kilitlendi" anları için. */
@@ -100,7 +93,7 @@ export function Stamp({ rim, center, tone = "ok", className = "" }: { rim: strin
 export function ErrorLine({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="rise text-sm text-seal-text">
+    <p role="alert" className="rise text-sm text-danger">
       {children}
     </p>
   );

@@ -1,38 +1,50 @@
 @import "tailwindcss";
 
 /*
-  Yön: lockstep'in dili. Sıcak siyah zemin, beyaz metin, tek marka kırmızısı (mühür, birincil eylem)
-  ve "açıldı / doğrulandı" anlamına gelen tek bir altın. Yüzeyler sıcak siyahın bir iki ton üstü.
-  Etiketler mono ve büyük harf; başlıklar ağır ve sıkı.
+  Yön: koul.me'nin dili, itarel'in renkleriyle. Saf siyah zemin, beyaz metin, gri ikincil metin ve
+  tek vurgu: logodaki lacivert ile onun açık tonu. Kırmızı yalnızca logonun gözünde.
+  Başlıklar Schibsted Grotesk 800, sıkı; etiketler JetBrains Mono, büyük harf.
 */
 :root {
   color-scheme: dark;
-  --paper: #030303;
-  --paper-2: #12110e;
-  --field: #0a0907;
-  --ink: #f4f4f2;
-  --ink-2: #c9c9c4;
-  --ink-3: #8f8e88;
-  --rule: #26231b;
-  --rule-strong: #3a3528;
-  --seal: #e3100f;
-  --seal-hover: #ff2a26;
-  --seal-text: #ff4a47;
+  --paper: #000000;
+  --stage: #050505;
+  --paper-2: #111111;
+  --paper-3: #1a1a1a;
+  --field: #1a1a1a;
+  --ink: #f5f3ee;
+  --ink-2: #c9c9c6;
+  --ink-3: #9a9a9a;
+  --rule: #1f1f1f;
+  --rule-strong: #2a2a2a;
+  --navy: #1f3e6c;
+  --navy-2: #2a4f86;
+  /* Birincil eylem: logonun lacivertinin parlak tonu (beyaz metinle 4.5:1 üstü). */
+  --seal: #3b6cc4;
+  --seal-hover: #4a7ad3;
   --seal-ink: #ffffff;
-  --seal-soft: rgb(227 16 15 / 0.14);
-  --ok: #d6a738;
-  --ok-ink: #f0c75e;
-  --ok-soft: rgb(214 167 56 / 0.14);
+  --seal-text: #8fb0ec;
+  --seal-soft: rgb(59 108 196 / 0.16);
+  /* "Açıldı / doğrulandı" da aynı mavi ailesinden. */
+  --ok: #8fb0ec;
+  --ok-ink: #b5cbf3;
+  --ok-soft: rgb(143 176 236 / 0.12);
+  --danger: #ff7a70;
+  --danger-soft: rgb(255 122 112 / 0.12);
 }
 
 @theme inline {
   --color-paper: var(--paper);
+  --color-stage: var(--stage);
   --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
+  --color-navy: var(--navy);
+  --color-navy-2: var(--navy-2);
   --color-seal: var(--seal);
   --color-seal-hover: var(--seal-hover);
   --color-seal-text: var(--seal-text);
@@ -41,6 +53,8 @@
   --color-ok: var(--ok);
   --color-ok-ink: var(--ok-ink);
   --color-ok-soft: var(--ok-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
   --color-field: var(--field);
   --font-sans: var(--font-schibsted);
   --font-mono: var(--font-jetbrains);
@@ -55,6 +69,7 @@ html {
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -65,10 +80,10 @@ body {
   font-weight: 500;
 }
 
-/* Başlıklar: Schibsted Grotesk, ağır ve sıkı. */
+/* Başlıklar: Schibsted Grotesk 800, -0.04em. */
 .font-serif {
-  font-weight: 900;
-  letter-spacing: -0.045em;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
 
 ::selection {
@@ -79,27 +94,50 @@ body {
 :focus-visible {
   outline: 2px solid var(--seal-text);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
-/* Bölüm etiketi: mono, büyük harf, geniş aralık. */
+/* Etiket: mono, büyük harf, 13px. */
 .eyebrow {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
 
-/* Form alanları: zeminden bir ton koyu, ince çizgi, odakta beyaz halka. */
+/* Bölüm başlığı (koul: 48px / 800). */
+.section-title {
+  font-weight: 800;
+  font-size: clamp(2.125rem, 4.4vw, 3rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+/* Kart: koul'un #111 / 28px kartı. */
+.card {
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  border-radius: 28px;
+}
+
+/* Kuraldaki önemli kelimeler: altı mavi çizgili (koul'un vurgulu altı çizgisi). */
+.mark-line {
+  text-decoration: underline;
+  text-decoration-color: var(--seal);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+}
+
+/* Form alanları: koyu gri, ince çizgi, odakta mavi halka. */
 .field {
   width: 100%;
   border: 1px solid var(--rule-strong);
   background: var(--field);
   color: var(--ink);
-  border-radius: 10px;
-  padding: 0.625rem 0.75rem;
+  border-radius: 16px;
+  padding: 0.7rem 0.9rem;
   font-size: 0.9375rem;
   line-height: 1.45;
   transition:
@@ -107,94 +145,90 @@ body {
     box-shadow 150ms var(--ease-out-quart);
 }
 .field::placeholder {
-  color: color-mix(in srgb, var(--ink-3) 80%, transparent);
+  color: #6f6f6f;
 }
 .field:hover {
-  border-color: color-mix(in srgb, var(--rule-strong) 60%, var(--ink-3));
+  border-color: #3a3a3a;
 }
 .field:focus {
   outline: none;
-  border-color: var(--ink-3);
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.06);
-}
-.field[aria-invalid="true"] {
   border-color: var(--seal);
   box-shadow: 0 0 0 3px var(--seal-soft);
+}
+.field[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 select.field {
   appearance: none;
   padding-right: 2.25rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238f8e88' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%239a9a9a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 0.7rem center;
+  background-position: right 0.8rem center;
   background-size: 14px;
 }
 input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   filter: invert(0.7);
 }
 
-/* Hero arkası: soluk ızgara, kenarlara doğru eriyor; üstünde kırmızı koşucular. */
-.stage-grid {
+/*
+  Mühürlü kâğıt: logonun laciverti, ince nokta dokusu ve soluk mühür rozetleri. "Mühürlü" yüzeylerde
+  (kilitli kart, link hazır, son çağrı). İçinde birincil eylem beyaza döner: mavi zeminde mavi buton kaybolur.
+*/
+.sealed-paper {
+  --paper-2: var(--navy);
+  --field: rgb(4 12 30 / 0.5);
+  --ink: #f5f3ee;
+  --ink-2: #d6dcea;
+  --ink-3: #a7b6d4;
+  --rule: rgb(255 255 255 / 0.13);
+  --rule-strong: rgb(255 255 255 / 0.2);
+  --seal: #f5f3ee;
+  --seal-hover: #ffffff;
+  --seal-ink: #000000;
+  --seal-text: #c4d5f5;
+  --seal-soft: rgb(255 255 255 / 0.12);
+  --ok: #c4d5f5;
+  --ok-ink: #dbe6fa;
+  --ok-soft: rgb(196 213 245 / 0.14);
+  background-color: var(--navy);
   background-image:
-    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: radial-gradient(70% 60% at 30% 35%, black, transparent);
-}
-.grid-run {
-  position: absolute;
-  display: block;
-}
-.grid-run-h {
-  left: 0;
-  height: 1px;
-  width: 22vw;
-  background: linear-gradient(90deg, transparent, var(--seal));
-  animation: run-h 9s linear infinite;
-}
-.grid-run-v {
-  top: 0;
-  width: 1px;
-  height: 24vh;
-  background: linear-gradient(180deg, transparent, var(--seal));
-  animation: run-v 11s linear infinite;
-}
-@keyframes run-h {
-  from { transform: translateX(-25vw); }
-  to { transform: translateX(125vw); }
-}
-@keyframes run-v {
-  from { transform: translateY(-25vh); }
-  to { transform: translateY(125vh); }
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.07' stroke-width='0.25'%3E%3Cg transform='translate(90 110) rotate(0) scale(3.4) translate(-16 -16)'%3E%3Cpath d='M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6z'/%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Ccircle cx='16' cy='16' r='7.5'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3C/g%3E%3Cg transform='translate(320 250) rotate(12) scale(2.6) translate(-16 -16)'%3E%3Cpath d='M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6z'/%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Ccircle cx='16' cy='16' r='7.5'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3C/g%3E%3Cg transform='translate(150 360) rotate(-8) scale(2.0) translate(-16 -16)'%3E%3Cpath d='M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6z'/%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Ccircle cx='16' cy='16' r='7.5'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(rgb(255 255 255 / 0.07) 0.7px, transparent 1.1px),
+    radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.07), transparent 60%);
+  background-size: 420px 420px, 5px 5px, 100% 100%;
+  color: var(--ink);
 }
 
-/* Kenar ışını: kartın kenarında dönen kırmızı yay (sayfada tek bir kartta). */
-@property --beam-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
+/* Hero: logonun giyoşunu andıran ince dalga çizgileri, yavaşça kayar. */
+@keyframes wave-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
-.beam {
-  position: relative;
-  isolation: isolate;
+.wave-drift,
+.wave-drift-rev {
+  transform-box: fill-box;
 }
-.beam::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  padding: 1px;
-  border-radius: inherit;
-  z-index: 1;
-  pointer-events: none;
-  background: conic-gradient(from var(--beam-angle), transparent 0 78%, var(--seal) 90%, transparent);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: beam 6s linear infinite;
+.wave-drift {
+  animation: wave-drift 60s linear infinite;
 }
-.beam-ok::before {
-  background: conic-gradient(from var(--beam-angle), transparent 0 78%, var(--ok) 90%, transparent);
+@keyframes wave-drift-rev {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
 }
-@keyframes beam {
-  to { --beam-angle: 360deg; }
+.wave-drift-rev {
+  animation: wave-drift-rev 80s linear infinite;
+}
+
+/* "Stellar üzerinde" şeridi. */
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+.marquee-track {
+  animation: marquee 32s linear infinite;
+}
+.marquee-fade {
+  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
 }
 
 /* Başlık: kelimeler kendi taban çizgilerinin altından yükselir. */
@@ -227,21 +261,25 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
     filter: blur(4px);
   }
 }
 .rise {
-  animation: rise 600ms var(--ease-out-expo) both;
+  animation: rise 700ms var(--ease-out-expo) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .rise,
   .word-rise,
   .live-dot,
   .stamp-slam,
-  .grid-run,
-  .beam::before {
+  .wave-drift,
+  .wave-drift-rev,
+  .marquee-track {
     animation: none;
   }
   *,
