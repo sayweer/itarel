@@ -2,6 +2,8 @@
 
 Locked links on Stellar. You write a message or attach a file, pick who may open it (holders of a token, a list of wallets, members with a role, a time window) and share one link. Only wallets that meet the rule can decrypt it.
 
+Live on testnet: <https://itarel.vercel.app>
+
 > **Status: testnet prototype.** The cryptography is unaudited. While the itarel team runs the key servers, we could in principle read what you lock. Anyone who opens a secret can copy it.
 
 ## How it works
@@ -23,6 +25,7 @@ Key servers keep no state and never see the content. They register themselves in
 | `contracts/engine` | Policies, DNF rules, grants, open counter |
 | `contracts/registry` | Key server registry with on-chain PoP check |
 | `services/keyserver` | Axum HTTP server: `GET /v1/info`, `POST /v1/key` |
+| `services/keyserver-vercel` | The same server as a Vercel Rust function (testnet hosting) |
 | `packages/crypto` | `@itarel/crypto`, the built WASM (committed) |
 | `packages/sdk` | `@itarel/sdk`, a TypeScript client: lock, open, relay validation |
 | `apps/web` | Next.js app |
@@ -74,12 +77,16 @@ stellar contract invoke --id $REGISTRY -- register --operator G… --url https:/
 ITAREL_MSK_FILE=… ITAREL_RPC_URL=… ITAREL_NETWORK_PASSPHRASE=… ITAREL_ENGINES=C… itarel-keyserver
 ```
 
-There is a container recipe in `services/keyserver/Dockerfile`, built from the repo root. Other settings:
+There is a container recipe in `services/keyserver/Dockerfile`, built from the repo root; CI publishes it as `ghcr.io/sayweer/itarel-keyserver`. Other settings:
 - `ITAREL_BIND` or `PORT`
 - `ITAREL_TRUST_PROXY=1` behind a proxy
 - `ITAREL_RATE_PER_MIN`
 
+The testnet demo runs its three servers as Vercel Rust functions (`services/keyserver-vercel`) in three regions: `scripts/deploy-keyservers.sh <engine>` creates or updates the projects, keeps the master keys in the gitignored `.dev/` and uploads only tracked files. All three are in one team's account, so this spreads load and outages, not trust. Before mainnet they move to separate operators on paid hosting.
+
 **Web (Vercel).** Set the root directory to `apps/web`; the variables are listed in `apps/web/.env.example`. For files over 4 KB, connect a Vercel Blob store, which provides `BLOB_READ_WRITE_TOKEN`, and set `NEXT_PUBLIC_BLOB_BASE_URL` to the store's public URL. To pay readers' network fees and activate empty wallets, fund a sponsor account and set `ITAREL_SPONSOR_SECRET`. Before sponsoring, the relay simulates every request: failing or inflated transactions are refused, so they can't drain the sponsor. Rate limits are kept in memory per instance; for anything beyond a demo, move them to a shared store.
+
+`apps/web/test/live.mjs` checks a deployed site end to end (upload, sponsored open, wallet activation, share image, removal); it needs `ENGINE`, `REGISTRY`, `CREATOR_SECRET` and `READER_SECRET`.
 
 ## Limits worth knowing
 
