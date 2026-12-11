@@ -16,7 +16,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
-import { requestArgs, type SponsoredRequest } from "./relay.js";
+import { assertPlainAuth, requestArgs, type SponsoredRequest } from "./relay.js";
 import { contentToScVal, policyFromScVal, ruleToScVal, type ContentRef, type PolicyView, type Rule } from "./scval.js";
 
 export * from "./scval.js";
@@ -27,6 +27,12 @@ export interface ItarelConfig {
   networkPassphrase: string;
   engineId: string;
   registryId: string;
+  /**
+   * Yeni sırların kilitleneceği sunucuların anahtar kimlikleri (hex). Registry'ye herkes
+   * kayıt olabildiği için sabitlenmelidir; verilmezse ilk etkin üç kayıt kullanılır
+   * (yalnızca geliştirme için uygundur).
+   */
+  committee?: string[];
 }
 
 export interface KeyServer {
@@ -203,7 +209,15 @@ export class Itarel {
 
   /** Varsayılan komite: etkin sunucuların ilk `n` tanesi, eşik çoğunluk. */
   async defaultCommittee(n = 3): Promise<{ servers: KeyServer[]; threshold: number }> {
-    const servers = (await this.servers()).filter((s) => s.active).slice(0, n);
+    const all = await this.servers();
+    const pinned = this.cfg.committee;
+    const servers = pinned?.length
+      ? pinned.map((kid) => {
+          const s = all.find((x) => x.keyId === kid && x.active);
+          if (!s) throw new ItarelError("no_servers", `Sabitlenmiş anahtar sunucusu kayıtlı ya da etkin değil: ${kid}`);
+          return s;
+        })
+      : all.filter((s) => s.active).slice(0, n);
     if (servers.length === 0) throw new ItarelError("no_servers", "Kayıtlı etkin anahtar sunucusu yok.");
     return { servers, threshold: Math.floor(servers.length / 2) + 1 };
   }
@@ -294,10 +308,12 @@ export class Itarel {
       .build();
     const sim = await this.rpc.simulateTransaction(tx);
     if (!rpc.Api.isSimulationSuccess(sim)) {
-      throw new ItarelError("simulation", contractErrorMessage(String((sim as { error?: string }).error ?? "")));
+      const raw = String((sim as { error?: string }).error ?? "");
+      throw new ItarelError(contractErrorCode(raw) ?? "simulation", contractErrorMessage(raw));
     }
     const entries = sim.result?.auth ?? [];
-    if (entries.length !== 1) throw new ItarelError("simulation", "Beklenmeyen yetki girdisi.");
+    if (entries.length !== 1) throw new ItarelError("unsafe_auth", "Beklenmeyen yetki girdisi.");
+    this.checkAuth(entries);
     const latest = await this.rpc.getLatestLedger();
     return { entry: entries[0]!, validUntil: latest.sequence + 60 };
   }
@@ -313,10 +329,27 @@ export class Itarel {
       .addOperation(op)
       .setTimeout(120)
       .build();
+    let prepared;
     try {
-      return (await this.rpc.prepareTransaction(tx)).toXDR();
+      prepared = await this.rpc.prepareTransaction(tx);
     } catch (e) {
-      throw new ItarelError("simulation", contractErrorMessage(String((e as Error).message ?? e)));
+      const raw = String((e as Error).message ?? e);
+      throw new ItarelError(contractErrorCode(raw) ?? "simulation", contractErrorMessage(raw));
+    }
+    const first = prepared.operations[0];
+    this.checkAuth(first?.type === "invokeHostFunction" ? (first.auth ?? []) : []);
+    return prepared.toXDR();
+  }
+
+  /** İmzalanacak yetkiler yalnızca Engine çağrısını kapsamalı (bkz. `assertPlainAuth`). */
+  private checkAuth(entries: readonly xdr.SorobanAuthorizationEntry[]): void {
+    try {
+      assertPlainAuth(entries, this.cfg.engineId);
+    } catch {
+      throw new ItarelError(
+        "unsafe_auth",
+        "Bu sırrın kuralındaki bir sözleşme, açma sırasında cüzdanından ek yetki istiyor. Güvenli değil; imzalanmadı.",
+      );
     }
   }
 
@@ -399,6 +432,8 @@ export class Itarel {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller }),
+        // Yanıt vermeyen tek sunucu açmayı sonsuza dek bekletmesin.
+        signal: AbortSignal.timeout(15_000),
       });
       if (res.ok) {
         const r = (await res.json()) as { key_id: string; c1: string; c2: string };
@@ -504,7 +539,11 @@ export class Itarel {
     try {
       const c = new Contract(token);
       const [sym, dec] = await Promise.all([this.simulate(c, "symbol", []), this.simulate(c, "decimals", [])]);
-      return { symbol: String(scValToNative(sym)), decimals: Number(scValToNative(dec)) };
+      // Değerler yabancı sözleşmeden gelir: uç değerler arayüzü kilitlemesin ya da yanıltmasın.
+      const decimals = Number(scValToNative(dec));
+      const symbol = String(scValToNative(sym)).replace(/[^\x21-\x7e]/g, "").slice(0, 12);
+      if (!Number.isInteger(decimals) || decimals < 0 || decimals > 38 || !symbol) return null;
+      return { symbol, decimals };
     } catch {
       return null;
     }
@@ -522,6 +561,12 @@ const ENGINE_ERRORS: Record<string, string> = {
   "8": "İçerik geçersiz.",
 };
 
+/** Engine hata numarasını `contract_<n>` koduna çevirir (arayüz buna göre mesaj seçer). */
+export function contractErrorCode(raw: string): string | null {
+  const m = raw.match(/Error\(Contract, #(\d+)\)/);
+  return m ? `contract_${m[1]}` : null;
+}
+
 export function contractErrorMessage(raw: string): string {
   const m = raw.match(/Error\(Contract, #(\d+)\)/);
   return (m && ENGINE_ERRORS[m[1]!]) || raw;
@@ -532,6 +577,7 @@ export {
   vetBySimulation,
   sponsor,
   buildActivationTx,
+  assertPlainAuth,
   buildSponsoredRequest,
   requestArgs,
   RelayRejected,

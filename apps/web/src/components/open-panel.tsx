@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { itarelConfig } from "@/lib/config";
 import {
   activateAccount,
   cleanupBlob,
@@ -47,7 +48,10 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
     void client()
       .then((c) => c.servers())
       .then((list) => {
-        for (const s of list) void fetch(`${s.url}/v1/info`, { cache: "no-store" }).catch(() => undefined);
+        // Sabit bir kurul varsa yalnızca onu uyandır: Registry herkese açık, ziyaretçinin
+        // adresi rastgele kayıtlı sunuculara gitmesin.
+        const pinned = itarelConfig.committee ?? [];
+        for (const s of list.filter((x) => pinned.length === 0 || pinned.includes(x.keyId))) void fetch(`${s.url}/v1/info`, { cache: "no-store" }).catch(() => undefined);
       })
       .catch(() => undefined);
   }, []);

@@ -13,7 +13,9 @@ export const maxDuration = 30;
 
 const secret = process.env.ITAREL_SPONSOR_SECRET;
 const probe = limiter(30, 60_000);
-const perIp = limiter(3, 60 * 60_000);
+// Sponsorun sıra numarası açma istekleriyle paylaşılır; çakışan etkinleştirme yeniden
+// denenebilsin diye birkaç hak bırakılır. Asıl fren günlük tavandır.
+const perIp = limiter(6, 60 * 60_000);
 const daily = limiter(envInt("ITAREL_ACTIVATE_DAILY", 200), 24 * 60 * 60_000);
 
 export async function POST(request: Request) {

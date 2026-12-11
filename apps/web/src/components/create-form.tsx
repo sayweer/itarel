@@ -354,7 +354,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
           id={`${ids}-note`}
           value={note}
           maxLength={280}
-          onChange={(e) => setNote(e.target.value)}
+          // Sözleşme sınırı 280 bayttır, karakter değil (ş, ğ gibi harfler iki bayt).
+          onChange={(e) => {
+            if (new TextEncoder().encode(e.target.value).length <= 280) setNote(e.target.value);
+          }}
           placeholder={t.notePlaceholder}
           className="field mt-2"
         />

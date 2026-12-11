@@ -24,13 +24,16 @@ export function limiter(perWindow: number, windowMs: number) {
   };
 }
 
-/** Vercel'in eklediği istemci adresi; yerelde "local". */
+/**
+ * Vercel'in eklediği istemci adresi; yerelde "local". IPv6'da tek kullanıcıya /64 verilir:
+ * adres döndürerek sınırı aşmak mümkün olmasın diye ilk dört öbeğe göre gruplanır.
+ */
 export function clientIp(request: Request): string {
-  return (
+  const ip =
     request.headers.get("x-real-ip") ??
     request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ??
-    "local"
-  );
+    "local";
+  return ip.includes(":") && !ip.includes("::ffff:") ? ip.split(":").slice(0, 4).join(":") : ip;
 }
 
 export function envInt(name: string, fallback: number): number {

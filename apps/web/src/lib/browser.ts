@@ -147,16 +147,26 @@ export async function relaySubmit(signedXdr: string): Promise<string> {
 
 /** Hesabı olmayan okuyucu için sponsorlu hesap açar (kural şu an sağlanıyorsa). */
 export async function activateAccount(address: string, policyId: string): Promise<void> {
-  const res = await fetch("/api/activate", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ address, policy: policyId }),
-  });
-  const body = (await res.json().catch(() => ({}))) as { xdr?: string; error?: string };
-  if (!res.ok || !body.xdr) throw Object.assign(new Error(body.error ?? "activate"), { code: body.error });
   const c = await client();
-  const signed = await signTx(body.xdr, { networkPassphrase: c.cfg.networkPassphrase, address });
-  await c.submitDirect(signed);
+  // İşlem sponsorun sıra numarasını taşır; araya başka bir sponsorlu işlem girerse geçersiz
+  // kalır. O durumda yenisi istenir. Önceki deneme aslında geçtiyse `already_active` döner.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch("/api/activate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ address, policy: policyId }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { xdr?: string; error?: string };
+    if (attempt > 0 && body.error === "already_active") return;
+    if (!res.ok || !body.xdr) throw Object.assign(new Error(body.error ?? "activate"), { code: body.error });
+    const signed = await signTx(body.xdr, { networkPassphrase: c.cfg.networkPassphrase, address });
+    try {
+      await c.submitDirect(signed);
+      return;
+    } catch (e) {
+      if (attempt >= 2) throw e;
+    }
+  }
 }
 
 /** Sponsor açıksa adresini döndürür (yetki girdisi bu kaynağa göre hazırlanır), yoksa null. */
@@ -212,11 +222,14 @@ export function errorKey(e: unknown): ErrorKey {
   const msg = String((e as Error)?.message ?? e);
   const known: ErrorKey[] = [
     "no_account", "not_allowed", "removed", "not_found", "no_servers", "not_enough_shares", "blob_mismatch",
+    "already_active", "rate_limited", "unsafe_auth",
   ];
   if (code && (known as string[]).includes(code)) return code as ErrorKey;
-  if (/Error\(Contract, #3\)/.test(msg)) return "not_allowed";
-  if (/Error\(Contract, #2\)/.test(msg)) return "removed";
-  if (/Error\(Contract, #5\)/.test(msg)) return "too_big";
+  const mapped: Record<string, ErrorKey> = {
+    contract_1: "not_found", contract_2: "removed", contract_3: "not_allowed", contract_5: "too_big",
+    servers_missing: "no_servers", timeout: "not_enough_shares",
+  };
+  if (code && mapped[code]) return mapped[code];
   if (/reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
   return "unknown";
 }

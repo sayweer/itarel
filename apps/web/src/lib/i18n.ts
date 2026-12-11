@@ -118,6 +118,8 @@ const en = {
     not_enough_shares: "Not enough key servers answered. Try again in a moment.",
     blob_mismatch: "The downloaded file doesn't match the one on chain.",
     rejected: "The request was cancelled in the wallet.",
+    rate_limited: "Too many requests. Try again in a little while.",
+    unsafe_auth: "A contract in this link's rule asks for extra permission from your wallet. That isn't safe, so nothing was signed.",
     unknown: "Something went wrong.",
   },
 };
@@ -234,6 +236,8 @@ const tr: Dict = {
     not_enough_shares: "Yeterli anahtar sunucusu yanıt vermedi. Biraz sonra tekrar dene.",
     blob_mismatch: "İndirilen dosya zincirdekiyle uyuşmuyor.",
     rejected: "İstek cüzdanda iptal edildi.",
+    rate_limited: "Çok fazla istek geldi. Biraz sonra yeniden dene.",
+    unsafe_auth: "Bu linkin kuralındaki bir sözleşme cüzdanından ek yetki istiyor. Güvenli değil; hiçbir şey imzalanmadı.",
     unknown: "Bir şeyler ters gitti.",
   },
 };

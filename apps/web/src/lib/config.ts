@@ -8,6 +8,8 @@ export const itarelConfig: ItarelConfig = {
   networkPassphrase: process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE || TESTNET,
   engineId: process.env.NEXT_PUBLIC_ENGINE_ID || "",
   registryId: process.env.NEXT_PUBLIC_REGISTRY_ID || "",
+  // Registry'ye herkes kayıt olabilir; yeni sırlar yalnızca bu anahtar kimliklerine kilitlenir.
+  committee: (process.env.NEXT_PUBLIC_COMMITTEE || "").split(",").map((s) => s.trim()).filter(Boolean),
 };
 
 export const isTestnet = itarelConfig.networkPassphrase === TESTNET;

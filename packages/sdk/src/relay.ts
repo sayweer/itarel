@@ -52,6 +52,25 @@ export async function vetBySimulation(server: rpc.Server, tx: Transaction): Prom
 
 export class RelayRejected extends Error {}
 
+/**
+ * Yetki girdileri yalnızca Engine'in kendi çağrısını kapsamalı, alt çağrı içermemeli.
+ * Kuraldaki bir token ya da rol sözleşmesi kötü niyetliyse `balance`/`has_role` içinde
+ * okuyucudan transfer isteyebilir; simülasyon bunu `request`in alt yetkisi olarak kaydeder
+ * ve okuyucu "aç" diye imzalarken parasını da yetkilendirmiş olur. Böyle bir girdi reddedilir.
+ */
+export function assertPlainAuth(entries: readonly xdr.SorobanAuthorizationEntry[], engineId: string): void {
+  for (const e of entries) {
+    const fn = e.rootInvocation.function;
+    if (
+      fn.type !== "sorobanAuthorizedFunctionTypeContractFn" ||
+      Address.fromScAddress(fn.contractFn.contractAddress).toString() !== engineId ||
+      e.rootInvocation.subInvocations.length !== 0
+    ) {
+      throw new RelayRejected("unsafe_auth");
+    }
+  }
+}
+
 /** İşlemi doğrular; geçerliyse ayrıştırılmış iç işlemi döndürür. */
 export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   let tx: Transaction | FeeBumpTransaction;
@@ -79,6 +98,12 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   if (Address.fromScAddress(caller.address).toString() !== tx.source) {
     throw new RelayRejected("caller_not_source");
   }
+  // İmza gerçekten kaynağın anahtarından olmalı: yoksa biri başkasının adresiyle çöp istek
+  // gönderip o adresin sponsor kotasını tüketebilir. (Çok imzalı kaynaklar desteklenmez.)
+  const source = Keypair.fromPublicKey(tx.source);
+  const digest = tx.hash();
+  if (!tx.signatures.some((sg) => source.verify(digest, sg.signature))) throw new RelayRejected("bad_signature");
+  assertPlainAuth(op.auth ?? [], p.engineId);
   return tx;
 }
 

@@ -17,9 +17,12 @@ import { reader } from "@/lib/server";
 export const maxDuration = 30;
 
 const secret = process.env.ITAREL_SPONSOR_SECRET;
-const maxFee = envInt("ITAREL_SPONSOR_MAX_FEE", 5_000_000);
+const maxFee = envInt("ITAREL_SPONSOR_MAX_FEE", 1_000_000);
 const perIp = limiter(20, 60_000);
 const perSource = limiter(10, 60 * 60_000);
+// Toplam harcama freni: simülasyon yalnızca başarısız ve şişirilmiş işlemi eler.
+const daily = limiter(envInt("ITAREL_RELAY_DAILY", 2000), 24 * 60 * 60_000);
+const limited = (who: string) => perSource(who) || daily("all");
 
 export async function GET() {
   // Adres gizli değil: istemci yetki girdisini bu kaynağa göre simüle eder.
@@ -43,9 +46,11 @@ export async function POST(request: Request) {
   try {
     // Eski yol: okuyucunun imzaladığı işlem, fee-bump ile sarılır (yetki imzalayamayan cüzdanlar).
     if (typeof body.xdr === "string") {
+      // Kota, imza ve simülasyon doğrulandıktan sonra düşülür: başkasının adresiyle
+      // gönderilen çöp istek o adresin kotasını tüketemez.
       const inner = validateRequestTx(body.xdr, policy);
-      if (perSource(inner.source)) return Response.json({ error: "rate_limited" }, { status: 429 });
       await vetBySimulation(rpc, inner);
+      if (limited(inner.source)) return Response.json({ error: "rate_limited" }, { status: 429 });
       const sent = await rpc.sendTransaction(sponsor(inner, key, policy.networkPassphrase));
       if (sent.status === "ERROR") return Response.json({ error: "tx_rejected" }, { status: 422 });
       return Response.json({ hash: sent.hash });
@@ -57,10 +62,11 @@ export async function POST(request: Request) {
         typeof req.sessionPk !== "string" || typeof req.clause !== "number") {
       return Response.json({ error: "bad_request" }, { status: 400 });
     }
-    if (perSource(req.caller)) return Response.json({ error: "rate_limited" }, { status: 429 });
     // Sponsorun sıra numarası paylaşılır: eşzamanlı istek çakışırsa yeniden kurup dene.
     for (let attempt = 0; ; attempt++) {
+      // Simülasyon yetki imzasını doğrular; kota ancak ondan sonra düşülür.
       const tx = await buildSponsoredRequest(rpc, policy, key, req);
+      if (attempt === 0 && limited(req.caller)) return Response.json({ error: "rate_limited" }, { status: 429 });
       const sent = await rpc.sendTransaction(tx);
       if (sent.status !== "ERROR") return Response.json({ hash: sent.hash });
       if (attempt >= 3) return Response.json({ error: "tx_rejected" }, { status: 422 });
