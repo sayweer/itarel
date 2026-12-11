@@ -86,3 +86,7 @@ There is a container recipe in `services/keyserver/Dockerfile`, built from the r
 - **Wallets with no account.** When a sponsor is configured, a reader whose wallet has no account yet gets one opened at 0 XLM, with the sponsor covering the reserve. This only happens if the address meets the link's rule at that moment, and it is rate-limited.
 - **The rule is checked when the grant is written.** Key servers only read the grant, which lasts about 10 minutes, so a reader who sells their tokens right after a grant can still finish opening.
 - **Removing deletes the copy on chain only.** `remove` wipes the header and ciphertext from contract storage, but past ledger history still contains them, and whoever opened the content already has it.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled fonts in `apps/web/assets` are under the SIL Open Font License; their license texts sit next to them.
