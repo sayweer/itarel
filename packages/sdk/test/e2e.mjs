@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { Itarel, MAX_INLINE } from "../dist/index.js";
+import { Itarel, MAX_INLINE, validateRequestTx, sponsor, RelayRejected, Session } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
 const env = (k) => process.env[k] ?? (() => { throw new Error(`${k} yok`); })();
@@ -62,13 +62,13 @@ const file = randomBytes(MAX_INLINE * 3);
 const lockedFile = await it.lock({
   creator: creator.address, sign: creator.sign, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
   content: { kind: "file", name: "rapor.bin", mime: "application/octet-stream", data: file },
-  uploadBlob: async (sha, data) => { blobs.set(sha, data); },
+  uploadBlob: async (ref, data) => { blobs.set(ref.policyId, data); },
 });
 const pf = await it.getPolicy(lockedFile.policyId);
 assert.equal(pf.content.type, "blob");
 const got = await it.open({
   policyId: lockedFile.policyId, caller: reader.address, sign: reader.sign,
-  fetchBlob: async (sha) => blobs.get(sha),
+  fetchBlob: async (ref) => blobs.get(ref.policyId),
 });
 assert.equal(got.content.name, "rapor.bin");
 assert.deepEqual(Buffer.from(got.content.data), file);
@@ -81,6 +81,32 @@ await assert.rejects(
   /özetle uyuşmuyor/,
 );
 ok("değiştirilmiş blob reddedildi");
+
+// 3. Sponsorlu açma: ücreti sponsor öder, okuyucunun bakiyesi değişmez.
+const relay = { engineId: env("ENGINE"), networkPassphrase: PASS, maxFee: 5_000_000 };
+const sponsorKey = Keypair.fromSecret(env("CREATOR_SECRET"));
+const relaySubmit = async (signed) => {
+  const bump = sponsor(validateRequestTx(signed, relay), sponsorKey, PASS);
+  const sent = await it.rpc.sendTransaction(bump);
+  assert.notEqual(sent.status, "ERROR", JSON.stringify(sent.errorResult));
+  return it.waitFor(sent.hash);
+};
+const balance = async (a) => (await it.rpc.getAccount(a)) && (await fetch(`https://horizon-testnet.stellar.org/accounts/${a}`).then((r) => r.json())).balances.find((b) => b.asset_type === "native").balance;
+const before = await balance(reader.address);
+const relayed = await it.open({ policyId: locked.policyId, caller: reader.address, sign: reader.sign, submit: relaySubmit });
+assert.equal(new TextDecoder().decode(relayed.content.data), text);
+assert.equal(await balance(reader.address), before);
+ok(`sponsorlu açma: okuyucu bakiyesi değişmedi (${before} XLM)`);
+
+// Sponsor yalnızca Engine'in request çağrısını, çağıranın kendi adına öder.
+const removeXdr = await it.buildRemoveTx(creator.address, locked.policyId);
+const removeSigned = await creator.sign(removeXdr);
+assert.throws(() => validateRequestTx(removeSigned, relay), /wrong_function/);
+const s2 = new Session();
+const reqXdr = await it.buildRequestTx(reader.address, locked.policyId, s2.publicKey(), 0);
+assert.throws(() => validateRequestTx(reqXdr, relay), /unsigned/);
+assert.throws(() => validateRequestTx(reqXdr, { ...relay, engineId: env("REGISTRY") }), RelayRejected);
+ok("sponsor yanlış işlemleri reddetti (remove, imzasız, başka sözleşme)");
 
 const after = await it.getPolicy(locked.policyId);
 ok(`açılış sayacı: ${after.opens}`);

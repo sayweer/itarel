@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@itarel/crypto": "workspace:*",
-    "@stellar/stellar-sdk": "^17.5.0"
+    "@stellar/stellar-sdk": "^17.5.0",
+    "buffer": "^6.0.3"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

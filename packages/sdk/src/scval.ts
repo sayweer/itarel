@@ -3,6 +3,7 @@
 // struct ise alan adına göre sıralı `Map`.
 
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Buffer } from "buffer";
 
 export type Cond =
   | { type: "timeAfter"; at: number }
@@ -90,7 +91,7 @@ function condFromNative(v: NativeVariant): Cond {
   }
 }
 
-const bytes = (b: unknown) => Uint8Array.from(b as Buffer);
+const bytes = (b: unknown) => Uint8Array.from(b as Uint8Array);
 
 export function policyFromScVal(id: string, v: xdr.ScVal): PolicyView {
   const n = scValToNative(v) as {

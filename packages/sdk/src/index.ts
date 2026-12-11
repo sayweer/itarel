@@ -14,6 +14,7 @@ import {
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
+import { Buffer } from "buffer";
 import { contentToScVal, policyFromScVal, ruleToScVal, type ContentRef, type PolicyView, type Rule } from "./scval.js";
 
 export * from "./scval.js";
@@ -47,6 +48,15 @@ export type SignTx = (txXdr: string, opts: { networkPassphrase: string; address:
 
 /** İmzalı işlemi gönderir (doğrudan RPC ya da ücretini ödeyen relayer). İşlem özetini döndürür. */
 export type Submit = (signedXdr: string) => Promise<string>;
+
+/** Zincir dışı içerik adresi: blob yolu politika kimliğidir, özet zincirdedir. */
+export interface BlobRefInfo {
+  policyId: string;
+  sha256: string;
+  size: number;
+}
+export type UploadBlob = (ref: BlobRefInfo, data: Uint8Array) => Promise<void>;
+export type FetchBlob = (ref: BlobRefInfo) => Promise<Uint8Array>;
 
 export interface PreparedLock {
   policyId: string;
@@ -83,6 +93,12 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array> {
 
 let wasmReady: Promise<unknown> | undefined;
 
+/** WASM'ı bir kez yükler. Tarayıcıda wasm dosyasının URL'si, Node'da baytları verilir. */
+export function loadWasm(wasm?: InitInput): Promise<unknown> {
+  wasmReady ??= init(wasm ? { module_or_path: wasm } : undefined);
+  return wasmReady;
+}
+
 export class Itarel {
   readonly rpc: rpc.Server;
   private engine: Contract;
@@ -97,10 +113,14 @@ export class Itarel {
     this.engineBytes = Uint8Array.from(StrKey.decodeContract(cfg.engineId));
   }
 
-  /** WASM'ı yükler. Tarayıcıda argümansız; Node'da wasm baytlarını verin. */
+  /** Yalnızca okuma için (sunucu tarafı): WASM yüklemez. */
+  static connect(cfg: ItarelConfig): Itarel {
+    return new Itarel(cfg);
+  }
+
+  /** WASM'ı yükleyip istemci kurar (kilitleme/açma için). */
   static async create(cfg: ItarelConfig, wasm?: InitInput): Promise<Itarel> {
-    wasmReady ??= init(wasm ? { module_or_path: wasm } : undefined);
-    await wasmReady;
+    await loadWasm(wasm);
     return new Itarel(cfg);
   }
 
@@ -179,6 +199,7 @@ export class Itarel {
     content: Content,
     committee?: { servers: KeyServer[]; threshold: number },
   ): Promise<PreparedLock> {
+    await loadWasm();
     const { servers, threshold } = committee ?? (await this.defaultCommittee());
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const policyId = this.policyId(creator, salt);
@@ -317,7 +338,12 @@ export class Itarel {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller }),
       });
-      if (res.ok) return (await res.json()) as { c1: string; c2: string };
+      if (res.ok) {
+        const r = (await res.json()) as { key_id: string; c1: string; c2: string };
+        // Aynı adreste başka anahtar çalışıyorsa payı kullanma: çözmeyi bozar.
+        if (r.key_id !== s.keyId) throw new ItarelError("wrong_key", `${s.url}: beklenmeyen anahtar`);
+        return r;
+      }
       const err = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status);
       if (err !== "no_grant" && err !== "rpc_unavailable") throw new ItarelError(err, `${s.url}: ${err}`);
       await sleep(1000 + attempt * 500);
@@ -325,11 +351,11 @@ export class Itarel {
     throw new ItarelError("timeout", `${s.url}: Grant görülmedi`);
   }
 
-  async sealedContent(policy: PolicyView, fetchBlob?: (sha256Hex: string) => Promise<Uint8Array>): Promise<Uint8Array> {
+  async sealedContent(policy: PolicyView, fetchBlob?: FetchBlob): Promise<Uint8Array> {
     if (policy.content.type === "inline") return policy.content.sealed;
     if (!fetchBlob) throw new ItarelError("blob", "Zincir dışı içerik için fetchBlob gerekli.");
     const want = hex(policy.content.sha256);
-    const blob = await fetchBlob(want);
+    const blob = await fetchBlob({ policyId: policy.id, sha256: want, size: policy.content.size });
     if (hex(await sha256(blob)) !== want) {
       throw new ItarelError("blob_mismatch", "İndirilen dosya zincirdeki özetle uyuşmuyor.");
     }
@@ -338,14 +364,14 @@ export class Itarel {
 
   /**
    * Tam açma akışı: kural seçimi → oturum → request işlemi (imza + gönderim) → paylar → çözme.
-   * `fetchBlob`, içerik zincir dışındaysa özetle blob'u getirir.
+   * `fetchBlob`, içerik zincir dışındaysa blob'u getirir; özet burada denetlenir.
    */
   async open(opts: {
     policyId: string;
     caller: string;
     sign: SignTx;
     submit?: Submit;
-    fetchBlob?: (sha256Hex: string) => Promise<Uint8Array>;
+    fetchBlob?: FetchBlob;
   }): Promise<{ content: Content; policy: PolicyView }> {
     const policy = await this.getPolicy(opts.policyId);
     if (!policy) throw new ItarelError("not_found", "Böyle bir sır yok.");
@@ -354,6 +380,7 @@ export class Itarel {
     if (clause === null) throw new ItarelError("not_allowed", "Bu cüzdan kilidi açma şartını sağlamıyor.");
 
     const sealed = await this.sealedContent(policy, opts.fetchBlob);
+    await loadWasm();
     const session = new Session();
     const txXdr = await this.buildRequestTx(opts.caller, policy.id, session.publicKey(), clause);
     const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.caller });
@@ -362,7 +389,10 @@ export class Itarel {
     return { content, policy };
   }
 
-  /** Tam kilitleme akışı. Blob gerekiyorsa `uploadBlob` çağrılır. */
+  /**
+   * Tam kilitleme akışı. İçerik büyükse önce zincire özet ve boyut yazılır, sonra
+   * `uploadBlob` çağrılır: depolama yalnızca zincirde kaydı olan politikaya yükleme izni verir.
+   */
   async lock(opts: {
     creator: string;
     content: Content;
@@ -370,17 +400,27 @@ export class Itarel {
     note?: string;
     sign: SignTx;
     submit?: Submit;
-    uploadBlob?: (sha256Hex: string, data: Uint8Array) => Promise<void>;
-  }): Promise<{ policyId: string; txHash: string }> {
+    uploadBlob?: UploadBlob;
+  }): Promise<{ policyId: string; txHash: string; prepared: PreparedLock }> {
     const p = await this.prepareLock(opts.creator, opts.content);
-    if (p.sealed.length > MAX_INLINE) {
-      if (!opts.uploadBlob) throw new ItarelError("blob", "Büyük içerik için uploadBlob gerekli.");
-      await opts.uploadBlob(hex(p.sha256), p.sealed);
-    }
+    const isBlob = p.sealed.length > MAX_INLINE;
+    if (isBlob && !opts.uploadBlob) throw new ItarelError("blob", "Büyük içerik için uploadBlob gerekli.");
     const txXdr = await this.buildCreateTx(opts.creator, p, opts.rule, opts.note ?? "");
     const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.creator });
     const txHash = await (opts.submit ?? this.submitDirect)(signed);
-    return { policyId: p.policyId, txHash };
+    if (isBlob) await opts.uploadBlob!({ policyId: p.policyId, sha256: hex(p.sha256), size: p.sealed.length }, p.sealed);
+    return { policyId: p.policyId, txHash, prepared: p };
+  }
+
+  /** Politika türünü okumadan token adını ve ondalık sayısını getirir (yoksa null). */
+  async tokenInfo(token: string): Promise<{ symbol: string; decimals: number } | null> {
+    try {
+      const c = new Contract(token);
+      const [sym, dec] = await Promise.all([this.simulate(c, "symbol", []), this.simulate(c, "decimals", [])]);
+      return { symbol: String(scValToNative(sym)), decimals: Number(scValToNative(dec)) };
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -399,3 +439,5 @@ export function contractErrorMessage(raw: string): string {
   const m = raw.match(/Error\(Contract, #(\d+)\)/);
   return (m && ENGINE_ERRORS[m[1]!]) || raw;
 }
+
+export { validateRequestTx, sponsor, RelayRejected, type RelayPolicy } from "./relay.js";
