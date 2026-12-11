@@ -114,14 +114,16 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
     () => (content.kind === "text" ? new TextDecoder().decode(content.data) : ""),
     [content],
   );
-  const url = useMemo(
-    () =>
-      content.kind === "file"
-        ? URL.createObjectURL(new Blob([content.data as BlobPart], { type: "application/octet-stream" }))
-        : null,
-    [content],
-  );
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  // URL efektin içinde kurulup aynı efektte iptal edilir; aksi halde efekt yeniden
+  // çalıştığında (ör. StrictMode) iptal edilmiş bir URL kullanılırdı.
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (content.kind !== "file") return;
+    const u = URL.createObjectURL(new Blob([content.data as BlobPart], { type: "application/octet-stream" }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [content]);
 
   if (content.kind === "text") {
     return (
@@ -142,7 +144,8 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
       </div>
       {/* İçerik türü ne olursa olsun indirme olarak sunulur; tarayıcıda çalıştırılmaz. */}
       <a
-        href={url ?? "#"}
+        href={url ?? undefined}
+        aria-disabled={!url}
         download={content.name || "itarel-file"}
         className="inline-flex min-h-10 items-center justify-center rounded-lg bg-seal px-4 font-medium text-seal-ink"
       >
