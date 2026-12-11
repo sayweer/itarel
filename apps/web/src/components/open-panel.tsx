@@ -19,7 +19,7 @@ import {
 } from "@/lib/browser";
 import { formatBytes } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
-import { Button, CopyButton, ErrorLine } from "./ui";
+import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import { useWallet } from "./wallet";
 
 type Phase = "idle" | "check" | "activate" | "sign" | "keys";
@@ -168,7 +168,7 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button variant="primary" onClick={open} busy={busy} className="sm:min-w-44">
+        <Button variant="primary" onClick={open} busy={busy} className="h-11 sm:min-w-48">
           {busy ? t.openBusy[phase as Exclude<Phase, "idle">] : address ? t.open : t.connect}
         </Button>
         <div className="min-h-5 text-sm">
@@ -212,19 +212,31 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
 
   if (content.kind === "text") {
     return (
-      <div className="rise rounded-xl border border-rule-strong bg-field">
+      <div className="beam beam-ok rise relative overflow-hidden rounded-xl border border-ok/30 bg-field">
         <div className="flex items-center justify-between border-b border-rule px-4 py-2.5">
-          <span className="text-sm text-ink-3">{t.revealedText}</span>
+          <span className="eyebrow flex items-center gap-2 text-ok-ink">
+            <span className="size-1.5 rounded-full bg-ok" aria-hidden />
+            {t.revealedText}
+          </span>
           <CopyButton text={text} label={t.copy} done={t.copied} />
         </div>
-        <p className="px-4 py-4 text-[1.0625rem] leading-relaxed break-words whitespace-pre-wrap">{text}</p>
+        <Stamp
+          rim="OPENED · RULE MET · ITAREL · "
+          center="✓"
+          className="stamp-slam pointer-events-none absolute right-3 bottom-3 size-20 opacity-50"
+        />
+        <p className="relative px-4 py-5 text-[1.0625rem] leading-relaxed break-words whitespace-pre-wrap">{text}</p>
       </div>
     );
   }
   return (
-    <div className="rise flex flex-col gap-3 rounded-xl border border-rule-strong bg-field p-4 sm:flex-row sm:items-center">
+    <div className="beam beam-ok rise flex flex-col gap-3 rounded-xl border border-ok/30 bg-field p-4 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{safeName(content.name) || "itarel-file"}</p>
+        <p className="eyebrow mb-1 flex items-center gap-2 text-ok-ink">
+          <span className="size-1.5 rounded-full bg-ok" aria-hidden />
+          {t.tabFile}
+        </p>
+        <p className="truncate font-semibold">{safeName(content.name) || "itarel-file"}</p>
         <p className="text-sm text-ink-3">{formatBytes(content.data.length, lang)}</p>
       </div>
       {/* İçerik türü ne olursa olsun indirme olarak sunulur; tarayıcıda çalıştırılmaz. */}
@@ -232,7 +244,7 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
         href={url ?? undefined}
         aria-disabled={!url}
         download={safeName(content.name) || "itarel-file"}
-        className="inline-flex min-h-10 items-center justify-center rounded-lg bg-seal px-4 font-medium text-seal-ink"
+        className="inline-flex min-h-10 items-center justify-center rounded-full bg-ok px-5 text-sm font-semibold text-paper transition-colors hover:bg-ok-ink"
       >
         {t.download}
       </a>
@@ -286,7 +298,7 @@ function RemoveControl({ lang, policyId, onRemoved }: { lang: Lang; policyId: st
           <ErrorLine>{error && t.errors[error]}</ErrorLine>
         </div>
       ) : (
-        <Button variant="quiet" onClick={() => setConfirming(true)} className="-ml-2 text-seal">
+        <Button variant="quiet" onClick={() => setConfirming(true)} className="-ml-3 text-seal-text">
           {t.removeBtn}
         </Button>
       )}

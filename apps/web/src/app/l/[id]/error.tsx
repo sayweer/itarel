@@ -5,7 +5,7 @@
 export default function LinkError({ reset }: { reset: () => void }) {
   return (
     <main className="mx-auto max-w-xl px-6 pt-24">
-      <h1 className="font-serif text-4xl tracking-tight">Couldn&apos;t reach the network</h1>
+      <h1 className="font-serif text-5xl leading-[0.95]">Couldn&apos;t reach the network</h1>
       <p className="mt-3 text-lg text-ink-2">
         The link may be fine; the Stellar network didn&apos;t answer. Try again in a moment.
       </p>
@@ -13,7 +13,7 @@ export default function LinkError({ reset }: { reset: () => void }) {
       <button
         type="button"
         onClick={reset}
-        className="mt-8 inline-flex min-h-10 items-center rounded-lg bg-seal px-4 font-medium text-seal-ink"
+        className="mt-8 inline-flex min-h-10 items-center rounded-full bg-seal px-5 text-sm font-semibold text-seal-ink hover:bg-seal-hover"
       >
         Try again · Yeniden dene
       </button>

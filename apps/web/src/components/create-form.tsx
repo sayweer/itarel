@@ -8,7 +8,7 @@ import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
 import { blobEnabled, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
-import { Button, CopyButton, ErrorLine } from "./ui";
+import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import { useWallet } from "./wallet";
 
 type CondType = Cond["type"];
@@ -199,17 +199,30 @@ export function CreateForm({ lang }: { lang: Lang }) {
   if (done) {
     const link = `${window.location.origin}/l/${done}`;
     return (
-      <section ref={doneRef} className="rise scroll-mt-6 rounded-2xl border border-rule bg-field p-6 sm:p-8">
-        <h2 className="font-serif text-4xl tracking-tight">{t.doneTitle}</h2>
-        <p className="mt-2 text-ink-2">{t.doneBody}</p>
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+      <section
+        ref={doneRef}
+        className="beam rise relative scroll-mt-24 overflow-hidden rounded-2xl border border-rule bg-paper-2 p-6 sm:p-8"
+      >
+        <Stamp
+          rim="SEALED ON STELLAR · SOROBAN · "
+          center="itarel"
+          tone="seal"
+          className="stamp-slam pointer-events-none absolute -top-3 -right-3 size-28 opacity-80 sm:size-32"
+        />
+        <p className="eyebrow flex items-center gap-2">
+          <span className="size-1.5 rounded-full bg-seal" aria-hidden />
+          {t.lockedLabel}
+        </p>
+        <h2 className="mt-3 max-w-[16ch] font-serif text-4xl leading-none sm:text-5xl">{t.doneTitle}</h2>
+        <p className="mt-3 max-w-[48ch] text-ink-2">{t.doneBody}</p>
+        <div className="mt-7 flex flex-col gap-2 sm:flex-row">
           <input readOnly value={link} className="field font-mono text-sm" onFocus={(e) => e.currentTarget.select()} />
           <CopyButton text={link} label={t.copy} done={t.copied} />
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
           <Link
             href={`/l/${done}`}
-            className="inline-flex min-h-10 items-center rounded-lg bg-seal px-4 font-medium text-seal-ink"
+            className="inline-flex min-h-10 items-center rounded-full bg-seal px-5 text-sm font-semibold text-seal-ink transition-colors duration-150 hover:bg-seal-hover"
           >
             {t.viewLink}
           </Link>
@@ -236,8 +249,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
       role="tab"
       aria-selected={kind === k}
       onClick={() => setKind(k)}
-      className={`rounded-md px-3 py-1.5 text-sm transition-colors duration-150 ${
-        kind === k ? "bg-field text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)]" : "text-ink-3 hover:text-ink"
+      className={`rounded-full px-3 py-1 font-mono text-[11.5px] uppercase tracking-[0.06em] transition-colors duration-150 ${
+        kind === k ? "bg-ink font-semibold text-paper" : "text-ink-3 hover:text-ink"
       }`}
     >
       {label}
@@ -246,7 +259,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
   return (
     <form
-      className="rounded-2xl border border-rule bg-paper-2/60"
+      className="beam rounded-2xl border border-rule bg-paper-2 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.9)]"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -255,8 +268,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
       {/* Ne */}
       <fieldset className="p-5 sm:p-6" disabled={busy}>
         <div className="flex items-center justify-between gap-3">
-          <legend className="text-sm font-medium text-ink-2">{t.formWhat}</legend>
-          <div role="tablist" className="flex rounded-lg bg-rule/60 p-0.5">
+          <legend className="eyebrow">
+            <span className="text-seal-text">01</span> · {t.formWhat}
+          </legend>
+          <div role="tablist" className="flex rounded-full border border-rule bg-field p-0.5">
             {tab("text", t.tabText)}
             {tab("file", t.tabFile)}
           </div>
@@ -281,7 +296,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
             />
             <label
               htmlFor={`${ids}-file`}
-              className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-rule-strong bg-field px-4 text-center transition-colors duration-150 hover:border-ink-3"
+              className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-rule-strong bg-field px-4 text-center transition-colors duration-150 hover:border-ink-3"
             >
               {file ? (
                 <>
@@ -289,7 +304,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   <span className="text-sm text-ink-3">{formatBytes(file.size, lang)}</span>
                 </>
               ) : (
-                <span className="font-medium">{t.fileDrop}</span>
+                <>
+                  <span className="font-mono text-lg text-ink-3" aria-hidden>+</span>
+                  <span className="font-semibold">{t.fileDrop}</span>
+                </>
               )}
             </label>
             <p className="mt-2 text-sm text-ink-3">
@@ -302,20 +320,20 @@ export function CreateForm({ lang }: { lang: Lang }) {
       {/* Kim */}
       <fieldset className="border-t border-rule p-5 sm:p-6" disabled={busy}>
         <legend className="sr-only">{t.formWho}</legend>
-        <p aria-hidden className="text-sm font-medium text-ink-2">
-          {t.formWho}
+        <p aria-hidden className="eyebrow">
+          <span className="text-seal-text">02</span> · {t.formWho}
         </p>
         <div className="mt-3 space-y-3">
           {clauses.map((clause, ci) => (
             <div key={clause[0]?.id ?? ci}>
               {ci > 0 && (
-                <div className="my-3 flex items-center gap-3 text-xs uppercase tracking-wider text-ink-3">
+                <div className="eyebrow my-3 flex items-center gap-3">
                   <span className="h-px flex-1 bg-rule" />
                   {t.clauseOr}
                   <span className="h-px flex-1 bg-rule" />
                 </div>
               )}
-              <div className="space-y-2 rounded-xl border border-rule bg-field p-3">
+              <div className="space-y-2.5 rounded-xl border border-rule bg-field/60 p-3">
                 {clause.map((d, di) => (
                   <CondRow
                     key={d.id}
@@ -331,7 +349,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   <button
                     type="button"
                     onClick={() => addCond(ci)}
-                    className="rounded-md px-1 text-sm text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink"
+                    className="rounded-md px-1 font-mono text-xs uppercase tracking-[0.06em] text-ink-3 transition-colors hover:text-ink"
                   >
                     + {t.addCond}
                   </button>
@@ -342,7 +360,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           {clauses.length < MAX_CLAUSES ? (
-            <Button type="button" variant="quiet" onClick={addClause} className="-ml-2">
+            <Button type="button" variant="quiet" onClick={addClause} className="-ml-3">
               + {t.addClause}
             </Button>
           ) : (
@@ -354,8 +372,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
       {/* Not */}
       <fieldset className="border-t border-rule p-5 sm:p-6" disabled={busy}>
-        <label htmlFor={`${ids}-note`} className="text-sm font-medium text-ink-2">
-          {t.formNote}
+        <label htmlFor={`${ids}-note`} className="eyebrow">
+          <span className="text-seal-text">03</span> · {t.formNote}
         </label>
         <input
           id={`${ids}-note`}
@@ -371,7 +389,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       </fieldset>
 
       <div className="flex flex-col gap-3 border-t border-rule p-5 sm:flex-row sm:items-center sm:p-6">
-        <Button type="submit" variant="primary" busy={busy} className="sm:min-w-52">
+        <Button type="submit" variant="primary" busy={busy} className="h-11 sm:min-w-52">
           {busy ? t.lockBusy[phase as Exclude<Phase, "idle">] : address ? t.lock : t.connect}
         </Button>
         <div className="min-h-5 text-sm">
@@ -403,7 +421,7 @@ function CondRow({
   return (
     <div className="grid gap-2">
       <div className="flex items-center gap-2">
-        {!first && <span className="w-6 text-xs uppercase tracking-wider text-ink-3">{t.condAnd}</span>}
+        {!first && <span className="eyebrow w-8 shrink-0 text-center">{t.condAnd}</span>}
         <select
           value={d.type}
           onChange={(e) => onChange({ type: e.target.value as CondType })}
@@ -420,7 +438,7 @@ function CondRow({
           <button
             type="button"
             onClick={onRemove}
-            className="rounded-md px-2 py-2 text-sm text-ink-3 hover:text-seal"
+            className="grid size-9 shrink-0 place-items-center rounded-full text-sm text-ink-3 transition-colors hover:bg-seal-soft hover:text-seal-text"
             aria-label={t.removeCond}
           >
             ✕

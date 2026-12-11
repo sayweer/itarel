@@ -41,10 +41,17 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
   if (!policy || policy.removed) {
     return (
       <Shell lang={lang}>
-        <div className="max-w-xl pt-16">
-          <h1 className="font-serif text-5xl tracking-tight">{policy ? t.removedTitle : t.notFoundTitle}</h1>
-          <p className="mt-3 text-lg text-ink-2">{policy ? t.removedBody : t.notFoundBody}</p>
-          <Link href="/" className="mt-8 inline-flex min-h-10 items-center rounded-lg bg-seal px-4 font-medium text-seal-ink">
+        <div className="max-w-xl pt-20">
+          <p className="eyebrow flex items-center gap-2">
+            <span className="h-px w-6 bg-seal" aria-hidden />
+            {policy ? "410" : "404"}
+          </p>
+          <h1 className="mt-4 font-serif text-5xl leading-[0.95] sm:text-6xl">{policy ? t.removedTitle : t.notFoundTitle}</h1>
+          <p className="mt-4 text-lg text-ink-2">{policy ? t.removedBody : t.notFoundBody}</p>
+          <Link
+            href="/"
+            className="mt-8 inline-flex min-h-10 items-center rounded-full bg-seal px-5 text-sm font-semibold text-seal-ink transition-colors hover:bg-seal-hover"
+          >
             {t.makeYourOwn}
           </Link>
         </div>
@@ -63,23 +70,28 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <Shell lang={lang}>
-      <article className="mx-auto max-w-2xl pt-8 sm:pt-14">
-        <p className="rise flex items-center gap-2 text-sm text-ink-3">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] overflow-hidden">
+        <div className="stage-grid absolute inset-0 [mask-image:radial-gradient(60%_60%_at_50%_30%,black,transparent)]" />
+        <span className="grid-run grid-run-h top-[288px]" />
+        <span className="grid-run grid-run-v left-[50%] [animation-delay:-3s]" />
+      </div>
+      <article className="mx-auto max-w-2xl pt-10 sm:pt-20">
+        <p className="eyebrow rise flex items-center gap-2">
           <SealMark className="size-4" />
           {t.lockedLabel}
         </p>
-        <h1 className="rise mt-3 font-serif text-4xl leading-[1.08] tracking-tight break-words text-balance sm:text-5xl [animation-delay:40ms]">
+        <h1 className="rise mt-4 font-serif text-[clamp(2.4rem,6vw,3.75rem)] leading-[0.98] break-words text-balance [animation-delay:60ms]">
           {policy.note || t.noNoteTitle}
         </h1>
 
-        <dl className="mt-6 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-3">
+        <dl className="rise mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-ink-3 [animation-delay:120ms]">
           <div className="flex gap-1.5">
             <dt className="sr-only">{t.created}</dt>
             <dd>{formatDate(policy.createdAt, lang, false)}</dd>
           </div>
           <div className="flex gap-1.5">
             <dt>{t.by}</dt>
-            <dd className="font-mono text-ink-2" title={policy.creator}>
+            <dd className="text-ink-2" title={policy.creator}>
               {shortAddr(policy.creator)}
             </dd>
           </div>
@@ -87,25 +99,30 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
             <dd>{kind}</dd>
           </div>
           <div>
-            <dd className="text-ink-2">
+            <dd className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-0.5 text-ok-ink">
+              <span className="live-dot size-1.5 rounded-full bg-ok" aria-hidden />
               <OpenCounter lang={lang} policyId={policy.id} initial={policy.opens} />
             </dd>
           </div>
         </dl>
 
-        <section className="rise mt-8 rounded-2xl border border-rule bg-paper-2/60 [animation-delay:80ms]">
-          <div className="p-5 sm:p-6">
-            <h2 className="text-sm font-medium text-ink-2">{t.opensFor}</h2>
+        <section className="beam rise mt-9 rounded-2xl border border-rule bg-paper-2 shadow-[0_30px_80px_-40px_rgb(0_0_0/0.9)] [animation-delay:180ms]">
+          <div className="p-5 sm:p-7">
+            <h2 className="eyebrow">{t.opensFor}</h2>
             <div className="mt-3 space-y-2">
               {policy.rule.map((clause, ci) => (
                 <div key={ci}>
                   {ci > 0 && (
-                    <p className="my-2 text-xs uppercase tracking-wider text-ink-3">{t.clauseOr}</p>
+                    <div className="eyebrow my-3 flex items-center gap-3">
+                      <span className="h-px flex-1 bg-rule" />
+                      {t.clauseOr}
+                      <span className="h-px flex-1 bg-rule" />
+                    </div>
                   )}
-                  <p className="text-lg leading-snug">
+                  <p className="rounded-xl border border-rule bg-field/60 px-4 py-3 text-lg leading-snug font-semibold tracking-[-0.01em]">
                     {clause.map((c, i) => (
                       <span key={i}>
-                        {i > 0 && <span className="text-ink-3"> {t.condAnd} </span>}
+                        {i > 0 && <span className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-ink-3"> {t.condAnd} </span>}
                         {describeCond(c, lang, tokens)}
                       </span>
                     ))}
@@ -115,13 +132,18 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
             </div>
             <p className="mt-4 text-sm text-ink-3">{t.creatorCan}</p>
           </div>
-          <div className="border-t border-rule p-5 sm:p-6">
+          <div className="border-t border-rule p-5 sm:p-7">
             <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} />
           </div>
         </section>
 
-        <p className="mt-6 text-sm text-ink-3">{t.trust(threshold, servers)}</p>
-        <Link href="/" className="mt-10 inline-block text-ink-2 underline decoration-rule-strong underline-offset-4 hover:text-ink">
+        <p className="mt-6 flex gap-2 text-sm text-ink-3">
+          <span className="font-mono text-xs text-ok pt-0.5" aria-hidden>
+            {threshold}/{servers}
+          </span>
+          {t.trust(threshold, servers)}
+        </p>
+        <Link href="/" className="eyebrow mt-12 inline-block transition-colors hover:text-ink">
           {t.makeYourOwn} →
         </Link>
       </article>

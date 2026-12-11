@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { Header } from "./header";
+import { SealMark } from "./ui";
 import { WalletProvider } from "./wallet";
 
 export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
@@ -9,13 +10,16 @@ export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
   return (
     <WalletProvider>
       <Header lang={lang} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-20 sm:px-8">{children}</main>
-      <footer className="border-t border-rule">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-6 text-sm text-ink-3 sm:px-8">
-          <span className="font-serif text-lg text-ink-2">itarel</span>
-          <span>Stellar · Soroban · BLS12-381</span>
-          <Link href="/" className="ml-auto hover:text-ink">
-            {t.makeYourOwn}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 sm:px-8">{children}</main>
+      <footer className="border-t border-rule bg-paper-2">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-8 sm:px-8">
+          <span className="flex items-center gap-2">
+            <SealMark className="size-5" />
+            <span className="text-[13px] font-extrabold uppercase tracking-[0.08em]">itarel</span>
+          </span>
+          <span className="eyebrow">Stellar · Soroban · BLS12-381</span>
+          <Link href="/" className="ml-auto text-sm text-ink-3 transition-colors hover:text-ink">
+            {t.makeYourOwn} →
           </Link>
         </div>
       </footer>
@@ -28,7 +32,7 @@ export function ShellSkeleton({ variant = "page" }: { variant?: "page" | "link" 
   const bar = "rounded-md bg-paper-2 animate-pulse";
   return (
     <div aria-hidden className="flex-1">
-      <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-5 py-5 sm:px-8">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 border-b border-rule px-5 sm:px-8">
         <div className="size-7 rounded-full bg-paper-2" />
         <div className={`h-6 w-16 ${bar}`} />
       </div>
