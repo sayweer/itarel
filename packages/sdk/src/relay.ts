@@ -11,9 +11,12 @@ import {
   Keypair,
   Operation,
   Transaction,
+  StrKey,
   TransactionBuilder,
   rpc,
+  xdr,
 } from "@stellar/stellar-sdk";
+import { Buffer } from "buffer";
 
 export interface RelayPolicy {
   engineId: string;
@@ -107,4 +110,90 @@ export function buildActivationTx(
     .build();
   tx.sign(sponsorKey);
   return tx.toXDR();
+}
+
+// ---------- sponsorlu istek: okuyucu yalnızca yetki imzalar ----------
+// Fee-bump yolunda okuyucu, içinde ücret alanı olan bir işlem imzalar; cüzdanlar bu ücreti
+// gösterir ve bakiyesi olmayan hesapta "yetersiz XLM" diye uyarır. Bu yolda işlemin kaynağı
+// sponsordur; okuyucu yalnızca `request` çağrısı için bir Soroban yetki girdisi imzalar.
+// Cüzdanda ücret görünmez, bakiye gerekmez. İşlemi sunucu kendi kurduğu için sponsor
+// yalnızca bu çağrıyı öder; girdi başka bir çağrıyı yetkilendiriyorsa reddedilir.
+
+export interface SponsoredRequest {
+  /** Politika kimliği (64 hex). */
+  policy: string;
+  /** Okuyucunun G… adresi. */
+  caller: string;
+  /** Oturum açık anahtarı (96 hex). */
+  sessionPk: string;
+  clause: number;
+  /** Okuyucunun imzaladığı SorobanAuthorizationEntry (base64 XDR). */
+  auth: string;
+}
+
+/** `request` çağrısının argümanları; istemci ve sunucu aynısını kurar. */
+export function requestArgs(policy: string, caller: string, sessionPk: string, clause: number): xdr.ScVal[] {
+  return [
+    xdr.ScVal.scvBytes(Buffer.from(policy, "hex")),
+    new Address(caller).toScVal(),
+    xdr.ScVal.scvBytes(Buffer.from(sessionPk, "hex")),
+    xdr.ScVal.scvU32(clause),
+  ];
+}
+
+/**
+ * İsteği doğrular, sponsor kaynaklı işlemi kurar, simüle eder ve imzalar.
+ * Simülasyon yetki imzasını da denetler: geçersiz imza ya da kuralı sağlamayan
+ * çağıran burada düşer, sponsor ücret ödemez.
+ */
+export async function buildSponsoredRequest(
+  server: rpc.Server,
+  p: RelayPolicy,
+  sponsorKey: Keypair,
+  req: SponsoredRequest,
+): Promise<Transaction> {
+  if (!/^[0-9a-f]{64}$/.test(req.policy)) throw new RelayRejected("bad_policy");
+  if (!/^[0-9a-f]{96}$/.test(req.sessionPk)) throw new RelayRejected("bad_session_key");
+  if (!StrKey.isValidEd25519PublicKey(req.caller)) throw new RelayRejected("bad_caller");
+  if (!Number.isInteger(req.clause) || req.clause < 0 || req.clause > 255) throw new RelayRejected("bad_clause");
+
+  let entry: xdr.SorobanAuthorizationEntry;
+  try {
+    entry = xdr.SorobanAuthorizationEntry.fromXDR(req.auth, "base64");
+  } catch {
+    throw new RelayRejected("bad_auth");
+  }
+  const args = requestArgs(req.policy, req.caller, req.sessionPk, req.clause);
+  const c = entry.credentials;
+  const creds =
+    c.type === "sorobanCredentialsAddress" ? c.address : c.type === "sorobanCredentialsAddressV2" ? c.addressV2 : null;
+  if (!creds || Address.fromScAddress(creds.address).toString() !== req.caller) {
+    throw new RelayRejected("auth_not_caller");
+  }
+  const root = entry.rootInvocation;
+  const fn = root.function;
+  if (
+    fn.type !== "sorobanAuthorizedFunctionTypeContractFn" ||
+    root.subInvocations.length !== 0 ||
+    Address.fromScAddress(fn.contractFn.contractAddress).toString() !== p.engineId ||
+    fn.contractFn.functionName.toString() !== "request" ||
+    fn.contractFn.args.length !== args.length ||
+    fn.contractFn.args.some((a, i) => a.toXDR("base64") !== args[i]!.toXDR("base64"))
+  ) {
+    throw new RelayRejected("auth_wrong_call");
+  }
+
+  const account = await server.getAccount(sponsorKey.publicKey());
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: p.networkPassphrase })
+    .addOperation(
+      Operation.invokeContractFunction({ contract: p.engineId, function: "request", args, auth: [entry] }),
+    )
+    .setTimeout(60)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected("simulation_failed");
+  if (Number(sim.minResourceFee) + MAX_INCLUSION_FEE > p.maxFee) throw new RelayRejected("fee_too_high");
+  const ready = rpc.assembleTransaction(tx, sim).build();
+  ready.sign(sponsorKey);
+  return ready;
 }

@@ -1,6 +1,6 @@
 // Yalnızca tarayıcıda kullanılır: cüzdan, WASM'lı istemci, gönderim ve blob.
 
-import type { BlobRefInfo, Itarel, SignTx } from "@itarel/sdk";
+import type { BlobRefInfo, Itarel, SignAuthEntry, SignTx, SubmitSponsored } from "@itarel/sdk";
 import { blobBaseUrl, blobPath, itarelConfig } from "./config";
 
 let clientP: Promise<Itarel> | undefined;
@@ -89,7 +89,47 @@ export const signTx: SignTx = async (xdr, opts) => {
   return signedTxXdr;
 };
 
+/** Cüzdan yetki imzalamayı desteklemiyorsa (xBull, Lobstr, Albedo…) bu kodla düşer. */
+export const AUTH_UNSUPPORTED = "auth_entry_unsupported";
+
+/**
+ * Soroban yetki girdisi imzası. İşlem imzasından farkı: cüzdan ücret göstermez ve bakiye
+ * aramaz. Cüzdanlar imzayı base64 döndürür; 64 bayt değilse desteklenmiyor sayılır.
+ */
+export const signAuthEntry: SignAuthEntry = async (preimageXdr, opts) => {
+  const { hash } = await import("@stellar/stellar-sdk");
+  const { Buffer } = await import("buffer");
+  const dev = await devKeypair();
+  if (dev) return dev.sign(hash(Buffer.from(preimageXdr, "base64")));
+  const k = await kit();
+  let signed: string;
+  try {
+    ({ signedAuthEntry: signed } = await k.signAuthEntry(preimageXdr, opts));
+  } catch (e) {
+    // -3: modül bu işlevi desteklemiyor. Kullanıcının reddi (-4) olduğu gibi yükselir.
+    if ((e as { code?: number }).code === -3) throw Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
+    throw e;
+  }
+  const sig = Buffer.from(signed, "base64");
+  if (sig.length !== 64) throw Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
+  return sig;
+};
+
 // ---------- gönderim ----------
+
+/** Yetki girdili isteği sponsora iletir; sponsor işlemi kurar, imzalar ve gönderir. */
+export const relaySponsored: SubmitSponsored = async (req) => {
+  const c = await client();
+  const res = await fetch("/api/relay", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  const body = (await res.json().catch(() => ({}))) as { hash?: string; error?: string };
+  if (!res.ok || !body.hash) throw Object.assign(new Error(body.error ?? `relay ${res.status}`), { code: body.error });
+  return c.waitFor(body.hash);
+};
+
 
 /** request işlemini sponsor üzerinden gönderir; sponsor yoksa okuyucu kendi öder. */
 export async function relaySubmit(signedXdr: string): Promise<string> {
@@ -119,9 +159,12 @@ export async function activateAccount(address: string, policyId: string): Promis
   await c.submitDirect(signed);
 }
 
-export async function sponsorAvailable(): Promise<boolean> {
+/** Sponsor açıksa adresini döndürür (yetki girdisi bu kaynağa göre hazırlanır), yoksa null. */
+export async function sponsorAddress(): Promise<string | null> {
   const res = await fetch("/api/relay", { method: "GET" }).catch(() => null);
-  return !!res?.ok && ((await res.json()) as { enabled: boolean }).enabled;
+  if (!res?.ok) return null;
+  const body = (await res.json()) as { enabled: boolean; address?: string | null };
+  return body.enabled ? (body.address ?? null) : null;
 }
 
 // ---------- blob ----------

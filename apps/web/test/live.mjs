@@ -2,7 +2,7 @@
 // ENGINE, REGISTRY, CREATOR_SECRET, READER_SECRET gerekir; bkz. README.
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { Keypair, TransactionBuilder, Horizon } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder, Horizon, hash } from "@stellar/stellar-sdk";
 import { upload } from "@vercel/blob/client";
 import { Itarel, buildUploadChallenge } from "@itarel/sdk";
 const SITE = process.env.SITE ?? "https://itarel.vercel.app";
@@ -15,6 +15,11 @@ const creator = Keypair.fromSecret(env.CREATOR_SECRET), reader = Keypair.fromSec
 const ok = (m) => console.log("  ✓ " + m);
 const post = (path, body) => fetch(SITE + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const relaySubmit = async (xdr) => { const r = await post("/api/relay", { xdr }); const b = await r.json(); assert.ok(r.ok && b.hash, `relay ${r.status} ${b.error}`); return it.waitFor(b.hash); };
+// Sitenin asıl yolu: okuyucu yalnızca yetki girdisi imzalar, işlemi sponsor kurar ve gönderir.
+const sponsorAddr = (await (await fetch(SITE + "/api/relay")).json()).address;
+const viaAuth = (kp) => ({ sponsor: sponsorAddr,
+  signAuthEntry: async (pre) => kp.sign(hash(Buffer.from(pre, "base64"))),
+  submit: async (req) => { const r = await post("/api/relay", req); const b = await r.json(); assert.ok(r.ok && b.hash, `relay ${r.status} ${b.error}`); return it.waitFor(b.hash); } });
 const fetchBlob = async (ref) => { const r = await fetch(`${BLOB}/b/${ref.policyId}`, { cache: "no-store" }); assert.ok(r.ok, `blob ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 
 assert.equal((await (await fetch(SITE + "/api/relay")).json()).enabled, true); ok("sponsor açık");
@@ -38,10 +43,14 @@ ok("yazar olmayanın yüklemesi reddedildi");
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const bal = async (a) => (await horizon.loadAccount(a)).balances.find((b) => b.asset_type === "native").balance;
 const before = await bal(reader.publicKey());
-const opened = await it.open({ policyId: fileLock.policyId, caller: reader.publicKey(), sign: signer(reader), submit: relaySubmit, fetchBlob });
+const opened = await it.open({ policyId: fileLock.policyId, caller: reader.publicKey(), sign: signer(reader), sponsored: viaAuth(reader), fetchBlob });
 assert.equal(opened.content.name, "veri.bin"); assert.deepEqual(new Uint8Array(opened.content.data), data);
 assert.equal(await bal(reader.publicKey()), before);
-ok("sponsorlu açma: dosya bayt bayt aynı, okuyucu ücret ödemedi");
+ok("sponsorlu açma (yetki imzası): dosya bayt bayt aynı, okuyucu ücret ödemedi");
+// Yetki imzalayamayan cüzdanlar için eski yol (imzalı işlem + fee-bump) da çalışmalı.
+await it.open({ policyId: fileLock.policyId, caller: reader.publicKey(), sign: signer(reader), submit: relaySubmit, fetchBlob });
+assert.equal(await bal(reader.publicKey()), before);
+ok("fee-bump yedek yolu da çalışıyor");
 
 // 3) Boş cüzdan: canlı /api/activate
 const fresh = Keypair.random();
@@ -51,7 +60,7 @@ const textLock = await it.lock({ creator: creator.publicKey(), sign: signer(crea
 const act = await (await post("/api/activate", { address: fresh.publicKey(), policy: textLock.policyId })).json();
 assert.ok(act.xdr, `activate ${act.error}`);
 await it.submitDirect(await signer(fresh)(act.xdr));
-const msg = await it.open({ policyId: textLock.policyId, caller: fresh.publicKey(), sign: signer(fresh), submit: relaySubmit });
+const msg = await it.open({ policyId: textLock.policyId, caller: fresh.publicKey(), sign: signer(fresh), sponsored: viaAuth(fresh) });
 assert.equal(new TextDecoder().decode(msg.content.data), "Canlı sitede hiç XLM olmadan açıldı.");
 ok("0 XLM'lik cüzdan canlı sitede etkinleşti ve açtı");
 const denied = await post("/api/activate", { address: Keypair.random().publicKey(), policy: textLock.policyId });

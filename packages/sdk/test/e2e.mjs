@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { Itarel, MAX_INLINE, validateRequestTx, vetBySimulation, sponsor, buildActivationTx, RelayRejected, Session } from "../dist/index.js";
+import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
+import { Itarel, MAX_INLINE, validateRequestTx, vetBySimulation, sponsor, buildActivationTx, buildSponsoredRequest, RelayRejected, Session } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
 const env = (k) => process.env[k] ?? (() => { throw new Error(`${k} yok`); })();
@@ -129,6 +129,39 @@ const stale = await freshSigner.sign(await it.buildRequestTx(fresh.publicKey(), 
 await it.submitDirect(await creator.sign(await it.buildRemoveTx(creator.address, forFresh.policyId)));
 await assert.rejects(vetBySimulation(it.rpc, validateRequestTx(stale, relay)), /simulation_failed/);
 ok("başarısız olacak istek simülasyonda reddedildi, sponsor ödemedi");
+
+// Yetki girdisi yolu: işlemin kaynağı sponsor, okuyucu yalnızca yetki imzalar.
+{
+  const readerKp = Keypair.fromSecret(env("READER_SECRET"));
+  const outsiderKp = Keypair.fromSecret(env("OUTSIDER_SECRET"));
+  let lastSig;
+  const authSigner = (kp) => async (preimageXdr) => (lastSig = kp.sign(hash(Buffer.from(preimageXdr, "base64"))));
+  const viaSponsor = (tamper) => async (req) => {
+    const tx = await buildSponsoredRequest(it.rpc, relay, sponsorKey, tamper ? tamper(req) : req);
+    const sent = await it.rpc.sendTransaction(tx);
+    assert.notEqual(sent.status, "ERROR");
+    return it.waitFor(sent.hash);
+  };
+  const lk = await it.lock({ creator: creator.address, sign: creator.sign, note: "auth entry",
+    rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+    content: { kind: "text", name: "", mime: "text/plain", data: new TextEncoder().encode("yetki girdisiyle açıldı") } });
+  const before = await balance(reader.address);
+  const open = (signer, tamper) => it.open({ policyId: lk.policyId, caller: reader.address, sign: reader.sign,
+    sponsored: { sponsor: sponsorKey.publicKey(), signAuthEntry: authSigner(signer), submit: viaSponsor(tamper) } });
+  const got = await open(readerKp);
+  assert.equal(new TextDecoder().decode(got.content.data), "yetki girdisiyle açıldı");
+  assert.equal(await balance(reader.address), before);
+  ok("yetki girdisiyle sponsorlu açma: okuyucu işlem imzalamadı, bakiyesi değişmedi");
+
+  await assert.rejects(open(outsiderKp));
+  await assert.rejects(open(readerKp, (r) => ({ ...r, sessionPk: "ab".repeat(48) })), /auth_wrong_call/);
+  await assert.rejects(open(readerKp, (r) => ({ ...r, caller: outsider.address })), /auth_not_caller/);
+  // İmza baytları bozulursa sunucudaki simülasyon reddetmeli (sponsor ödemez).
+  await assert.rejects(open(readerKp, (r) => {
+    const b = Buffer.from(r.auth, "base64"); b[b.indexOf(lastSig) + 7] ^= 1; return { ...r, auth: b.toString("base64") };
+  }), /simulation_failed/);
+  ok("sahte yetki, değiştirilmiş oturum anahtarı, başka çağıran ve bozuk imza reddedildi");
+}
 
 const after = await it.getPolicy(locked.policyId);
 ok(`açılış sayacı: ${after.opens}`);

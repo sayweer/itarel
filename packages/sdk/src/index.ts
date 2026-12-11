@@ -5,6 +5,7 @@ import init, { encrypt, headerInfo, Session, type InitInput } from "@itarel/cryp
 import {
   Account,
   Address,
+  authorizeEntry,
   BASE_FEE,
   Contract,
   hash,
@@ -15,6 +16,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
+import { requestArgs, type SponsoredRequest } from "./relay.js";
 import { contentToScVal, policyFromScVal, ruleToScVal, type ContentRef, type PolicyView, type Rule } from "./scval.js";
 
 export * from "./scval.js";
@@ -45,6 +47,18 @@ export interface Content {
 
 /** Cüzdan imzası: işlem XDR'ını imzalayıp imzalı XDR döndürür. */
 export type SignTx = (txXdr: string, opts: { networkPassphrase: string; address: string }) => Promise<string>;
+
+/**
+ * Cüzdanın yetki imzası: Soroban yetki ön-görüntüsünü (HashIdPreimage, base64 XDR) imzalar,
+ * 64 baytlık ed25519 imzasını döndürür. İşlem imzalamaktan farkı: cüzdanda ücret görünmez.
+ */
+export type SignAuthEntry = (
+  preimageXdr: string,
+  opts: { networkPassphrase: string; address: string },
+) => Promise<Uint8Array>;
+
+/** Sponsorun kaynak olduğu `request` isteğini sunucuya iletir; işlem özetini döndürür. */
+export type SubmitSponsored = (req: SponsoredRequest) => Promise<string>;
 
 /** İmzalı işlemi gönderir (doğrudan RPC ya da ücretini ödeyen relayer). İşlem özetini döndürür. */
 export type Submit = (signedXdr: string) => Promise<string>;
@@ -255,6 +269,39 @@ export class Itarel {
     );
   }
 
+  /**
+   * Sponsorun göndereceği `request` için okuyucunun imzalaması gereken yetki girdisini
+   * hazırlar. Yetki yaklaşık 5 dakika (60 defter) geçerlidir.
+   */
+  async buildRequestAuth(
+    caller: string,
+    policyId: string,
+    sessionPk: Uint8Array,
+    clause: number,
+    sponsor: string,
+  ): Promise<{ entry: xdr.SorobanAuthorizationEntry; validUntil: number }> {
+    try {
+      await this.rpc.getAccount(caller);
+    } catch {
+      throw new ItarelError("no_account", "Bu cüzdanın Stellar ağında hesabı yok (en az 1 XLM ile etkinleştirilmeli).");
+    }
+    const tx = new TransactionBuilder(new Account(sponsor, "0"), {
+      fee: BASE_FEE,
+      networkPassphrase: this.cfg.networkPassphrase,
+    })
+      .addOperation(this.engine.call("request", ...requestArgs(policyId, caller, hex(sessionPk), clause)))
+      .setTimeout(60)
+      .build();
+    const sim = await this.rpc.simulateTransaction(tx);
+    if (!rpc.Api.isSimulationSuccess(sim)) {
+      throw new ItarelError("simulation", contractErrorMessage(String((sim as { error?: string }).error ?? "")));
+    }
+    const entries = sim.result?.auth ?? [];
+    if (entries.length !== 1) throw new ItarelError("simulation", "Beklenmeyen yetki girdisi.");
+    const latest = await this.rpc.getLatestLedger();
+    return { entry: entries[0]!, validUntil: latest.sequence + 60 };
+  }
+
   private async buildTx(source: string, op: xdr.Operation): Promise<string> {
     let account;
     try {
@@ -386,6 +433,11 @@ export class Itarel {
     caller: string;
     sign: SignTx;
     submit?: Submit;
+    /**
+     * Verilirse `request` sponsor üzerinden gider ve okuyucu işlem yerine yalnızca
+     * yetki imzalar (cüzdanda ücret görünmez). `sign` ve `submit` bu durumda kullanılmaz.
+     */
+    sponsored?: { sponsor: string; signAuthEntry: SignAuthEntry; submit: SubmitSponsored };
     fetchBlob?: FetchBlob;
   }): Promise<{ content: Content; policy: PolicyView }> {
     const policy = await this.getPolicy(opts.policyId);
@@ -397,9 +449,29 @@ export class Itarel {
     const sealed = await this.sealedContent(policy, opts.fetchBlob);
     await loadWasm();
     const session = new Session();
-    const txXdr = await this.buildRequestTx(opts.caller, policy.id, session.publicKey(), clause);
-    const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.caller });
-    await (opts.submit ?? this.submitDirect)(signed);
+    const who = { networkPassphrase: this.cfg.networkPassphrase, address: opts.caller };
+    if (opts.sponsored) {
+      const { sponsor, signAuthEntry, submit } = opts.sponsored;
+      const sessionPk = session.publicKey();
+      const { entry, validUntil } = await this.buildRequestAuth(opts.caller, policy.id, sessionPk, clause, sponsor);
+      const signed = await authorizeEntry(
+        entry,
+        async (preimage) => signAuthEntry(preimage.toXDR("base64"), who),
+        validUntil,
+        this.cfg.networkPassphrase,
+      );
+      await submit({
+        policy: policy.id,
+        caller: opts.caller,
+        sessionPk: hex(sessionPk),
+        clause,
+        auth: signed.toXDR("base64"),
+      });
+    } else {
+      const txXdr = await this.buildRequestTx(opts.caller, policy.id, session.publicKey(), clause);
+      const signed = await opts.sign(txXdr, who);
+      await (opts.submit ?? this.submitDirect)(signed);
+    }
     const content = await this.decryptWithGrant(policy, opts.caller, session, sealed);
     return { content, policy };
   }
@@ -460,8 +532,11 @@ export {
   vetBySimulation,
   sponsor,
   buildActivationTx,
+  buildSponsoredRequest,
+  requestArgs,
   RelayRejected,
   MAX_INCLUSION_FEE,
   type RelayPolicy,
+  type SponsoredRequest,
 } from "./relay.js";
 export { buildUploadChallenge, verifyUploadChallenge } from "./challenge.js";

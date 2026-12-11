@@ -8,9 +8,12 @@ import {
   client,
   errorKey,
   fetchBlob,
+  AUTH_UNSUPPORTED,
+  relaySponsored,
   relaySubmit,
+  signAuthEntry,
   signTx,
-  sponsorAvailable,
+  sponsorAddress,
 } from "@/lib/browser";
 import { formatBytes } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
@@ -32,11 +35,13 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<ErrorKey | null>(null);
   const [revealed, setRevealed] = useState<Revealed | null>(null);
-  const [sponsored, setSponsored] = useState(false);
+  const [sponsor, setSponsor] = useState<string | null>(null);
+  // Cüzdan yetki imzalayamıyorsa işlem imzalanır; cüzdan o zaman (sponsorun ödeyeceği) ücreti gösterir.
+  const [txFallback, setTxFallback] = useState(false);
   const isCreator = address === creator;
 
   useEffect(() => {
-    void sponsorAvailable().then(setSponsored);
+    void sponsorAddress().then(setSponsor);
     // Ücretsiz barındırmada boşta kalan anahtar sunucuları uyur; sayfa açılır açılmaz
     // uyandır ki "Aç"a basıldığında hazır olsunlar.
     void client()
@@ -58,20 +63,38 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
     try {
       const c = await client();
       // Okuyucu kendi ödüyorsa doğrudan; değilse sponsor. Yazar her zaman doğrudan öder.
-      const useRelay = sponsored && who !== creator;
-      const run = () =>
+      const useRelay = sponsor !== null && who !== creator;
+      const signing = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a: A) => {
+        setPhase("sign");
+        const r = await f(...a);
+        setPhase("keys");
+        return r;
+      };
+      // Sponsorlu açmada okuyucu yalnızca yetki imzalar: cüzdan ücret göstermez, bakiye aramaz.
+      // Cüzdan bunu desteklemiyorsa işlem imzalanır ve sponsor ücreti fee-bump ile öder.
+      const attempt = (viaAuth: boolean) =>
         c.open({
           policyId,
           caller: who,
-          sign: async (xdr, opts) => {
-            setPhase("sign");
-            const s = await signTx(xdr, opts);
-            setPhase("keys");
-            return s;
-          },
+          sign: signing(signTx),
           submit: useRelay ? relaySubmit : undefined,
+          sponsored:
+            useRelay && viaAuth
+              ? { sponsor: sponsor!, signAuthEntry: signing(signAuthEntry), submit: relaySponsored }
+              : undefined,
           fetchBlob,
         });
+      const run = async () => {
+        if (!useRelay || txFallback) return attempt(false);
+        try {
+          return await attempt(true);
+        } catch (e) {
+          if ((e as { code?: string }).code !== AUTH_UNSUPPORTED) throw e;
+          setTxFallback(true);
+          setPhase("check");
+          return attempt(false);
+        }
+      };
       let result;
       try {
         result = await run();
@@ -107,7 +130,12 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
           {error ? (
             <ErrorLine>{t.errors[error]}</ErrorLine>
           ) : (
-            sponsored && !isCreator && <span className="text-ink-3">{t.openSponsored}</span>
+            sponsor &&
+            !isCreator && (
+              <span className="text-ink-3">
+                {(txFallback && phase === "sign") || phase === "activate" ? t.openFeeShown : t.openSponsored}
+              </span>
+            )
           )}
         </div>
       </div>
