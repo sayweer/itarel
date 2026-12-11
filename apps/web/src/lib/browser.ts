@@ -1,0 +1,130 @@
+// Yalnızca tarayıcıda kullanılır: cüzdan, WASM'lı istemci, gönderim ve blob.
+
+import type { BlobRefInfo, Itarel, SignTx } from "@itarel/sdk";
+import { blobBaseUrl, blobPath, itarelConfig } from "./config";
+
+let clientP: Promise<Itarel> | undefined;
+export function client(): Promise<Itarel> {
+  clientP ??= import("@itarel/sdk").then(({ Itarel }) => Itarel.create(itarelConfig, "/itarel_bg.wasm"));
+  return clientP;
+}
+
+// ---------- cüzdan ----------
+
+type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
+let kitP: Promise<Kit> | undefined;
+
+function kit(): Promise<Kit> {
+  kitP ??= (async () => {
+    const [{ StellarWalletsKit }, { defaultModules }, { Networks }] = await Promise.all([
+      import("@creit.tech/stellar-wallets-kit/sdk"),
+      import("@creit.tech/stellar-wallets-kit/modules/utils"),
+      import("@creit.tech/stellar-wallets-kit/types"),
+    ]);
+    StellarWalletsKit.init({
+      modules: defaultModules(),
+      network:
+        itarelConfig.networkPassphrase === Networks.TESTNET ? Networks.TESTNET : Networks.PUBLIC,
+      authModal: { hideUnsupportedWallets: false, showInstallLabel: true },
+    });
+    return StellarWalletsKit;
+  })();
+  return kitP;
+}
+
+const ADDR_KEY = "itarel:address";
+
+export function savedAddress(): string | null {
+  try {
+    return localStorage.getItem(ADDR_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function connectWallet(): Promise<string> {
+  const k = await kit();
+  const { address } = await k.authModal();
+  localStorage.setItem(ADDR_KEY, address);
+  return address;
+}
+
+export async function disconnectWallet(): Promise<void> {
+  localStorage.removeItem(ADDR_KEY);
+  try {
+    await (await kit()).disconnect();
+  } catch {
+    // seçili cüzdan yoksa sorun değil
+  }
+}
+
+export const signTx: SignTx = async (xdr, opts) => {
+  const k = await kit();
+  const { signedTxXdr } = await k.signTransaction(xdr, opts);
+  return signedTxXdr;
+};
+
+// ---------- gönderim ----------
+
+/** request işlemini sponsor üzerinden gönderir; sponsor yoksa okuyucu kendi öder. */
+export async function relaySubmit(signedXdr: string): Promise<string> {
+  const c = await client();
+  const res = await fetch("/api/relay", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ xdr: signedXdr }),
+  });
+  if (res.status === 503) return c.submitDirect(signedXdr);
+  const body = (await res.json().catch(() => ({}))) as { hash?: string; error?: string };
+  if (!res.ok || !body.hash) throw new Error(body.error ?? `relay ${res.status}`);
+  return c.waitFor(body.hash);
+}
+
+export async function sponsorAvailable(): Promise<boolean> {
+  const res = await fetch("/api/relay", { method: "GET" }).catch(() => null);
+  return !!res?.ok && ((await res.json()) as { enabled: boolean }).enabled;
+}
+
+// ---------- blob ----------
+
+export async function uploadBlob(ref: BlobRefInfo, data: Uint8Array): Promise<void> {
+  const { upload } = await import("@vercel/blob/client");
+  await upload(blobPath(ref.policyId), new Blob([data as BlobPart], { type: "application/octet-stream" }), {
+    access: "public",
+    handleUploadUrl: "/api/blob",
+    contentType: "application/octet-stream",
+    multipart: data.length > 8 * 1024 * 1024,
+  });
+}
+
+export async function fetchBlob(ref: BlobRefInfo): Promise<Uint8Array> {
+  const res = await fetch(`${blobBaseUrl}/${blobPath(ref.policyId)}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`blob ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export async function cleanupBlob(policyId: string): Promise<void> {
+  await fetch("/api/blob/cleanup", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ policy: policyId }),
+  }).catch(() => undefined);
+}
+
+// ---------- hata eşleme ----------
+
+import type { ErrorKey } from "./i18n";
+
+export function errorKey(e: unknown): ErrorKey {
+  const code = (e as { code?: string })?.code;
+  const msg = String((e as Error)?.message ?? e);
+  const known: ErrorKey[] = [
+    "no_account", "not_allowed", "removed", "not_found", "no_servers", "not_enough_shares", "blob_mismatch",
+  ];
+  if (code && (known as string[]).includes(code)) return code as ErrorKey;
+  if (/Error\(Contract, #3\)/.test(msg)) return "not_allowed";
+  if (/Error\(Contract, #2\)/.test(msg)) return "removed";
+  if (/Error\(Contract, #5\)/.test(msg)) return "too_big";
+  if (/reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
+  return "unknown";
+}

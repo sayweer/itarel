@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/*
+  Yön: "mühürlü mektup". Sıcak kâğıt zemin, mürekkep metin, tek vurgu mühür kırmızısı.
+  Vurgu yalnızca birincil eylemde ve mühür işaretinde. Geri kalan her şey gri tonları.
+*/
+:root {
+  --paper: oklch(0.975 0.008 85);
+  --paper-2: oklch(0.955 0.01 85);
+  --ink: oklch(0.23 0.012 60);
+  --ink-2: oklch(0.43 0.012 60);
+  --ink-3: oklch(0.58 0.01 60);
+  --rule: oklch(0.89 0.012 80);
+  --rule-strong: oklch(0.8 0.014 80);
+  --seal: oklch(0.5 0.16 28);
+  --seal-ink: oklch(0.98 0.01 85);
+  --seal-soft: oklch(0.93 0.035 30);
+  --ok: oklch(0.5 0.09 150);
+  --field: oklch(0.99 0.004 85);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: oklch(0.2 0.008 60);
+    --paper-2: oklch(0.235 0.009 60);
+    --ink: oklch(0.93 0.01 80);
+    --ink-2: oklch(0.76 0.01 80);
+    --ink-3: oklch(0.6 0.01 70);
+    --rule: oklch(0.32 0.01 60);
+    --rule-strong: oklch(0.42 0.012 60);
+    --seal: oklch(0.62 0.15 30);
+    --seal-ink: oklch(0.18 0.01 60);
+    --seal-soft: oklch(0.3 0.05 30);
+    --ok: oklch(0.72 0.1 150);
+    --field: oklch(0.22 0.008 60);
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-seal: var(--seal);
+  --color-seal-ink: var(--seal-ink);
+  --color-seal-soft: var(--seal-soft);
+  --color-ok: var(--ok);
+  --color-field: var(--field);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-instrument-serif);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: var(--seal-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+/* Form alanları: ince çizgi, odakta mürekkep. */
+.field {
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+  background: var(--field);
+  border-radius: 8px;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  transition:
+    border-color 150ms var(--ease-out-quart),
+    box-shadow 150ms var(--ease-out-quart);
+}
+.field::placeholder {
+  color: var(--ink-3);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--ink-2);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ink) 8%, transparent);
+}
+.field[aria-invalid="true"] {
+  border-color: var(--seal);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.rise {
+  animation: rise 360ms var(--ease-out-quart) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+  }
+}

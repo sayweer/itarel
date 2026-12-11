@@ -1,0 +1,18 @@
+// Kaldırılmış bir politikanın blob'unu siler. İzin gerekmez: zincirde kaldırıldığı
+// doğrulanmadan hiçbir şey silinmez.
+
+import { del } from "@vercel/blob";
+import { blobPath, isPolicyId } from "@/lib/config";
+import { reader } from "@/lib/server";
+
+export async function POST(request: Request) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return Response.json({ deleted: false });
+  const { policy } = (await request.json().catch(() => ({}))) as { policy?: string };
+  if (typeof policy !== "string" || !isPolicyId(policy)) {
+    return Response.json({ error: "bad_policy" }, { status: 400 });
+  }
+  const p = await reader().getPolicy(policy);
+  if (!p?.removed) return Response.json({ error: "not_removed" }, { status: 409 });
+  await del(blobPath(policy)).catch(() => undefined);
+  return Response.json({ deleted: true });
+}
