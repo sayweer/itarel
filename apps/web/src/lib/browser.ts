@@ -5,7 +5,13 @@ import { blobBaseUrl, blobPath, itarelConfig } from "./config";
 
 let clientP: Promise<Itarel> | undefined;
 export function client(): Promise<Itarel> {
-  clientP ??= import("@itarel/sdk").then(({ Itarel }) => Itarel.create(itarelConfig, "/itarel_bg.wasm"));
+  clientP ??= import("@itarel/sdk")
+    .then(({ Itarel }) => Itarel.create(itarelConfig, "/itarel_bg.wasm"))
+    .catch((e) => {
+      // Geçici bir yükleme hatası kalıcı olmasın: sonraki deneme yeniden yükler.
+      clientP = undefined;
+      throw e;
+    });
   return clientP;
 }
 
@@ -28,7 +34,10 @@ function kit(): Promise<Kit> {
       authModal: { hideUnsupportedWallets: false, showInstallLabel: true },
     });
     return StellarWalletsKit;
-  })();
+  })().catch((e) => {
+    kitP = undefined;
+    throw e;
+  });
   return kitP;
 }
 
@@ -111,7 +120,12 @@ export const signAuthEntry: SignAuthEntry = async (preimageXdr, opts) => {
     throw e;
   }
   const sig = Buffer.from(signed, "base64");
-  if (sig.length !== 64) throw Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
+  // Bazı cüzdanlar özet yerine ham veriyi ya da başka hesapla imzalar. İmza bu adres için
+  // geçerli değilse desteklenmiyor sayılır ve işlem imzalama yoluna düşülür.
+  const { Keypair } = await import("@stellar/stellar-sdk");
+  const good =
+    sig.length === 64 && Keypair.fromPublicKey(opts.address).verify(hash(Buffer.from(preimageXdr, "base64")), sig);
+  if (!good) throw Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
   return sig;
 };
 
@@ -141,7 +155,7 @@ export async function relaySubmit(signedXdr: string): Promise<string> {
   });
   if (res.status === 503) return c.submitDirect(signedXdr);
   const body = (await res.json().catch(() => ({}))) as { hash?: string; error?: string };
-  if (!res.ok || !body.hash) throw new Error(body.error ?? `relay ${res.status}`);
+  if (!res.ok || !body.hash) throw Object.assign(new Error(body.error ?? `relay ${res.status}`), { code: body.error });
   return c.waitFor(body.hash);
 }
 
@@ -205,31 +219,48 @@ export async function fetchBlob(ref: BlobRefInfo): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-export async function cleanupBlob(policyId: string): Promise<void> {
-  await fetch("/api/blob/cleanup", {
+/** Kaldırılan sırrın dosyasını siler. Silinemediyse false döner (sır yine de kaldırılmıştır). */
+export async function cleanupBlob(policyId: string): Promise<boolean> {
+  const res = await fetch("/api/blob/cleanup", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ policy: policyId }),
-  }).catch(() => undefined);
+  }).catch(() => null);
+  return !!res?.ok;
 }
 
 // ---------- hata eşleme ----------
 
 import type { ErrorKey } from "./i18n";
 
+/** Sponsor bu isteği gönderemedi; okuyucu ücreti kendi ödeyerek açabilir. */
+export const SPONSOR_FAILED = new Set([
+  "rate_limited", "sponsor_disabled", "sponsor_busy", "relay_failed", "tx_rejected", "tx_failed",
+  "fee_too_high", "resource_fee_too_high", "bad_signature", "bad_source", "auth_expiry_too_far", "simulation_failed",
+]);
+
 export function errorKey(e: unknown): ErrorKey {
-  const code = (e as { code?: string })?.code;
+  const code = (e as { code?: string | number })?.code;
   const msg = String((e as Error)?.message ?? e);
+  const name = (e as Error)?.name;
   const known: ErrorKey[] = [
     "no_account", "not_allowed", "removed", "not_found", "no_servers", "not_enough_shares", "blob_mismatch",
-    "already_active", "rate_limited", "unsafe_auth",
+    "already_active", "rate_limited", "unsafe_auth", "network", "insufficient_balance",
   ];
-  if (code && (known as string[]).includes(code)) return code as ErrorKey;
+  if (typeof code === "string" && (known as string[]).includes(code)) return code as ErrorKey;
   const mapped: Record<string, ErrorKey> = {
-    contract_1: "not_found", contract_2: "removed", contract_3: "not_allowed", contract_5: "too_big",
-    servers_missing: "no_servers", timeout: "not_enough_shares",
+    contract_1: "not_found", contract_2: "removed", contract_3: "not_allowed", contract_4: "rule_invalid",
+    contract_5: "too_big", contract_7: "not_allowed",
+    servers_missing: "no_servers",
+    sponsor_disabled: "try_again", sponsor_busy: "try_again", relay_failed: "try_again", tx_rejected: "try_again",
+    tx_failed: "try_again", submit: "try_again", simulation_failed: "try_again", simulation: "try_again",
+    fee_too_high: "try_again", resource_fee_too_high: "try_again", auth_expiry_too_far: "try_again",
   };
-  if (code && mapped[code]) return mapped[code];
-  if (/reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
+  if (typeof code === "string" && mapped[code]) return mapped[code];
+  // Cüzdan kiti: -4 kullanıcı reddi, -3 cüzdan seçili değil / desteklemiyor, -1 pencere kapandı.
+  if (code === -4 || code === -1 || /reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
+  if (code === -3 || /not connected|set the wallet first|doesn't support the network/i.test(msg)) return "wallet_unavailable";
+  if (/^blob \d+|^challenge_|BlobError|upload_refused/.test(msg) || name === "BlobError") return "blob_failed";
+  if (name === "TypeError" || name === "TimeoutError" || /failed to fetch|load failed|networkerror/i.test(msg)) return "network";
   return "unknown";
 }

@@ -8,6 +8,7 @@ import { Buffer } from "buffer";
 
 const NAME = "itarel-upload";
 const VALID_SECONDS = 300;
+const SKEW_SECONDS = 600;
 
 export function buildUploadChallenge(creator: string, policyId: string, networkPassphrase: string): string {
   return new TransactionBuilder(new Account(creator, "0"), { fee: BASE_FEE, networkPassphrase })
@@ -40,7 +41,9 @@ export function verifyUploadChallenge(
   if (op.type === "manageData" && Buffer.from(op.value!).toString("hex") !== expect.policyId) fail("wrong_policy");
   const now = expect.nowSeconds ?? Math.floor(Date.now() / 1000);
   const max = Number(tx.timeBounds?.maxTime ?? 0);
-  if (!(max > now && max <= now + VALID_SECONDS + 60)) fail("expired");
+  // İstemcinin saati kayık olabilir ve ikinci cüzdan onayı zaman alır: iki yönde 10 dakika
+  // pay bırakılır. İmza yalnızca yüklemeye yarar ve tek politikaya bağlıdır.
+  if (!(max > now - SKEW_SECONDS && max <= now + VALID_SECONDS + SKEW_SECONDS)) fail("expired");
   const kp = Keypair.fromPublicKey(expect.creator);
   const hash = tx.hash();
   const signed = tx.signatures.some((s) => {

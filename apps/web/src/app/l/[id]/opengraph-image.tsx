@@ -75,7 +75,16 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           </div>
         </div>
         <div style={{ display: "flex", flex: 1, alignItems: "center" }}>
-          <div style={{ fontFamily: "Serif", fontSize: title.length > 60 ? 64 : 84, lineHeight: 1.05, letterSpacing: -1 }}>
+          <div
+            style={{
+              fontFamily: "Serif",
+              fontSize: title.length > 60 ? 64 : 84,
+              lineHeight: 1.05,
+              letterSpacing: -1,
+              maxWidth: "100%",
+              wordBreak: "break-word",
+            }}
+          >
             {clip(title, 110)}
           </div>
         </div>
@@ -92,7 +101,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           }}
         >
           <div style={{ display: "flex", maxWidth: 820 }}>{clip(rule, 120)}</div>
-          {live && <div style={{ display: "flex", color: INK }}>{live.opens} opens</div>}
+          {live && <div style={{ display: "flex", color: INK }}>{live.opens === 1 ? "1 open" : `${live.opens} opens`}</div>}
         </div>
       </div>
     ),

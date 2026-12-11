@@ -80,8 +80,8 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
 - Up to 4096 bytes of sealed content goes on chain as `Content::Inline`.
 - Anything larger is stored as `Content::Blob{sha256, size}`. The bytes live at `b/<policy id>` in the web deployment's blob store.
   - An upload token is issued only after the policy exists on chain, at most at the recorded size, and only to the creator. The creator proves this by signing a short-lived transaction that can never be submitted: its sequence number is 1, and it carries a `manageData("itarel-upload", policy id)` operation.
-  - After the upload, the server re-hashes the blob and deletes it if the digest does not match. Readers check the digest too.
-- `remove` wipes the header and content from storage. The web app then deletes the blob, after confirming the removal on chain.
+  - After the upload, when the storage provider reports the upload as complete, the server re-hashes the blob and deletes it if the digest does not match (the reader's own digest check is the guarantee; this only keeps junk out of storage). Readers check the digest too.
+- `remove` wipes the header and content from storage. The web app then tries to delete the blob, after confirming the removal on chain.
 
 ## Trust model
 

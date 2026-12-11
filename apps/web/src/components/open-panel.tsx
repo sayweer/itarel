@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { itarelConfig } from "@/lib/config";
 import {
   activateAccount,
@@ -10,6 +10,7 @@ import {
   errorKey,
   fetchBlob,
   AUTH_UNSUPPORTED,
+  SPONSOR_FAILED,
   relaySponsored,
   relaySubmit,
   signAuthEntry,
@@ -39,10 +40,23 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
   const [sponsor, setSponsor] = useState<string | null>(null);
   // Cüzdan yetki imzalayamıyorsa işlem imzalanır; cüzdan o zaman (sponsorun ödeyeceği) ücreti gösterir.
   const [txFallback, setTxFallback] = useState(false);
+  // Sponsor isteği gönderemedi: okuyucu ücreti kendi cüzdanından ödüyor.
+  const [selfPay, setSelfPay] = useState(false);
+  const sponsorP = useRef<Promise<string | null> | null>(null);
   const isCreator = address === creator;
 
+  // Cüzdan değişince önceki cüzdana ait hata ve yedek yol kararı geçersizdir.
+  const [seenAddress, setSeenAddress] = useState(address);
+  if (seenAddress !== address) {
+    setSeenAddress(address);
+    setError(null);
+    setTxFallback(false);
+    setSelfPay(false);
+  }
+
   useEffect(() => {
-    void sponsorAddress().then(setSponsor);
+    sponsorP.current = sponsorAddress();
+    void sponsorP.current.then(setSponsor);
     // Ücretsiz barındırmada boşta kalan anahtar sunucuları uyur; sayfa açılır açılmaz
     // uyandır ki "Aç"a basıldığında hazır olsunlar.
     void client()
@@ -66,6 +80,8 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
     setPhase("check");
     try {
       const c = await client();
+      // Sayfa açılır açılmaz basıldıysa sponsor adresi henüz gelmemiş olabilir: bekle.
+      const sponsor = await (sponsorP.current ?? sponsorAddress());
       // Okuyucu kendi ödüyorsa doğrudan; değilse sponsor. Yazar her zaman doğrudan öder.
       const useRelay = sponsor !== null && who !== creator;
       const signing = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a: A) => {
@@ -76,27 +92,42 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
       };
       // Sponsorlu açmada okuyucu yalnızca yetki imzalar: cüzdan ücret göstermez, bakiye aramaz.
       // Cüzdan bunu desteklemiyorsa işlem imzalanır ve sponsor ücreti fee-bump ile öder.
-      const attempt = (viaAuth: boolean) =>
+      const attempt = (via: "auth" | "feeBump" | "direct") =>
         c.open({
           policyId,
           caller: who,
           sign: signing(signTx),
-          submit: useRelay ? relaySubmit : undefined,
+          submit: via === "feeBump" ? relaySubmit : undefined,
           sponsored:
-            useRelay && viaAuth
+            via === "auth"
               ? { sponsor: sponsor!, signAuthEntry: signing(signAuthEntry), submit: relaySponsored }
               : undefined,
           fetchBlob,
         });
-      const run = async () => {
-        if (!useRelay || txFallback) return attempt(false);
+      const codeOf = (e: unknown) => (e as { code?: unknown }).code;
+      const sponsored = async () => {
+        if (txFallback) return attempt("feeBump");
         try {
-          return await attempt(true);
+          return await attempt("auth");
         } catch (e) {
-          if ((e as { code?: string }).code !== AUTH_UNSUPPORTED) throw e;
+          if (codeOf(e) !== AUTH_UNSUPPORTED) throw e;
           setTxFallback(true);
           setPhase("check");
-          return attempt(false);
+          return attempt("feeBump");
+        }
+      };
+      const run = async () => {
+        if (!useRelay || selfPay) return attempt("direct");
+        try {
+          return await sponsored();
+        } catch (e) {
+          // Sponsor gönderemediyse (kota, bakiye, yoğunluk) açma engellenmesin: okuyucu
+          // ücreti kendi öder. Kural sağlanmıyorsa doğrudan yol bunu açıkça söyler.
+          const code = codeOf(e);
+          if (typeof code !== "string" || !SPONSOR_FAILED.has(code)) throw e;
+          setSelfPay(true);
+          setPhase("check");
+          return attempt("direct");
         }
       };
       let result;
@@ -121,7 +152,17 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
     }
   }
 
-  if (revealed) return <Reveal lang={lang} content={revealed} />;
+  const removeControl = isCreator && (
+    <RemoveControl lang={lang} policyId={policyId} onRemoved={() => router.refresh()} />
+  );
+  if (revealed) {
+    return (
+      <div className="space-y-4">
+        <Reveal lang={lang} content={revealed} />
+        {removeControl}
+      </div>
+    );
+  }
 
   const busy = phase !== "idle";
   return (
@@ -137,13 +178,17 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
             sponsor &&
             !isCreator && (
               <span className="text-ink-3">
-                {(txFallback && phase === "sign") || phase === "activate" ? t.openFeeShown : t.openSponsored}
+                {selfPay && busy
+                  ? t.openSelfPay
+                  : (txFallback && phase === "sign") || phase === "activate"
+                    ? t.openFeeShown
+                    : t.openSponsored}
               </span>
             )
           )}
         </div>
       </div>
-      {isCreator && <RemoveControl lang={lang} policyId={policyId} onRemoved={() => router.refresh()} />}
+      {removeControl}
     </div>
   );
 }
@@ -179,14 +224,14 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
   return (
     <div className="rise flex flex-col gap-3 rounded-xl border border-rule-strong bg-field p-4 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{content.name || "file"}</p>
+        <p className="truncate font-medium">{safeName(content.name) || "itarel-file"}</p>
         <p className="text-sm text-ink-3">{formatBytes(content.data.length, lang)}</p>
       </div>
       {/* İçerik türü ne olursa olsun indirme olarak sunulur; tarayıcıda çalıştırılmaz. */}
       <a
         href={url ?? undefined}
         aria-disabled={!url}
-        download={content.name || "itarel-file"}
+        download={safeName(content.name) || "itarel-file"}
         className="inline-flex min-h-10 items-center justify-center rounded-lg bg-seal px-4 font-medium text-seal-ink"
       >
         {t.download}
@@ -194,6 +239,9 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
     </div>
   );
 }
+
+/** Dosya adından denetim ve yön değiştirme karakterlerini atar (uzantıyı gizleme hilesi). */
+const safeName = (name: string) => name.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
 
 function RemoveControl({ lang, policyId, onRemoved }: { lang: Lang; policyId: string; onRemoved: () => void }) {
   const t = dicts[lang];
@@ -211,7 +259,8 @@ function RemoveControl({ lang, policyId, onRemoved }: { lang: Lang; policyId: st
       const xdr = await c.buildRemoveTx(address, policyId);
       const signed = await signTx(xdr, { networkPassphrase: c.cfg.networkPassphrase, address });
       await c.submitDirect(signed);
-      await cleanupBlob(policyId);
+      // Dosya silinemediyse bir kez daha dene; sır zincirde zaten kaldırıldı.
+      if (!(await cleanupBlob(policyId))) await cleanupBlob(policyId);
       onRemoved();
     } catch (e) {
       console.error(e);

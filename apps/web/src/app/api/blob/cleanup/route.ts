@@ -7,12 +7,18 @@ import { reader } from "@/lib/server";
 
 export async function POST(request: Request) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return Response.json({ deleted: false });
-  const { policy } = (await request.json().catch(() => ({}))) as { policy?: string };
+  const { policy } = ((await request.json().catch(() => null)) ?? {}) as { policy?: string };
   if (typeof policy !== "string" || !isPolicyId(policy)) {
     return Response.json({ error: "bad_policy" }, { status: 400 });
   }
-  const p = await reader().getPolicy(policy);
+  const p = await reader().getPolicy(policy).catch(() => undefined);
+  if (p === undefined) return Response.json({ error: "network" }, { status: 502 });
   if (!p?.removed) return Response.json({ error: "not_removed" }, { status: 409 });
-  await del(blobPath(policy)).catch(() => undefined);
+  try {
+    await del(blobPath(policy));
+  } catch (e) {
+    console.error("blob cleanup", e);
+    return Response.json({ deleted: false }, { status: 502 });
+  }
   return Response.json({ deleted: true });
 }

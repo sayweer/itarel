@@ -18,9 +18,12 @@ export async function POST(request: Request) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return Response.json({ error: "blob_disabled" }, { status: 503 });
   }
-  if (perIp(clientIp(request))) return Response.json({ error: "rate_limited" }, { status: 429 });
   const body = (await request.json().catch(() => null)) as HandleUploadBody | null;
   if (!body) return Response.json({ error: "bad_json" }, { status: 400 });
+  // Yükleme bitti bildirimi Vercel'den gelir (imzası handleUpload'da doğrulanır); istemci sınırına takılmasın.
+  if (body.type !== "blob.upload-completed" && perIp(clientIp(request))) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
 
   try {
     const result = await handleUpload({
@@ -53,7 +56,9 @@ export async function POST(request: Request) {
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const { sha256: want } = JSON.parse(tokenPayload ?? "{}") as { sha256?: string };
         const res = await fetch(`${blobBaseUrl}/${blob.pathname}`, { cache: "no-store" });
-        const got = res.ok ? hex(await sha256(new Uint8Array(await res.arrayBuffer()))) : "";
+        // Yalnızca okunabildiyse ve özet tutmuyorsa sil: geçici bir okuma hatası doğru dosyayı silmesin.
+        if (!res.ok) return;
+        const got = hex(await sha256(new Uint8Array(await res.arrayBuffer())));
         if (!want || got !== want) await del(blob.pathname);
       },
     });

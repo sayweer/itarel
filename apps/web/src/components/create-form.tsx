@@ -108,8 +108,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
               }
               decimals.set(token, info.decimals);
             }
-            const min = parseAmount(d.min, decimals.get(token)!);
-            if (min === null || min <= 0n) fail();
+            const min = parseAmount(d.min, decimals.get(token)!, lang);
+            // Üst sınır sözleşmedeki i128'dir.
+            if (min === null || min <= 0n || min >= 2n ** 127n) fail();
             else out.push({ type: "balance", token, min });
             break;
           }
@@ -124,7 +125,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
           case "timeAfter":
           case "timeBefore": {
             const ms = Date.parse(d.date);
-            if (!d.date || Number.isNaN(ms)) fail();
+            // Geçmişte biten bir "şu tarihe kadar" kuralı, kimsenin açamayacağı bir link üretir.
+            if (!d.date || Number.isNaN(ms) || ms <= 0 || (d.type === "timeBefore" && ms <= Date.now())) fail();
             else out.push({ type: d.type, at: Math.floor(ms / 1000) });
             break;
           }
@@ -151,8 +153,13 @@ export function CreateForm({ lang }: { lang: Lang }) {
       who = await connect();
       if (!who) return;
     }
-    const data =
-      kind === "text" ? new TextEncoder().encode(text.trim()) : file ? new Uint8Array(await file.arrayBuffer()) : null;
+    if (phase !== "idle") return;
+    let data: Uint8Array | null;
+    try {
+      data = kind === "text" ? new TextEncoder().encode(text.trim()) : file ? new Uint8Array(await file.arrayBuffer()) : null;
+    } catch {
+      return setError("blob_failed");
+    }
     if (!data || data.length === 0) return setError("empty");
     const name = kind === "file" && file ? file.name.slice(0, 200) : "";
     const mime = kind === "file" && file ? file.type || "application/octet-stream" : "text/plain;charset=utf-8";

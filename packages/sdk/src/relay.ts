@@ -45,12 +45,21 @@ export async function vetBySimulation(server: rpc.Server, tx: Transaction): Prom
   const inclusion = Number(tx.fee) - declared;
   if (inclusion > MAX_INCLUSION_FEE) throw new RelayRejected("inclusion_fee_too_high");
   const sim = await server.simulateTransaction(tx);
-  if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected("simulation_failed");
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected(simulationCode(sim));
   const needed = Number(sim.minResourceFee);
   if (declared > needed * 1.5 + 50_000) throw new RelayRejected("resource_fee_too_high");
 }
 
 export class RelayRejected extends Error {}
+
+/** Simülasyon Engine hatasıyla bittiyse onu (`contract_<n>`), değilse genel kodu döndürür. */
+function simulationCode(sim: rpc.Api.SimulateTransactionResponse): string {
+  const m = String((sim as { error?: string }).error ?? "").match(/Error\(Contract, #(\d+)\)/);
+  return m ? `contract_${m[1]}` : "simulation_failed";
+}
+
+/** Okuyucunun yetkisinin en çok kaç defter sonra dolabileceği (istemci 60 kullanır). */
+export const MAX_AUTH_LEDGERS = 120;
 
 /**
  * Yetki girdileri yalnızca Engine'in kendi çağrısını kapsamalı, alt çağrı içermemeli.
@@ -82,7 +91,11 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   if (tx instanceof FeeBumpTransaction) throw new RelayRejected("already_bumped");
   if (tx.operations.length !== 1) throw new RelayRejected("one_operation_only");
   if (tx.signatures.length === 0) throw new RelayRejected("unsigned");
-  if (Number(tx.fee) > p.maxFee) throw new RelayRejected("fee_too_high");
+  // Sponsorun ödeyeceği tutar iç işlemin kaynak ücreti + dahil etme ücretidir; iç işlemin
+  // ücret alanı düşük yazılarak tavan aşılamasın diye ikisi de denetlenir.
+  const resource = resourceFeeOf(tx);
+  if (Number(tx.fee) > p.maxFee || resource + MAX_INCLUSION_FEE > p.maxFee) throw new RelayRejected("fee_too_high");
+  if (Number(tx.fee) < resource) throw new RelayRejected("bad_fee");
 
   const op = tx.operations[0]!;
   if (op.type !== "invokeHostFunction") throw new RelayRejected("not_contract_call");
@@ -98,6 +111,7 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   if (Address.fromScAddress(caller.address).toString() !== tx.source) {
     throw new RelayRejected("caller_not_source");
   }
+  if (!StrKey.isValidEd25519PublicKey(tx.source)) throw new RelayRejected("bad_source");
   // İmza gerçekten kaynağın anahtarından olmalı: yoksa biri başkasının adresiyle çöp istek
   // gönderip o adresin sponsor kotasını tüketebilir. (Çok imzalı kaynaklar desteklenmez.)
   const source = Keypair.fromPublicKey(tx.source);
@@ -131,7 +145,7 @@ export function buildActivationTx(
     .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: newAccount }))
     .addOperation(Operation.createAccount({ destination: newAccount, startingBalance: "0" }))
     .addOperation(Operation.endSponsoringFutureReserves({ source: newAccount }))
-    .setTimeout(300)
+    .setTimeout(120)
     .build();
   tx.sign(sponsorKey);
   return tx.toXDR();
@@ -208,6 +222,13 @@ export async function buildSponsoredRequest(
     throw new RelayRejected("auth_wrong_call");
   }
 
+  // Yetki girdisinin (nonce) kirasını sponsor öder ve kira geçerlilik süresiyle büyür:
+  // okuyucu aylarca geçerli bir yetki imzalayıp sponsora 20 kat ücret ödetemesin.
+  const latest = await server.getLatestLedger();
+  if (creds.signatureExpirationLedger > latest.sequence + MAX_AUTH_LEDGERS) {
+    throw new RelayRejected("auth_expiry_too_far");
+  }
+
   const account = await server.getAccount(sponsorKey.publicKey());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: p.networkPassphrase })
     .addOperation(
@@ -215,8 +236,9 @@ export async function buildSponsoredRequest(
     )
     .setTimeout(60)
     .build();
-  const sim = await server.simulateTransaction(tx);
-  if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected("simulation_failed");
+  // "enforce": yetki imzası simülasyonda gerçekten doğrulanır (RPC varsayılanına bırakılmaz).
+  const sim = await server.simulateTransaction(tx, undefined, "enforce");
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected(simulationCode(sim));
   if (Number(sim.minResourceFee) + MAX_INCLUSION_FEE > p.maxFee) throw new RelayRejected("fee_too_high");
   const ready = rpc.assembleTransaction(tx, sim).build();
   ready.sign(sponsorKey);

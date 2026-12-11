@@ -47,6 +47,9 @@ async function Home() {
               <li>{t.know1}</li>
               <li>{t.know2}</li>
               <li>{t.know3}</li>
+              <li>{t.know4}</li>
+              <li>{t.know5}</li>
+              <li>{t.know6}</li>
             </ul>
           </details>
         </section>

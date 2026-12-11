@@ -44,6 +44,12 @@ export interface KeyServer {
   operator: string;
 }
 
+/** Bir sırrın anahtar sunucuları: başlıktaki sıra numarasıyla birlikte. */
+export interface Committee {
+  targets: { index: number; server: KeyServer }[];
+  threshold: number;
+}
+
 export interface Content {
   kind: "text" | "file";
   name: string;
@@ -169,16 +175,23 @@ export class Itarel {
   async servers(maxAgeMs = 60_000): Promise<KeyServer[]> {
     if (this.serversCache && Date.now() - this.serversCache.at < maxAgeMs) return this.serversCache.list;
     const v = await this.simulate(this.registry, "list", [xdr.ScVal.scvU32(0), xdr.ScVal.scvU32(50)]);
-    const list = (scValToNative(v) as Array<Record<string, unknown>>).map((s) => ({
-      id: Number(s.id),
-      url: String(s.url).replace(/\/$/, ""),
-      mpk: Uint8Array.from(s.mpk as Buffer),
-      keyId: hex(Uint8Array.from(s.key_id as Buffer)),
-      active: Boolean(s.active),
-      operator: String(s.operator),
-    }));
+    const list = (scValToNative(v) as Array<Record<string, unknown>>).map(toServer);
     this.serversCache = { at: Date.now(), list };
     return list;
+  }
+
+  /**
+   * Tek bir sunucuyu anahtar kimliğiyle bulur (yoksa null). Registry herkese açıktır ve
+   * `list` sayfalıdır; gereken sunucu listeyle değil doğrudan kimliğiyle aranır.
+   */
+  async serverByKey(keyId: string): Promise<KeyServer | null> {
+    try {
+      const v = await this.simulate(this.registry, "by_key", [bytesVal(unhex(keyId))]);
+      return toServer(scValToNative(v) as Record<string, unknown>);
+    } catch (e) {
+      if (e instanceof ItarelError && /Error\(Contract, #1\)/.test(e.message)) return null;
+      throw e;
+    }
   }
 
   async getPolicy(policyId: string): Promise<PolicyView | null> {
@@ -195,12 +208,16 @@ export class Itarel {
   async pickClause(policy: PolicyView, caller: string): Promise<number | null> {
     if (caller === policy.creator) return 0;
     for (let i = 0; i < policy.rule.length; i++) {
+      // Bir daldaki sözleşme hata verirse o dal "sağlanmadı" sayılır; diğer dallar denenir.
       const v = await this.simulate(this.engine, "check", [
         bytesVal(unhex(policy.id)),
         new Address(caller).toScVal(),
         xdr.ScVal.scvU32(i),
-      ]);
-      if (scValToNative(v) === true) return i;
+      ]).catch((e) => {
+        if (e instanceof ItarelError) return null;
+        throw e;
+      });
+      if (v && scValToNative(v) === true) return i;
     }
     return null;
   }
@@ -209,15 +226,18 @@ export class Itarel {
 
   /** Varsayılan komite: etkin sunucuların ilk `n` tanesi, eşik çoğunluk. */
   async defaultCommittee(n = 3): Promise<{ servers: KeyServer[]; threshold: number }> {
-    const all = await this.servers();
     const pinned = this.cfg.committee;
     const servers = pinned?.length
-      ? pinned.map((kid) => {
-          const s = all.find((x) => x.keyId === kid && x.active);
-          if (!s) throw new ItarelError("no_servers", `Sabitlenmiş anahtar sunucusu kayıtlı ya da etkin değil: ${kid}`);
-          return s;
-        })
-      : all.filter((s) => s.active).slice(0, n);
+      ? await Promise.all(
+          pinned.map(async (kid) => {
+            const s = await this.serverByKey(kid);
+            if (!s?.active) {
+              throw new ItarelError("no_servers", `Sabitlenmiş anahtar sunucusu kayıtlı ya da etkin değil: ${kid}`);
+            }
+            return s;
+          }),
+        )
+      : (await this.servers()).filter((s) => s.active).slice(0, n);
     if (servers.length === 0) throw new ItarelError("no_servers", "Kayıtlı etkin anahtar sunucusu yok.");
     return { servers, threshold: Math.floor(servers.length / 2) + 1 };
   }
@@ -294,11 +314,7 @@ export class Itarel {
     clause: number,
     sponsor: string,
   ): Promise<{ entry: xdr.SorobanAuthorizationEntry; validUntil: number }> {
-    try {
-      await this.rpc.getAccount(caller);
-    } catch {
-      throw new ItarelError("no_account", "Bu cüzdanın Stellar ağında hesabı yok (en az 1 XLM ile etkinleştirilmeli).");
-    }
+    await this.account(caller);
     const tx = new TransactionBuilder(new Account(sponsor, "0"), {
       fee: BASE_FEE,
       networkPassphrase: this.cfg.networkPassphrase,
@@ -318,13 +334,21 @@ export class Itarel {
     return { entry: entries[0]!, validUntil: latest.sequence + 60 };
   }
 
-  private async buildTx(source: string, op: xdr.Operation): Promise<string> {
-    let account;
+  /** Hesabı okur. Yalnızca "hesap yok" yanıtı `no_account` olur; ağ hatası ağ hatası kalır. */
+  private async account(address: string): Promise<Account> {
     try {
-      account = await this.rpc.getAccount(source);
-    } catch {
-      throw new ItarelError("no_account", "Bu cüzdanın Stellar ağında hesabı yok (en az 1 XLM ile etkinleştirilmeli).");
+      return await this.rpc.getAccount(address);
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      if (/not found/i.test(msg)) {
+        throw new ItarelError("no_account", "Bu cüzdanın Stellar ağında hesabı yok (en az 1 XLM ile etkinleştirilmeli).");
+      }
+      throw new ItarelError("network", `Ağa ulaşılamadı: ${msg}`);
     }
+  }
+
+  private async buildTx(source: string, op: xdr.Operation): Promise<string> {
+    const account = await this.account(source);
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.cfg.networkPassphrase })
       .addOperation(op)
       .setTimeout(120)
@@ -356,33 +380,60 @@ export class Itarel {
   /** İmzalı işlemi doğrudan RPC'ye gönderir ve sonucunu bekler. */
   submitDirect: Submit = async (signedXdr) => {
     const tx = TransactionBuilder.fromXDR(signedXdr, this.cfg.networkPassphrase);
-    const sent = await this.rpc.sendTransaction(tx);
-    if (sent.status === "ERROR") {
-      throw new ItarelError("submit", `İşlem reddedildi: ${sent.errorResult?.toXDR("base64") ?? "bilinmiyor"}`);
+    // Ağ yoğunken RPC "sonra dene" der; işlem kuyruğa girmemiştir, yeniden gönderilir.
+    let sent = await this.rpc.sendTransaction(tx);
+    for (let i = 0; sent.status === "TRY_AGAIN_LATER" && i < 5; i++) {
+      await sleep(2000);
+      sent = await this.rpc.sendTransaction(tx);
+    }
+    if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+      const result = sent.errorResult?.result.type ?? sent.status;
+      // Ücrete yetmeyen bakiye ayrı kodla bildirilir; arayüz anlaşılır mesaj gösterir.
+      throw new ItarelError(result === "txInsufficientBalance" ? "insufficient_balance" : "submit", `İşlem reddedildi: ${result}`);
     }
     return this.waitFor(sent.hash);
   };
 
   async waitFor(txHash: string): Promise<string> {
-    const res = await this.rpc.pollTransaction(txHash, { attempts: 30, sleepStrategy: () => 1000 });
+    // İşlemler en çok 120 sn geçerlidir; ondan önce vazgeçilirse sonradan gerçekleşen
+    // bir işlem "başarısız" sanılır (ör. tekrar denenince ikinci bir link oluşur).
+    const res = await this.rpc.pollTransaction(txHash, { attempts: 130, sleepStrategy: () => 1000 });
     if (res.status !== "SUCCESS") throw new ItarelError("tx_failed", `İşlem başarısız: ${res.status}`);
     return txHash;
   }
 
   // ---------- açma ----------
 
-  /** Grant'ten sonra başlıktaki sunuculardan eşik kadar pay toplar ve çözer. */
-  async decryptWithGrant(policy: PolicyView, caller: string, session: Session, sealed: Uint8Array): Promise<Content> {
+  /**
+   * Sırrın başlığındaki sunucuları Registry'de bulur. `request` işleminden ÖNCE çağrılır:
+   * sunucular yoksa okuyucu boşuna imza atmasın, ücret ve kota harcanmasın.
+   */
+  async committeeOf(policy: PolicyView): Promise<Committee> {
+    await loadWasm();
     const info = headerInfo(policy.header);
     const n = info.keyIds.length / 32;
     const keyIds = Array.from({ length: n }, (_, i) => hex(info.keyIds.slice(i * 32, i * 32 + 32)));
-    const known = await this.servers(0);
-    const targets = keyIds
-      .map((kid, index) => ({ index, server: known.find((s) => s.keyId === kid) }))
-      .filter((t): t is { index: number; server: KeyServer } => t.server !== undefined);
+    const found = await Promise.all(keyIds.map((kid) => this.serverByKey(kid)));
+    const targets = found
+      .map((server, index) => ({ index, server }))
+      .filter((t): t is { index: number; server: KeyServer } => t.server !== null);
     if (targets.length < info.threshold) {
       throw new ItarelError("servers_missing", "Bu sırrın anahtar sunucularından yeterlisi kayıtlı değil.");
     }
+    return { targets, threshold: info.threshold };
+  }
+
+  /** Grant'ten sonra başlıktaki sunuculardan eşik kadar pay toplar ve çözer. */
+  async decryptWithGrant(
+    policy: PolicyView,
+    caller: string,
+    session: Session,
+    sealed: Uint8Array,
+    committee?: Committee,
+  ): Promise<Content> {
+    const { targets, threshold } = committee ?? (await this.committeeOf(policy));
+    const info = { threshold };
+    const sessionPk = hex(session.publicKey());
 
     // Tüm sunuculara aynı anda sor; her yanıtı geldiği anda ayrı ayrı doğrula. Bozuk pay
     // veren sunucu elenir, eşik kadar geçerli pay toplanınca beklemeden çöz.
@@ -392,7 +443,7 @@ export class Itarel {
       const valid: Valid[] = [];
       let pending = targets.length;
       for (const t of targets) {
-        this.askServer(t.server, policy.id, caller)
+        this.askServer(t.server, policy.id, caller, sessionPk)
           .then((r) => {
             const c1 = unhex(r.c1);
             const c2 = unhex(r.c2);
@@ -426,12 +477,19 @@ export class Itarel {
   }
 
   /** Grant RPC'lere birkaç saniyede yayılır; `no_grant` için kısa süre yeniden dener. */
-  private async askServer(s: KeyServer, policyId: string, caller: string): Promise<{ c1: string; c2: string }> {
+  private async askServer(
+    s: KeyServer,
+    policyId: string,
+    caller: string,
+    sessionPk: string,
+  ): Promise<{ c1: string; c2: string }> {
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await fetch(`${s.url}/v1/key`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller }),
+        // Oturum anahtarı da gider: sunucunun RPC'si gerideyse önceki açılışın Grant'ini
+        // görür; o zaman "henüz yok" der ve burada yeniden denenir.
+        body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller, session_pk: sessionPk }),
         // Yanıt vermeyen tek sunucu açmayı sonsuza dek bekletmesin.
         signal: AbortSignal.timeout(15_000),
       });
@@ -483,7 +541,24 @@ export class Itarel {
 
     const sealed = await this.sealedContent(policy, opts.fetchBlob);
     await loadWasm();
+    const committee = await this.committeeOf(policy);
     const session = new Session();
+    try {
+      return { content: await this.requestAndDecrypt(opts, policy, clause, session, sealed, committee), policy };
+    } finally {
+      // Oturum gizli anahtarı WASM belleğinde çöp toplayıcıyı beklemesin.
+      session.free();
+    }
+  }
+
+  private async requestAndDecrypt(
+    opts: Parameters<Itarel["open"]>[0],
+    policy: PolicyView,
+    clause: number,
+    session: Session,
+    sealed: Uint8Array,
+    committee: Committee,
+  ): Promise<Content> {
     const who = { networkPassphrase: this.cfg.networkPassphrase, address: opts.caller };
     if (opts.sponsored) {
       const { sponsor, signAuthEntry, submit } = opts.sponsored;
@@ -507,8 +582,7 @@ export class Itarel {
       const signed = await opts.sign(txXdr, who);
       await (opts.submit ?? this.submitDirect)(signed);
     }
-    const content = await this.decryptWithGrant(policy, opts.caller, session, sealed);
-    return { content, policy };
+    return this.decryptWithGrant(policy, opts.caller, session, sealed, committee);
   }
 
   /**
@@ -548,6 +622,17 @@ export class Itarel {
       return null;
     }
   }
+}
+
+function toServer(s: Record<string, unknown>): KeyServer {
+  return {
+    id: Number(s.id),
+    url: String(s.url).replace(/\/$/, ""),
+    mpk: Uint8Array.from(s.mpk as Buffer),
+    keyId: hex(Uint8Array.from(s.key_id as Buffer)),
+    active: Boolean(s.active),
+    operator: String(s.operator),
+  };
 }
 
 const ENGINE_ERRORS: Record<string, string> = {

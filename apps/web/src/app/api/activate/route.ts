@@ -48,7 +48,8 @@ export async function POST(request: Request) {
   }
 
   const key = Keypair.fromSecret(secret);
-  const sponsorAccount = await r.rpc.getAccount(key.publicKey());
+  const sponsorAccount = await r.rpc.getAccount(key.publicKey()).catch(() => null);
+  if (!sponsorAccount) return Response.json({ error: "relay_failed" }, { status: 502 });
   const xdr = buildActivationTx(sponsorAccount, address, key, itarelConfig.networkPassphrase);
   return Response.json({ xdr });
 }

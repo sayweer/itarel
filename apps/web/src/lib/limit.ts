@@ -33,7 +33,13 @@ export function clientIp(request: Request): string {
     request.headers.get("x-real-ip") ??
     request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ??
     "local";
-  return ip.includes(":") && !ip.includes("::ffff:") ? ip.split(":").slice(0, 4).join(":") : ip;
+  if (!ip.includes(":") || ip.includes("::ffff:")) return ip;
+  // "::" kısaltmasını aç, sonra ilk dört öbeği (ağ öneki) al.
+  const [head = "", tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const full = ip.includes("::") ? [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
 }
 
 export function envInt(name: string, fallback: number): number {

@@ -119,7 +119,8 @@ export function policyFromScVal(id: string, v: xdr.ScVal): PolicyView {
     rule: n.rule.map((clause) => clause.map(condFromNative)),
     header: bytes(n.header),
     content,
-    note: n.note,
+    // UTF-8 olmayan not Buffer olarak gelir; metne çevrilmezse sayfa oluşturulamaz.
+    note: typeof n.note === "string" ? n.note : new TextDecoder().decode(n.note as Uint8Array),
     createdAt: Number(n.created_at),
     removed: n.removed,
     opens: Number(n.opens),

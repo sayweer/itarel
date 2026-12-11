@@ -46,7 +46,12 @@ export function CopyButton({ text, label, done }: { text: string; label: string;
     <Button
       type="button"
       onClick={async () => {
-        await navigator.clipboard.writeText(text);
+        // Pano izni yoksa (ör. güvenli olmayan bağlam) sessizce "kopyalandı" deme.
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          return;
+        }
         setCopied(true);
         setTimeout(() => setCopied(false), 1600);
       }}

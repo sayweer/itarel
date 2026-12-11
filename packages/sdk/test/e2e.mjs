@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { Keypair, TransactionBuilder, hash } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder, authorizeEntry, hash } from "@stellar/stellar-sdk";
 import { Itarel, MAX_INLINE, validateRequestTx, vetBySimulation, sponsor, buildActivationTx, buildSponsoredRequest, RelayRejected, Session } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
@@ -127,7 +127,7 @@ ok("0 XLM'lik yeni cüzdan: sponsorlu etkinleştirme + sponsorlu açma");
 // İmzalı, geçerli görünen ama artık zincirde başarısız olacak istek: sponsor ödemez.
 const stale = await freshSigner.sign(await it.buildRequestTx(fresh.publicKey(), forFresh.policyId, new Session().publicKey(), 0));
 await it.submitDirect(await creator.sign(await it.buildRemoveTx(creator.address, forFresh.policyId)));
-await assert.rejects(vetBySimulation(it.rpc, validateRequestTx(stale, relay)), /simulation_failed/);
+await assert.rejects(vetBySimulation(it.rpc, validateRequestTx(stale, relay)), /contract_2/);
 ok("başarısız olacak istek simülasyonda reddedildi, sponsor ödemedi");
 
 // Yetki girdisi yolu: işlemin kaynağı sponsor, okuyucu yalnızca yetki imzalar.
@@ -161,6 +161,25 @@ ok("başarısız olacak istek simülasyonda reddedildi, sponsor ödemedi");
     const b = Buffer.from(r.auth, "base64"); b[b.indexOf(lastSig) + 7] ^= 1; return { ...r, auth: b.toString("base64") };
   }), /simulation_failed/);
   ok("sahte yetki, değiştirilmiş oturum anahtarı, başka çağıran ve bozuk imza reddedildi");
+
+  // Aynı okuyucu hemen yeniden açar: yeni oturum anahtarı, sunucular eski Grant'i vermemeli.
+  const again = await open(readerKp);
+  assert.equal(new TextDecoder().decode(again.content.data), "yetki girdisiyle açıldı");
+  ok("arka arkaya ikinci açma da çalıştı (oturum anahtarı sunucuda denetlendi)");
+
+  // Aylarca geçerli bir yetki sponsora fazladan kira ödetir: reddedilmeli.
+  const spk = new Session().publicKey();
+  const { entry, validUntil } = await it.buildRequestAuth(reader.address, lk.policyId, spk, 0, sponsorKey.publicKey());
+  const longLived = await authorizeEntry(entry, readerKp, validUntil + 1_000_000, PASS);
+  await assert.rejects(
+    buildSponsoredRequest(it.rpc, relay, sponsorKey, { policy: lk.policyId, caller: reader.address,
+      sessionPk: Buffer.from(spk).toString("hex"), clause: 0, auth: longLived.toXDR("base64") }),
+    /auth_expiry_too_far/,
+  );
+  // Ücret alanı düşük yazılmış ama kaynak ücreti tavanı aşan işlem de reddedilmeli.
+  const cheapLooking = await reader.sign(await it.buildRequestTx(reader.address, lk.policyId, spk, 0));
+  assert.throws(() => validateRequestTx(cheapLooking, { ...relay, maxFee: 5000 }), /fee_too_high/);
+  ok("uzun ömürlü yetki ve tavanı aşan kaynak ücreti reddedildi");
 }
 
 const after = await it.getPolicy(locked.policyId);

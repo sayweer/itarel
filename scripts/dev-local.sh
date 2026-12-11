@@ -3,7 +3,7 @@
 # sözleşmeleri bir kez dağıtıp .dev/ altında saklar, apps/web/.env.local yazar.
 #
 #   scripts/dev-local.sh          # sunucuları başlat (ilk seferde dağıtır ve kaydeder)
-#   scripts/dev-local.sh --reset  # .dev/ silinir, her şey yeniden kurulur
+#   scripts/dev-local.sh --reset  # yerel sözleşmeler ve sunucu anahtarları yeniden kurulur
 #
 # Sonra ayrı bir terminalde: pnpm --filter @itarel/web dev
 # .dev/ git'e girmez (ana anahtarlar orada).
@@ -18,7 +18,8 @@ PIDS=()
 cleanup() { for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT
 
-[[ "${1:-}" == "--reset" ]] && rm -rf "$DEV"
+# Yalnızca bu betiğin kendi dosyaları silinir: .dev/ altında başka (ör. canlı sunucu) anahtarları da durur.
+[[ "${1:-}" == "--reset" ]] && rm -f "$DEV/contracts.env" "$DEV"/server[0-9].json
 mkdir -p "$DEV" && chmod 700 "$DEV"
 cd "$ROOT"
 

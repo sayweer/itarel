@@ -17,11 +17,14 @@ export function formatBytes(n: number, lang: Lang): string {
 }
 
 export function formatDate(unix: number, lang: Lang, withTime = true): string {
+  const date = new Date(unix * 1000);
+  // Sözleşmeye doğrudan yazılmış uç değerler sayfayı düşürmesin.
+  if (!Number.isFinite(date.getTime())) return "—";
   return new Intl.DateTimeFormat(lang, {
     dateStyle: "medium",
     ...(withTime ? { timeStyle: "short" } : {}),
     timeZone: "UTC",
-  }).format(new Date(unix * 1000)) + (withTime ? " UTC" : "");
+  }).format(date) + (withTime ? " UTC" : "");
 }
 
 /** Taban birimdeki tam sayıyı ondalıklı metne çevirir (bigint hassasiyetiyle). */
@@ -35,11 +38,18 @@ export function formatAmount(raw: bigint, decimals: number, lang: Lang): string 
   return `${w}${sep}${frac}`;
 }
 
-/** "12.5" → taban birim. Geçersizse null. */
-export function parseAmount(s: string, decimals: number): bigint | null {
-  const t = s.trim().replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(t)) return null;
-  const [w, f = ""] = t.split(".");
+/**
+ * "12.5" ya da "12,5" → taban birim. Geçersizse null.
+ * Binlik ayırıcı kabul edilmez: dilin binlik işareti ve ardından tam üç rakam ("1.000"
+ * Türkçede, "1,000" İngilizcede) bin mi bir mi belli olmadığı için reddedilir; aksi halde
+ * bin token isteyen kural sessizce bir token'a düşerdi.
+ */
+export function parseAmount(s: string, decimals: number, lang: Lang): bigint | null {
+  const m = /^(\d+)(?:([.,])(\d+))?$/.exec(s.trim());
+  if (!m) return null;
+  const [, w, sep, f = ""] = m;
+  const grouping = lang === "tr" ? "." : ",";
+  if (sep === grouping && f.length === 3) return null;
   if (f.length > decimals) return null;
   return BigInt(w!) * 10n ** BigInt(decimals) + BigInt(f.padEnd(decimals, "0") || "0");
 }
@@ -63,7 +73,7 @@ export function describeCond(c: Cond, lang: Lang, tokens: TokenMeta): string {
     case "authorized": {
       const m = tokens[c.token];
       const name = m?.symbol ?? shortAddr(c.token);
-      return tr ? `${name} ihraççısınca yetkilendirilmiş` : `are authorized by the ${name} issuer`;
+      return tr ? `${name} için yetkili güven hattı olan` : `have an authorized trustline for ${name}`;
     }
     case "role":
       return tr
