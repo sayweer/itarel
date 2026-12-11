@@ -37,6 +37,14 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
 
   useEffect(() => {
     void sponsorAvailable().then(setSponsored);
+    // Ücretsiz barındırmada boşta kalan anahtar sunucuları uyur; sayfa açılır açılmaz
+    // uyandır ki "Aç"a basıldığında hazır olsunlar.
+    void client()
+      .then((c) => c.servers())
+      .then((list) => {
+        for (const s of list) void fetch(`${s.url}/v1/info`, { cache: "no-store" }).catch(() => undefined);
+      })
+      .catch(() => undefined);
   }, []);
 
   async function open() {
