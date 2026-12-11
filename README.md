@@ -79,10 +79,10 @@ There is a container recipe in `services/keyserver/Dockerfile`, built from the r
 - `ITAREL_TRUST_PROXY=1` behind a proxy
 - `ITAREL_RATE_PER_MIN`
 
-**Web (Vercel).** Set the root directory to `apps/web`; the variables are listed in `apps/web/.env.example`. For files over 4 KB, connect a Vercel Blob store, which provides `BLOB_READ_WRITE_TOKEN`, and set `NEXT_PUBLIC_BLOB_BASE_URL` to the store's public URL. To pay readers' network fees, fund a sponsor account and set `ITAREL_SPONSOR_SECRET`.
+**Web (Vercel).** Set the root directory to `apps/web`; the variables are listed in `apps/web/.env.example`. For files over 4 KB, connect a Vercel Blob store, which provides `BLOB_READ_WRITE_TOKEN`, and set `NEXT_PUBLIC_BLOB_BASE_URL` to the store's public URL. To pay readers' network fees and activate empty wallets, fund a sponsor account and set `ITAREL_SPONSOR_SECRET`. Before sponsoring, the relay simulates every request: failing or inflated transactions are refused, so they can't drain the sponsor. Rate limits are kept in memory per instance; for anything beyond a demo, move them to a shared store.
 
 ## Limits worth knowing
 
-- **Readers need an activated account.** A reader's account must exist on the network (at least 1 XLM), even though the sponsor pays the fee. Sponsored account creation is not built yet.
+- **Wallets with no account.** When a sponsor is configured, a reader whose wallet has no account yet gets one opened at 0 XLM, with the sponsor covering the reserve. This only happens if the address meets the link's rule at that moment, and it is rate-limited.
 - **The rule is checked when the grant is written.** Key servers only read the grant, which lasts about 10 minutes, so a reader who sells their tokens right after a grant can still finish opening.
 - **Removing deletes the copy on chain only.** `remove` wipes the header and ciphertext from contract storage, but past ledger history still contains them, and whoever opened the content already has it.
