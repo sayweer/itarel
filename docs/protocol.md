@@ -5,7 +5,7 @@ This document describes what the code does today, so the formats can be checked 
 ## Notation
 
 - BLS12-381 with generators `g1` and `g2`, and `e(·,·)` the pairing.
-- Points use the zcash big-endian encoding, which arkworks, blst and the Soroban host all share.
+- Group elements use the zcash big-endian encoding, which arkworks, blst and the Soroban host all share. The one exception is the GT element hashed in the KDF (see below).
   - G1: compressed 48 bytes, uncompressed 96 bytes.
   - G2: compressed 96 bytes, uncompressed 192 bytes.
 - `H(x)` is RFC 9380 hash-to-curve into G1 (`XMD:SHA-256_SSWU_RO_`) with domain separation tag `ITAREL-V1-ID-BLS12381G1_XMD:SHA-256_SSWU_RO_`.
@@ -47,6 +47,8 @@ header = "ITR1" ‖ t ‖ n ‖ key_id[0..n] (32 each) ‖ U (96) ‖ enc_share[
 
 For 2-of-3 the header is 294 bytes.
 
+`GT(·)` is the arkworks `PairingOutput::serialize_compressed` encoding of the Fq12 element: 576 bytes, coefficients in arkworks tower order, with each Fp in **little-endian**. This differs from the big-endian point encoding. Only clients hash it, so an implementation must reproduce exactly this layout.
+
 ## Opening
 
 1. The reader creates a session secret `s` and its public point `S = s·g1`, compressed to 48 bytes.
@@ -56,7 +58,7 @@ For 2-of-3 the header is 294 bytes.
 3. The reader sends `POST /v1/key {engine, policy, caller}` to each server.
    - The server fetches the Policy and the Grant with one `getLedgerEntries` call. It refuses if the grant is missing, expired or removed. It does no simulation and keeps no state.
    - The server returns its share of the identity key `usk = msk·H(identity)`, ElGamal-encrypted to the session key in G1: `c1 = k·g1`, `c2 = usk + k·S`.
-4. The client recovers `usk = c2 − s·c1` and checks `e(usk, g2) = e(H(identity), mpk)`. A share that fails the check is discarded, and so is a reply whose `key_id` differs from the one in the header.
+4. The client recovers `usk = c2 − s·c1` and checks `e(usk, g2) = e(H(identity), mpk)` for each reply as soon as it arrives. Replies that fail the check, or whose `key_id` differs from the one in the header, are discarded. The client asks every committee server at once and decrypts once `t` valid shares are in, so one bad server cannot block opening.
 5. With `t` valid shares: `k_i` from `e(usk_i, U) = e(r·H(id), mpk_i)`, then each share, then the DEK, then the content.
 
 The grant is bound to `S`, so a third party who replays the HTTP request gets ciphertext it cannot decrypt.
@@ -67,7 +69,7 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
 
 | Condition | Meaning |
 |---|---|
-| `TimeAfter(t)` / `TimeBefore(t)` | ledger timestamp is after / before `t` |
+| `TimeAfter(t)` / `TimeBefore(t)` | ledger timestamp `≥ t` / `< t` |
 | `Balance(token, min)` | the token's `balance(caller) ≥ min` |
 | `Authorized(token)` | the SAC's `authorized(caller)` |
 | `Role(contract, symbol)` | `has_role(caller, symbol)` on the given contract |
@@ -77,8 +79,8 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
 
 - Up to 4096 bytes of sealed content goes on chain as `Content::Inline`.
 - Anything larger is stored as `Content::Blob{sha256, size}`. The bytes live at `b/<policy id>` in the web deployment's blob store.
-  - The upload is allowed only after the policy exists on chain, and only at exactly the recorded size.
-  - Readers check the digest after downloading.
+  - An upload token is issued only after the policy exists on chain, at most at the recorded size, and only to the creator. The creator proves this by signing a short-lived transaction that can never be submitted: its sequence number is 1, and it carries a `manageData("itarel-upload", policy id)` operation.
+  - After the upload, the server re-hashes the blob and deletes it if the digest does not match. Readers check the digest too.
 - `remove` wipes the header and content from storage. The web app then deletes the blob, after confirming the removal on chain.
 
 ## Trust model

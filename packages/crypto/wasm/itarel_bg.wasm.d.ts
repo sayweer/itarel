@@ -16,6 +16,7 @@ export const headerInfo: (a: number, b: number) => [number, number, number];
 export const headerinfo_keyIds: (a: number) => [number, number];
 export const headerinfo_threshold: (a: number) => number;
 export const keyId: (a: number, b: number) => [number, number, number, number];
+export const session_checkShare: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number];
 export const session_decrypt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
 export const session_fromBytes: (a: number, b: number) => [number, number, number];
 export const session_new: () => number;

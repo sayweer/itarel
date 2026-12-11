@@ -37,6 +37,11 @@ export class Session {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Tek bir sunucu yanıtını doğrular: `e(usk, g2) == e(H(id), mpk)`. Bozuk pay veren
+     * sunucu elenip diğerleri denenebilsin diye çözmeden önce ayrı ayrı çağrılır.
+     */
+    checkShare(network_passphrase: string, engine_id: Uint8Array | number[], policy_id: Uint8Array | number[], mpk: Uint8Array | number[], c1: Uint8Array | number[], c2: Uint8Array | number[]): boolean;
+    /**
      * Sunucu yanıtlarıyla içeriği çözer. `indices[i]` payın başlıktaki konumu;
      * `mpks`, `c1s`, `c2s` aynı sırayla bitişik.
      */
@@ -75,6 +80,7 @@ export interface InitOutput {
     readonly headerinfo_keyIds: (a: number) => [number, number];
     readonly headerinfo_threshold: (a: number) => number;
     readonly keyId: (a: number, b: number) => [number, number, number, number];
+    readonly session_checkShare: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number];
     readonly session_decrypt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
     readonly session_fromBytes: (a: number, b: number) => [number, number, number];
     readonly session_new: () => number;

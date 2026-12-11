@@ -1,54 +1,66 @@
-// Vercel Blob istemci yüklemesi için jeton verir. Yükleme yalnızca zincirde kaydı olan,
-// içeriği blob olan bir politika için ve tam o boyutta yapılabilir. Yol: b/<politika kimliği>.
+// Vercel Blob istemci yüklemesi için jeton verir. Yalnızca politikanın yazarı, imzalı bir
+// yetki işlemiyle (asla gönderilemeyen, kısa ömürlü) ve yalnızca zincirde kaydı olan blob
+// politikası için, en fazla zincirdeki boyutta yükleyebilir. Yol: b/<politika kimliği>.
 
-import { head } from "@vercel/blob";
+import { del } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { sha256 } from "@itarel/sdk";
-import { blobBaseUrl, MAX_BLOB_BYTES } from "@/lib/config";
+import { sha256, verifyUploadChallenge } from "@itarel/sdk";
+import { blobBaseUrl, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
+import { clientIp, limiter } from "@/lib/limit";
 import { reader } from "@/lib/server";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
+const perIp = limiter(30, 60_000);
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-
-async function existingMatches(path: string, want: string): Promise<boolean | null> {
-  const meta = await head(path).catch(() => null);
-  if (!meta) return null; // yok
-  const res = await fetch(`${blobBaseUrl}/${path}`, { cache: "no-store" });
-  if (!res.ok) return false;
-  return hex(await sha256(new Uint8Array(await res.arrayBuffer()))) === want;
-}
 
 export async function POST(request: Request) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return Response.json({ error: "blob_disabled" }, { status: 503 });
   }
-  const body = (await request.json()) as HandleUploadBody;
+  if (perIp(clientIp(request))) return Response.json({ error: "rate_limited" }, { status: 429 });
+  const body = (await request.json().catch(() => null)) as HandleUploadBody | null;
+  if (!body) return Response.json({ error: "bad_json" }, { status: 400 });
+
   try {
     const result = await handleUpload({
       body,
       request,
-      onBeforeGenerateToken: async (pathname) => {
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
         const m = /^b\/([0-9a-f]{64})$/.exec(pathname);
         if (!m) throw new Error("bad_path");
-        const policy = await reader().getPolicy(m[1]!);
+        const policyId = m[1]!;
+        const policy = await reader().getPolicy(policyId);
         if (!policy || policy.removed || policy.content.type !== "blob") throw new Error("no_blob_policy");
         if (policy.content.size > MAX_BLOB_BYTES) throw new Error("too_big");
-        // Doğru içerik zaten varsa yeniden yükleme yok; yanlış içerik (ör. araya giren
-        // biri) varsa üzerine yazılabilir, okuyucu zaten özeti denetler.
-        const existing = await existingMatches(pathname, hex(policy.content.sha256));
-        if (existing === true) throw new Error("already_uploaded");
+        verifyUploadChallenge(clientPayload ?? "", {
+          policyId,
+          creator: policy.creator,
+          networkPassphrase: itarelConfig.networkPassphrase,
+        });
         return {
           allowedContentTypes: ["application/octet-stream"],
           maximumSizeInBytes: policy.content.size,
           addRandomSuffix: false,
-          allowOverwrite: existing === false,
+          // Yalnızca yazar buraya gelebildiği için kendi yanlış yüklemesini düzeltebilir.
+          allowOverwrite: true,
+          validUntil: Date.now() + 5 * 60_000,
           cacheControlMaxAge: 60 * 60 * 24 * 365,
+          tokenPayload: JSON.stringify({ policyId, sha256: hex(policy.content.sha256) }),
         };
+      },
+      // Vercel yükleme bitince çağırır (yerelde çağrılmaz): özet tutmuyorsa sil.
+      onUploadCompleted: async ({ blob, tokenPayload }) => {
+        const { sha256: want } = JSON.parse(tokenPayload ?? "{}") as { sha256?: string };
+        const res = await fetch(`${blobBaseUrl}/${blob.pathname}`, { cache: "no-store" });
+        const got = res.ok ? hex(await sha256(new Uint8Array(await res.arrayBuffer()))) : "";
+        if (!want || got !== want) await del(blob.pathname);
       },
     });
     return Response.json(result);
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 400 });
+    const msg = (e as Error).message;
+    const known = /^(bad_path|no_blob_policy|too_big|challenge_[a-z_]+)$/.test(msg);
+    return Response.json({ error: known ? msg : "upload_refused" }, { status: 400 });
   }
 }

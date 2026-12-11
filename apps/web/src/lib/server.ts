@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { Itarel, type PolicyView } from "@itarel/sdk";
 import { itarelConfig } from "./config";
 import { tokensInRule, type TokenMeta } from "./format";
@@ -11,6 +12,9 @@ export function reader(): Itarel {
   instance ??= Itarel.connect(itarelConfig);
   return instance;
 }
+
+/** Aynı istek içinde (sayfa + meta veri) politikayı bir kez okur. */
+export const policyById = cache(async (id: string) => reader().getPolicy(id));
 
 export async function currentLang(): Promise<Lang> {
   const [c, h] = await Promise.all([cookies(), headers()]);

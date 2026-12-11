@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "test": "tsc --noEmit"
+    "test": "tsc && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

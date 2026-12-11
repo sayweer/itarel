@@ -66,3 +66,24 @@ test("WASM şifrele → blst sunucu payları → WASM çöz", () => {
       mpks[0], unhex(replies[0].c1), unhex(replies[0].c2)),
   );
 });
+
+test("checkShare: geçerli payı kabul eder, bozuk ya da başka sunucunun payını reddeder", () => {
+  const servers = [0, 1].map(() => JSON.parse(execFileSync(ks, ["keygen"], { stdio: ["ignore", "pipe", "ignore"] }).toString()));
+  const policy = randomBytes(32);
+  const session = new Session();
+  const r = JSON.parse(
+    execFileSync(ks, ["derive", PASS, ENGINE_STR, hex(policy), hex(session.publicKey())], {
+      env: { ...process.env, ITAREL_MSK: servers[0].msk },
+    }).toString(),
+  );
+  const mpk0 = unhex(servers[0].mpk);
+  assert.equal(session.checkShare(PASS, ENGINE, policy, mpk0, unhex(r.c1), unhex(r.c2)), true);
+  // Başka bir sunucunun mpk'siyle eşleşmez.
+  assert.equal(session.checkShare(PASS, ENGINE, policy, unhex(servers[1].mpk), unhex(r.c1), unhex(r.c2)), false);
+  // c1 ve c2 yer değiştirince (geçerli noktalar, yanlış pay) reddedilir.
+  assert.equal(session.checkShare(PASS, ENGINE, policy, mpk0, unhex(r.c2), unhex(r.c1)), false);
+  // Başka politika kimliği için geçersiz.
+  assert.equal(session.checkShare(PASS, ENGINE, randomBytes(32), mpk0, unhex(r.c1), unhex(r.c2)), false);
+  // Başka oturum açamaz.
+  assert.equal(new Session().checkShare(PASS, ENGINE, policy, mpk0, unhex(r.c1), unhex(r.c2)), false);
+});

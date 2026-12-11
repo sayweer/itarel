@@ -162,6 +162,47 @@ export class Session {
         wasm.__wbg_session_free(ptr, 0);
     }
     /**
+     * Tek bir sunucu yanıtını doğrular: `e(usk, g2) == e(H(id), mpk)`. Bozuk pay veren
+     * sunucu elenip diğerleri denenebilsin diye çözmeden önce ayrı ayrı çağrılır.
+     * @param {string} network_passphrase
+     * @param {Uint8Array | number[]} engine_id
+     * @param {Uint8Array | number[]} policy_id
+     * @param {Uint8Array | number[]} mpk
+     * @param {Uint8Array | number[]} c1
+     * @param {Uint8Array | number[]} c2
+     * @returns {boolean}
+     */
+    checkShare(network_passphrase, engine_id, policy_id, mpk, c1, c2) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5;
+        try {
+            ptr0 = passStringToWasm0(network_passphrase, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(engine_id, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(policy_id, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray8ToWasm0(mpk, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArray8ToWasm0(c1, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+            ptr5 = passArray8ToWasm0(c2, wasm.__wbindgen_malloc);
+            len5 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 1, 1); }
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 1, 1); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.session_checkShare(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
      * Sunucu yanıtlarıyla içeriği çözer. `indices[i]` payın başlıktaki konumu;
      * `mpks`, `c1s`, `c2s` aynı sırayla bitişik.
      * @param {string} network_passphrase

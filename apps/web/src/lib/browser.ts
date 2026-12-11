@@ -126,11 +126,21 @@ export async function sponsorAvailable(): Promise<boolean> {
 
 // ---------- blob ----------
 
-export async function uploadBlob(ref: BlobRefInfo, data: Uint8Array): Promise<void> {
-  const { upload } = await import("@vercel/blob/client");
+/** Yazar, cüzdanında gönderilemeyen bir yetki işlemi imzalar; sonra dosya yüklenir. */
+export async function uploadBlob(creator: string, ref: BlobRefInfo, data: Uint8Array): Promise<void> {
+  const [{ upload }, { buildUploadChallenge }] = await Promise.all([
+    import("@vercel/blob/client"),
+    import("@itarel/sdk"),
+  ]);
+  const { networkPassphrase } = itarelConfig;
+  const challenge = await signTx(buildUploadChallenge(creator, ref.policyId, networkPassphrase), {
+    networkPassphrase,
+    address: creator,
+  });
   await upload(blobPath(ref.policyId), new Blob([data as BlobPart], { type: "application/octet-stream" }), {
     access: "public",
     handleUploadUrl: "/api/blob",
+    clientPayload: challenge,
     contentType: "application/octet-stream",
     multipart: data.length > 8 * 1024 * 1024,
   });

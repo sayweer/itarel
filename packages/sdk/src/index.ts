@@ -304,28 +304,43 @@ export class Itarel {
       throw new ItarelError("servers_missing", "Bu sırrın anahtar sunucularından yeterlisi kayıtlı değil.");
     }
 
-    const replies = await Promise.all(
-      targets.map((t) =>
-        this.askServer(t.server, policy.id, caller).then(
-          (r) => ({ ...t, ...r }),
-          () => null,
-        ),
-      ),
-    );
-    const ok = replies.filter((r) => r !== null).slice(0, info.threshold);
+    // Tüm sunuculara aynı anda sor; her yanıtı geldiği anda ayrı ayrı doğrula. Bozuk pay
+    // veren sunucu elenir, eşik kadar geçerli pay toplanınca beklemeden çöz.
+    const policyBytes = unhex(policy.id);
+    type Valid = { index: number; server: KeyServer; c1: Uint8Array; c2: Uint8Array };
+    const ok = await new Promise<Valid[]>((resolve) => {
+      const valid: Valid[] = [];
+      let pending = targets.length;
+      for (const t of targets) {
+        this.askServer(t.server, policy.id, caller)
+          .then((r) => {
+            const c1 = unhex(r.c1);
+            const c2 = unhex(r.c2);
+            const good = session.checkShare(
+              this.cfg.networkPassphrase, this.engineBytes, policyBytes, t.server.mpk, c1, c2,
+            );
+            if (good && valid.length < info.threshold) valid.push({ ...t, c1, c2 });
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            pending--;
+            if (valid.length >= info.threshold || pending === 0) resolve(valid);
+          });
+      }
+    });
     if (ok.length < info.threshold) {
       throw new ItarelError("not_enough_shares", `Yeterli anahtar sunucusu yanıt vermedi (${ok.length}/${info.threshold}).`);
     }
     const c = session.decrypt(
       this.cfg.networkPassphrase,
       this.engineBytes,
-      unhex(policy.id),
+      policyBytes,
       policy.header,
       sealed,
       Uint8Array.from(ok.map((r) => r.index)),
       concat(ok.map((r) => r.server.mpk)),
-      concat(ok.map((r) => unhex(r.c1))),
-      concat(ok.map((r) => unhex(r.c2))),
+      concat(ok.map((r) => r.c1)),
+      concat(ok.map((r) => r.c2)),
     );
     return { kind: c.kind === 0 ? "text" : "file", name: c.name, mime: c.mime, data: c.data };
   }
@@ -449,3 +464,4 @@ export {
   MAX_INCLUSION_FEE,
   type RelayPolicy,
 } from "./relay.js";
+export { buildUploadChallenge, verifyUploadChallenge } from "./challenge.js";

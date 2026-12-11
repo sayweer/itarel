@@ -177,7 +177,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
         },
         uploadBlob: async (ref, bytes) => {
           setPhase("upload");
-          await uploadBlob(ref, bytes);
+          await uploadBlob(who, ref, bytes);
         },
       });
       setDone(res.policyId);

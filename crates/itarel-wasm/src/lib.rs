@@ -133,6 +133,26 @@ impl Session {
         self.0.public_key().to_vec()
     }
 
+    /// Tek bir sunucu yanıtını doğrular: `e(usk, g2) == e(H(id), mpk)`. Bozuk pay veren
+    /// sunucu elenip diğerleri denenebilsin diye çözmeden önce ayrı ayrı çağrılır.
+    #[wasm_bindgen(js_name = checkShare)]
+    pub fn check_share(
+        &self,
+        network_passphrase: &str,
+        engine_id: &[u8],
+        policy_id: &[u8],
+        mpk: &[u8],
+        c1: &[u8],
+        c2: &[u8],
+    ) -> Result<bool, JsError> {
+        let id = identity(network_passphrase, engine_id, policy_id)?;
+        let mpk = client::parse_mpk(&arr(mpk, "mpk")?).map_err(err)?;
+        let Ok(usk) = self.0.open_key_share(&arr(c1, "c1")?, &arr(c2, "c2")?) else {
+            return Ok(false);
+        };
+        Ok(client::verify_key_share(&usk, &id, &mpk))
+    }
+
     /// Sunucu yanıtlarıyla içeriği çözer. `indices[i]` payın başlıktaki konumu;
     /// `mpks`, `c1s`, `c2s` aynı sırayla bitişik.
     #[allow(clippy::too_many_arguments)]

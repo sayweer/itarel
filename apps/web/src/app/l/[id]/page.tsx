@@ -9,12 +9,12 @@ import { SealMark } from "@/components/ui";
 import { isPolicyId } from "@/lib/config";
 import { describeCond, formatBytes, formatDate, ruleSummary, shortAddr } from "@/lib/format";
 import { dicts } from "@/lib/i18n";
-import { currentLang, reader, tokenMeta } from "@/lib/server";
+import { currentLang, policyById, tokenMeta } from "@/lib/server";
 
 export async function generateMetadata({ params }: PageProps<"/l/[id]">): Promise<Metadata> {
   await connection();
   const { id } = await params;
-  const policy = isPolicyId(id) ? await reader().getPolicy(id).catch(() => null) : null;
+  const policy = isPolicyId(id) ? await policyById(id).catch(() => null) : null;
   if (!policy || policy.removed) return { title: "Locked secret", robots: { index: false } };
   const tokens = await tokenMeta(policy);
   return {
@@ -36,7 +36,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const [{ id }, lang] = await Promise.all([params, currentLang()]);
   const t = dicts[lang];
-  const policy = isPolicyId(id) ? await reader().getPolicy(id) : null;
+  const policy = isPolicyId(id) ? await policyById(id) : null;
 
   if (!policy || policy.removed) {
     return (
