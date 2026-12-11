@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { OpenCounter } from "@/components/open-counter";
-import { GuillocheField } from "@/components/guilloche";
+import { Starfield } from "@/components/horizon";
 import { OpenPanel } from "@/components/open-panel";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { SealMark } from "@/components/ui";
@@ -71,7 +71,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <Shell lang={lang}>
-      <GuillocheField className="absolute top-0 left-0 -z-10 h-[560px] w-full opacity-60 [mask-image:linear-gradient(180deg,black_40%,transparent)]" />
+      <Starfield toward={[0.5, 0.3]} className="absolute top-0 left-0 -z-10 h-[560px] w-full [mask-image:linear-gradient(180deg,black_40%,transparent)]" />
       <article className="mx-auto max-w-[760px] pt-10 sm:pt-16">
         <p className="eyebrow rise flex items-center gap-2">
           <SealMark className="h-6 w-auto" />

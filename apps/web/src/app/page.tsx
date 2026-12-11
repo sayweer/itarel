@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment, Suspense, type ReactNode } from "react";
 import { CreateForm } from "@/components/create-form";
-import { GuillocheField } from "@/components/guilloche";
+import { Horizon, Starfield } from "@/components/horizon";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { dicts, type Dict } from "@/lib/i18n";
 import { currentLang } from "@/lib/server";
@@ -122,9 +122,9 @@ function Hero({ t }: { t: Dict }) {
   let n = 0;
   return (
     <section className="relative pt-10 pb-16 sm:pt-14 lg:pb-24">
-      <GuillocheField className="absolute top-[-84px] left-1/2 -z-10 h-[760px] w-screen -translate-x-1/2 [mask-image:linear-gradient(180deg,black_55%,transparent)]" />
+      <Starfield className="absolute top-[-84px] left-1/2 -z-10 h-[820px] w-screen -translate-x-1/2 [mask-image:linear-gradient(180deg,black_60%,transparent)]" />
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div>
+        <div className="relative z-10">
           <h1
             aria-label={lines.join(" ")}
             className="font-serif text-[clamp(3rem,7.6vw,6rem)] leading-[0.95] text-balance"
@@ -157,9 +157,9 @@ function Hero({ t }: { t: Dict }) {
             <span className="eyebrow">Stellar testnet</span>
           </div>
         </div>
-        <div className="rise relative mx-auto hidden lg:block [animation-delay:200ms]">
-          {/* Logonun içi saydam: arkadaki dalgalar oval çerçevenin içinden görünmesin. */}
-          <span aria-hidden className="absolute inset-[3%_4%] rounded-[50%] bg-paper shadow-[0_0_80px_40px_rgb(0_0_0)]" />
+        <Horizon className="rise relative mx-auto hidden lg:block [animation-delay:200ms]">
+          {/* Logonun içi saydam: diskin arka yarısı oval çerçevenin içinden görünmesin. */}
+          <span aria-hidden className="absolute inset-[3%_4%] rounded-[50%] bg-paper" />
           {/* eslint-disable-next-line @next/next/no-img-element -- vektör logo: optimize edilecek bir şey yok */}
           <img
             src="/logo.svg"
@@ -167,9 +167,9 @@ function Hero({ t }: { t: Dict }) {
             width={880}
             height={1104}
             fetchPriority="high"
-            className="relative h-[clamp(300px,34vw,460px)] w-auto"
+            className="relative block h-[clamp(300px,34vw,460px)] w-auto"
           />
-        </div>
+        </Horizon>
       </div>
     </section>
   );

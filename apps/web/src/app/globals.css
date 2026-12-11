@@ -200,26 +200,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   color: var(--ink);
 }
 
-/* Hero: logonun giyoşunu andıran ince dalga çizgileri, yavaşça kayar. */
-@keyframes wave-drift {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-.wave-drift,
-.wave-drift-rev {
-  transform-box: fill-box;
-}
-.wave-drift {
-  animation: wave-drift 60s linear infinite;
-}
-@keyframes wave-drift-rev {
-  from { transform: translateX(-50%); }
-  to { transform: translateX(0); }
-}
-.wave-drift-rev {
-  animation: wave-drift-rev 80s linear infinite;
-}
-
 /* "Stellar üzerinde" şeridi. */
 @keyframes marquee {
   to { transform: translateX(-50%); }
@@ -277,8 +257,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   .word-rise,
   .live-dot,
   .stamp-slam,
-  .wave-drift,
-  .wave-drift-rev,
   .marquee-track {
     animation: none;
   }
