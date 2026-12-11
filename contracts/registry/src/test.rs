@@ -4,6 +4,7 @@ use crate::{Error, Registry, RegistryClient};
 use itarel_crypto::server::MasterKey;
 use rand_core::OsRng;
 use soroban_sdk::testutils::Address as _;
+use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{Address, BytesN, Env, String};
 
 fn setup() -> (Env, RegistryClient<'static>) {
@@ -19,11 +20,13 @@ struct Keys {
     pop: BytesN<96>,
 }
 
-fn keys(env: &Env) -> Keys {
+/// `op` adına kayıt için anahtar ve o adrese bağlı sahip olma kanıtı.
+fn keys(env: &Env, op: &Address) -> Keys {
     let k = MasterKey::generate(&mut OsRng);
+    let op_xdr: std::vec::Vec<u8> = op.clone().to_xdr(env).iter().collect();
     Keys {
         mpk: BytesN::from_array(env, &k.public_key()),
-        pop: BytesN::from_array(env, &k.proof_of_possession()),
+        pop: BytesN::from_array(env, &k.proof_of_possession(&op_xdr)),
     }
 }
 
@@ -35,7 +38,7 @@ fn url(env: &Env, s: &str) -> String {
 fn registers_with_valid_proof() {
     let (env, reg) = setup();
     let op = Address::generate(&env);
-    let k = keys(&env);
+    let k = keys(&env, &op);
     let id = reg.register(&op, &url(&env, "https://ks1.itarel.xyz"), &k.mpk, &k.pop);
     assert_eq!(id, 0);
     let s = reg.get(&0);
@@ -51,9 +54,20 @@ fn registers_with_valid_proof() {
 #[test]
 fn rejects_proof_from_another_key() {
     let (env, reg) = setup();
-    let a = keys(&env);
-    let b = keys(&env);
-    let r = reg.try_register(&Address::generate(&env), &url(&env, "https://x.example"), &a.mpk, &b.pop);
+    let op = Address::generate(&env);
+    let a = keys(&env, &op);
+    let b = keys(&env, &op);
+    let r = reg.try_register(&op, &url(&env, "https://x.example"), &a.mpk, &b.pop);
+    assert_eq!(r, Err(Ok(Error::InvalidProof)));
+}
+
+/// Kanıt operatöre bağlıdır: yayımlanmış bir kanıtı kopyalayan başka adres kayıt yapamaz.
+#[test]
+fn rejects_proof_replayed_by_another_operator() {
+    let (env, reg) = setup();
+    let k = keys(&env, &Address::generate(&env));
+    let thief = Address::generate(&env);
+    let r = reg.try_register(&thief, &url(&env, "https://x.example"), &k.mpk, &k.pop);
     assert_eq!(r, Err(Ok(Error::InvalidProof)));
 }
 
@@ -76,9 +90,10 @@ fn rejects_identity_points() {
 #[test]
 fn rejects_duplicate_key() {
     let (env, reg) = setup();
-    let k = keys(&env);
-    reg.register(&Address::generate(&env), &url(&env, "https://a.example"), &k.mpk, &k.pop);
-    let r = reg.try_register(&Address::generate(&env), &url(&env, "https://b.example"), &k.mpk, &k.pop);
+    let op = Address::generate(&env);
+    let k = keys(&env, &op);
+    reg.register(&op, &url(&env, "https://a.example"), &k.mpk, &k.pop);
+    let r = reg.try_register(&op, &url(&env, "https://b.example"), &k.mpk, &k.pop);
     assert_eq!(r, Err(Ok(Error::AlreadyRegistered)));
 }
 
@@ -86,12 +101,28 @@ fn rejects_duplicate_key() {
 fn url_rules() {
     let (env, reg) = setup();
     let op = Address::generate(&env);
-    for bad in ["http://evil.example", "ftp://x.example", "https:/", ""] {
-        let k = keys(&env);
-        assert_eq!(reg.try_register(&op, &url(&env, bad), &k.mpk, &k.pop), Err(Ok(Error::InvalidUrl)), "{bad}");
+    for bad in [
+        "http://evil.example",
+        "ftp://x.example",
+        "https:/",
+        "",
+        "http://localhost.evil.example",
+        "http://127.0.0.1.evil.example",
+    ] {
+        let k = keys(&env, &op);
+        assert_eq!(
+            reg.try_register(&op, &url(&env, bad), &k.mpk, &k.pop),
+            Err(Ok(Error::InvalidUrl)),
+            "{bad}"
+        );
     }
-    for good in ["https://ks.example", "http://localhost:8787", "http://127.0.0.1:8787"] {
-        let k = keys(&env);
+    for good in [
+        "https://ks.example",
+        "http://localhost:8787",
+        "http://127.0.0.1:8787",
+        "http://localhost/x",
+    ] {
+        let k = keys(&env, &op);
         reg.register(&op, &url(&env, good), &k.mpk, &k.pop);
     }
 }
@@ -101,8 +132,13 @@ fn update_and_list() {
     let (env, reg) = setup();
     let op = Address::generate(&env);
     for i in 0..3 {
-        let k = keys(&env);
-        reg.register(&op, &url(&env, &std::format!("https://ks{i}.example")), &k.mpk, &k.pop);
+        let k = keys(&env, &op);
+        reg.register(
+            &op,
+            &url(&env, &std::format!("https://ks{i}.example")),
+            &k.mpk,
+            &k.pop,
+        );
     }
     reg.update(&1, &url(&env, "https://new.example"), &false);
     let s = reg.get(&1);
@@ -120,8 +156,9 @@ fn update_requires_operator() {
     let env = Env::default();
     let reg = RegistryClient::new(&env, &env.register(Registry, ()));
     env.mock_all_auths();
-    let k = keys(&env);
-    reg.register(&Address::generate(&env), &url(&env, "https://a.example"), &k.mpk, &k.pop);
+    let op = Address::generate(&env);
+    let k = keys(&env, &op);
+    reg.register(&op, &url(&env, "https://a.example"), &k.mpk, &k.pop);
     env.set_auths(&[]);
     reg.update(&0, &url(&env, "https://b.example"), &true);
 }

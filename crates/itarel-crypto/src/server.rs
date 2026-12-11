@@ -12,7 +12,15 @@ use zeroize::Zeroize;
 fn hash_to_g1(msg: &[u8], dst: &[u8]) -> blst_p1 {
     let mut out = blst_p1::default();
     unsafe {
-        blst_hash_to_g1(&mut out, msg.as_ptr(), msg.len(), dst.as_ptr(), dst.len(), core::ptr::null(), 0);
+        blst_hash_to_g1(
+            &mut out,
+            msg.as_ptr(),
+            msg.len(),
+            dst.as_ptr(),
+            dst.len(),
+            core::ptr::null(),
+            0,
+        );
     }
     out
 }
@@ -69,7 +77,9 @@ pub struct MasterKey {
 
 impl MasterKey {
     pub fn generate<R: RngCore + CryptoRng>(rng: &mut R) -> Self {
-        Self { sk: random_scalar(rng) }
+        Self {
+            sk: random_scalar(rng),
+        }
     }
 
     /// 32 bayt big-endian. Sıfır ya da grup mertebesinden büyük değer reddedilir.
@@ -101,10 +111,13 @@ impl MasterKey {
         out
     }
 
-    /// Sahip olma kanıtı: `pop = msk · H_pop(mpk)`, sıkıştırılmamış G1 (96 bayt).
-    /// Registry sözleşmesi `e(pop, g2) == e(H_pop(mpk), mpk)` denetler.
-    pub fn proof_of_possession(&self) -> [u8; G1_UNCOMPRESSED] {
-        let h = hash_to_g1(&self.public_key(), DST_POP);
+    /// Sahip olma kanıtı: `pop = msk · H_pop(mpk ‖ operator)`, sıkıştırılmamış G1 (96 bayt).
+    /// `operator`, kaydı yapacak adresin XDR'ıdır (`ScVal::Address`); kanıt yalnızca o
+    /// adresin kaydında geçer. Registry `e(pop, g2) == e(H_pop(mpk ‖ operator), mpk)` denetler.
+    pub fn proof_of_possession(&self, operator: &[u8]) -> [u8; G1_UNCOMPRESSED] {
+        let mut msg = self.public_key().to_vec();
+        msg.extend_from_slice(operator);
+        let h = hash_to_g1(&msg, DST_POP);
         p1_serialize(&p1_mul(&h, &self.sk))
     }
 
@@ -163,6 +176,8 @@ mod tests {
         let k = MasterKey::generate(&mut OsRng);
         let id = Identity::new(&[0; 32], &[0; 32], &[0; 32]);
         assert!(k.respond(&id, &[0u8; G1_COMPRESSED], &mut OsRng).is_err());
-        assert!(k.respond(&id, &[0xffu8; G1_COMPRESSED], &mut OsRng).is_err());
+        assert!(k
+            .respond(&id, &[0xffu8; G1_COMPRESSED], &mut OsRng)
+            .is_err());
     }
 }

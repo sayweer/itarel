@@ -136,7 +136,10 @@ mod tests {
         assert!(split(&[0; DEK_LEN], 0, 3, &mut OsRng).is_err());
         assert!(split(&[0; DEK_LEN], 4, 3, &mut OsRng).is_err());
         let s = split(&[1; DEK_LEN], 2, 3, &mut OsRng).unwrap();
-        assert_eq!(combine(&[(0, s[0]), (0, s[0])]), Err(Error::InvalidShareIndex));
+        assert_eq!(
+            combine(&[(0, s[0]), (0, s[0])]),
+            Err(Error::InvalidShareIndex)
+        );
         assert_eq!(combine(&[(255, s[0])]), Err(Error::InvalidShareIndex));
     }
 }

@@ -72,7 +72,12 @@ impl Header {
         u.copy_from_slice(&b[pos..pos + G2_COMPRESSED]);
         pos += G2_COMPRESSED;
         let enc_shares = (0..n).map(|_| take32(&mut pos)).collect();
-        Ok(Self { threshold: t as u8, key_ids, u, enc_shares })
+        Ok(Self {
+            threshold: t as u8,
+            key_ids,
+            u,
+            enc_shares,
+        })
     }
 }
 

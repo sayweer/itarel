@@ -16,8 +16,8 @@ This document describes what the code does today, so the formats can be checked 
 - Each server holds a secret scalar `msk`.
 - Its public key is `mpk = msk·g2`, sent as the 192-byte uncompressed encoding.
 - `key_id = sha256("itarel/keyid/v1" ‖ mpk)`.
-- Proof of possession: `pop = msk·H_pop(mpk)`, where `H_pop` is hash-to-curve with DST `ITAREL-V1-POP-BLS12381G1_XMD:SHA-256_SSWU_RO_`.
-- The Registry accepts a server only if `e(pop, g2) = e(H_pop(mpk), mpk)` holds, checked with `pairing_check` on chain. This stops someone registering a key they do not control. Rogue-key attacks do not apply here, because keys are never aggregated.
+- Proof of possession: `pop = msk·H_pop(mpk ‖ xdr(operator))`, where `H_pop` is hash-to-curve with DST `ITAREL-V1-POP-BLS12381G1_XMD:SHA-256_SSWU_RO_`.
+- The Registry accepts a server only if `e(pop, g2) = e(H_pop(mpk ‖ xdr(operator)), mpk)` holds, checked with `pairing_check` on chain. This stops someone registering a key they do not control, and because the proof names the operator address, a copied proof is useless to anyone else. Rogue-key attacks do not apply here, because keys are never aggregated.
 
 ## Identity
 

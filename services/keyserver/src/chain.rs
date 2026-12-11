@@ -8,12 +8,14 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
 use serde_json::json;
 use stellar_xdr::{
-    AccountId, ContractDataDurability, ContractId, Hash, LedgerEntryData, LedgerKey, LedgerKeyContractData,
-    Limits, ReadXdr, ScAddress, ScMap, ScVal, WriteXdr,
+    AccountId, ContractDataDurability, ContractId, Hash, LedgerEntryData, LedgerKey,
+    LedgerKeyContractData, Limits, ReadXdr, ScAddress, ScMap, ScVal, WriteXdr,
 };
 
 pub fn parse_contract(s: &str) -> Result<[u8; 32]> {
-    let id: ContractId = s.parse().map_err(|_| anyhow!("geçersiz sözleşme adresi: {s}"))?;
+    let id: ContractId = s
+        .parse()
+        .map_err(|_| anyhow!("geçersiz sözleşme adresi: {s}"))?;
     Ok(id.0 .0)
 }
 
@@ -35,7 +37,10 @@ fn sym(s: &str) -> ScVal {
 /// `#[contracttype] enum DataKey { Policy(BytesN<32>), Grant(BytesN<32>, Address) }`
 /// Soroban'da tuple varyantı `Vec[Symbol(ad), alanlar…]` olarak kodlanır.
 fn data_key(variant: &str, policy: &[u8; 32], caller: Option<&ScAddress>) -> ScVal {
-    let mut v = vec![sym(variant), ScVal::Bytes(policy.to_vec().try_into().expect("32 bayt"))];
+    let mut v = vec![
+        sym(variant),
+        ScVal::Bytes(policy.to_vec().try_into().expect("32 bayt")),
+    ];
     if let Some(c) = caller {
         v.push(ScVal::Address(c.clone()));
     }
@@ -51,7 +56,10 @@ fn ledger_key(engine: &[u8; 32], key: ScVal, durability: ContractDataDurability)
 }
 
 fn field<'a>(map: &'a ScMap, name: &str) -> Option<&'a ScVal> {
-    map.0.iter().find(|e| matches!(&e.key, ScVal::Symbol(s) if s.0.as_slice() == name.as_bytes())).map(|e| &e.val)
+    map.0
+        .iter()
+        .find(|e| matches!(&e.key, ScVal::Symbol(s) if s.0.as_slice() == name.as_bytes()))
+        .map(|e| &e.val)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,15 +69,29 @@ pub struct Grant {
 }
 
 pub fn decode_grant(v: &ScVal) -> Result<Grant> {
-    let ScVal::Map(Some(m)) = v else { bail!("Grant bir harita değil") };
-    let Some(ScVal::Bytes(pk)) = field(m, "session_pk") else { bail!("session_pk yok") };
-    let Some(ScVal::U32(exp)) = field(m, "expires_ledger") else { bail!("expires_ledger yok") };
-    let session_pk: [u8; 48] = pk.0.as_slice().try_into().context("session_pk 48 bayt değil")?;
-    Ok(Grant { session_pk, expires_ledger: *exp })
+    let ScVal::Map(Some(m)) = v else {
+        bail!("Grant bir harita değil")
+    };
+    let Some(ScVal::Bytes(pk)) = field(m, "session_pk") else {
+        bail!("session_pk yok")
+    };
+    let Some(ScVal::U32(exp)) = field(m, "expires_ledger") else {
+        bail!("expires_ledger yok")
+    };
+    let session_pk: [u8; 48] =
+        pk.0.as_slice()
+            .try_into()
+            .context("session_pk 48 bayt değil")?;
+    Ok(Grant {
+        session_pk,
+        expires_ledger: *exp,
+    })
 }
 
 pub fn decode_removed(v: &ScVal) -> Result<bool> {
-    let ScVal::Map(Some(m)) = v else { bail!("Policy bir harita değil") };
+    let ScVal::Map(Some(m)) = v else {
+        bail!("Policy bir harita değil")
+    };
     match field(m, "removed") {
         Some(ScVal::Bool(b)) => Ok(*b),
         _ => bail!("removed alanı yok"),
@@ -80,7 +102,8 @@ pub fn decode_removed(v: &ScVal) -> Result<bool> {
 pub enum Verdict {
     Ok(Grant),
     NoGrant,
-    Expired,
+    /// Süresi geçmiş Grant (oturum anahtarı karşılaştırması için taşınır).
+    Expired(Grant),
     UnknownPolicy,
     Removed,
 }
@@ -121,18 +144,38 @@ impl Rpc {
     }
 
     /// Grant ve Policy kayıtlarını tek çağrıda okur ve kararı verir.
-    pub async fn verdict(&self, engine: &[u8; 32], policy: &[u8; 32], caller: &ScAddress) -> Result<Verdict> {
-        let gkey = ledger_key(engine, data_key("Grant", policy, Some(caller)), ContractDataDurability::Temporary)
-            .to_xdr_base64(Limits::none())?;
-        let pkey = ledger_key(engine, data_key("Policy", policy, None), ContractDataDurability::Persistent)
-            .to_xdr_base64(Limits::none())?;
+    pub async fn verdict(
+        &self,
+        engine: &[u8; 32],
+        policy: &[u8; 32],
+        caller: &ScAddress,
+    ) -> Result<Verdict> {
+        let gkey = ledger_key(
+            engine,
+            data_key("Grant", policy, Some(caller)),
+            ContractDataDurability::Temporary,
+        )
+        .to_xdr_base64(Limits::none())?;
+        let pkey = ledger_key(
+            engine,
+            data_key("Policy", policy, None),
+            ContractDataDurability::Persistent,
+        )
+        .to_xdr_base64(Limits::none())?;
 
         let body = json!({
             "jsonrpc": "2.0", "id": 1, "method": "getLedgerEntries",
             "params": { "keys": [gkey, pkey] }
         });
-        let resp: RpcResponse<EntriesResult> =
-            self.http.post(&self.url).json(&body).send().await?.error_for_status()?.json().await?;
+        let resp: RpcResponse<EntriesResult> = self
+            .http
+            .post(&self.url)
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
         if let Some(e) = resp.error {
             bail!("RPC hatası: {e}");
         }
@@ -141,21 +184,27 @@ impl Rpc {
         let entries = res.entries.unwrap_or_default();
 
         let value = |key: &str| -> Result<Option<(ScVal, Option<u32>)>> {
-            let Some(e) = entries.iter().find(|e| e.key == key) else { return Ok(None) };
+            let Some(e) = entries.iter().find(|e| e.key == key) else {
+                return Ok(None);
+            };
             match LedgerEntryData::from_xdr_base64(&e.xdr, Limits::none())? {
                 LedgerEntryData::ContractData(d) => Ok(Some((d.val, e.live_until_ledger_seq))),
                 _ => bail!("beklenmeyen kayıt türü"),
             }
         };
 
-        let Some((pval, _)) = value(&pkey)? else { return Ok(Verdict::UnknownPolicy) };
+        let Some((pval, _)) = value(&pkey)? else {
+            return Ok(Verdict::UnknownPolicy);
+        };
         if decode_removed(&pval)? {
             return Ok(Verdict::Removed);
         }
-        let Some((gval, live_until)) = value(&gkey)? else { return Ok(Verdict::NoGrant) };
+        let Some((gval, live_until)) = value(&gkey)? else {
+            return Ok(Verdict::NoGrant);
+        };
         let grant = decode_grant(&gval)?;
         if grant.expires_ledger < latest || live_until.is_some_and(|l| l < latest) {
-            return Ok(Verdict::Expired);
+            return Ok(Verdict::Expired(grant));
         }
         Ok(Verdict::Ok(grant))
     }
@@ -179,15 +228,22 @@ mod tests {
     #[test]
     fn data_key_shape() {
         let caller = parse_address(ENGINE).unwrap();
-        let ScVal::Vec(Some(v)) = data_key("Grant", &[1; 32], Some(&caller)) else { panic!() };
+        let ScVal::Vec(Some(v)) = data_key("Grant", &[1; 32], Some(&caller)) else {
+            panic!()
+        };
         assert_eq!(v.len(), 3);
         assert_eq!(v[0], sym("Grant"));
-        let ScVal::Vec(Some(v)) = data_key("Policy", &[1; 32], None) else { panic!() };
+        let ScVal::Vec(Some(v)) = data_key("Policy", &[1; 32], None) else {
+            panic!()
+        };
         assert_eq!(v.len(), 2);
     }
 
     fn entry(k: &str, v: ScVal) -> ScMapEntry {
-        ScMapEntry { key: ScVal::Symbol(ScSymbol(k.try_into().unwrap())), val: v }
+        ScMapEntry {
+            key: ScVal::Symbol(ScSymbol(k.try_into().unwrap())),
+            val: v,
+        }
     }
 
     #[test]
@@ -196,13 +252,22 @@ mod tests {
         let m = ScMap(
             vec![
                 entry("expires_ledger", ScVal::U32(220)),
-                entry("session_pk", ScVal::Bytes(vec![3u8; 48].try_into().unwrap())),
+                entry(
+                    "session_pk",
+                    ScVal::Bytes(vec![3u8; 48].try_into().unwrap()),
+                ),
             ]
             .try_into()
             .unwrap(),
         );
         let g = decode_grant(&ScVal::Map(Some(m))).unwrap();
-        assert_eq!(g, Grant { session_pk: [3; 48], expires_ledger: 220 });
+        assert_eq!(
+            g,
+            Grant {
+                session_pk: [3; 48],
+                expires_ledger: 220
+            }
+        );
         assert!(decode_grant(&ScVal::U32(1)).is_err());
     }
 }

@@ -72,7 +72,7 @@ step "Anahtar sunucuları (3)"
 MPKS=()
 for i in 1 2 3; do
   "$KS" keygen >"$WORK/k$i.json" 2>/dev/null
-  MSK=$(jq -r .msk "$WORK/k$i.json"); MPK=$(jq -r .mpk "$WORK/k$i.json"); POP=$(jq -r .pop "$WORK/k$i.json")
+  MSK=$(jq -r .msk "$WORK/k$i.json"); MPK=$(jq -r .mpk "$WORK/k$i.json"); POP=$(ITAREL_MSK=$MSK "$KS" pop "$DEPLOYER")
   MPKS+=("$MPK")
   PORT=$((8790 + i))
   invoke "$REGISTRY" itarel-deployer register --operator "$DEPLOYER" \

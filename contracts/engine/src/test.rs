@@ -3,7 +3,9 @@ extern crate std;
 use crate::{BlobRef, Cond, Content, Engine, EngineClient, Error, GRANT_LEDGERS, MAX_INLINE};
 use soroban_sdk::testutils::{Address as _, IssuerFlags, Ledger};
 use soroban_sdk::token::StellarAssetClient;
-use soroban_sdk::{contract, contractimpl, symbol_short, vec, Address, Bytes, BytesN, Env, String, Symbol, Vec};
+use soroban_sdk::{
+    contract, contractimpl, symbol_short, vec, Address, Bytes, BytesN, Env, String, Symbol, Vec,
+};
 
 /// OZ `stellar-access` arayüzünü taklit eden basit rol kaydı.
 #[contract]
@@ -47,7 +49,11 @@ fn setup() -> Setup {
     let id = env.register(Engine, ());
     let engine = EngineClient::new(&env, &id);
     let creator = Address::generate(&env);
-    Setup { env, engine, creator }
+    Setup {
+        env,
+        engine,
+        creator,
+    }
 }
 
 fn header(env: &Env) -> Bytes {
@@ -141,7 +147,14 @@ fn rule_validation() {
         one(e, Cond::AnyOf(vec![e])),
     ];
     for rule in bad.iter() {
-        let r = s.engine.try_create(&s.creator, &salt(e, 9), rule, &header(e), &inline(e), &String::from_str(e, ""));
+        let r = s.engine.try_create(
+            &s.creator,
+            &salt(e, 9),
+            rule,
+            &header(e),
+            &inline(e),
+            &String::from_str(e, ""),
+        );
         assert_eq!(r, Err(Ok(Error::InvalidRule)));
     }
 }
@@ -153,18 +166,34 @@ fn size_limits() {
     let rule = one(e, Cond::TimeAfter(0));
     let note = String::from_str(e, "");
     let big = Content::Inline(Bytes::from_slice(e, &[0u8; MAX_INLINE as usize + 1]));
-    assert_eq!(s.engine.try_create(&s.creator, &salt(e, 2), &rule, &header(e), &big, &note), Err(Ok(Error::TooLarge)));
+    assert_eq!(
+        s.engine
+            .try_create(&s.creator, &salt(e, 2), &rule, &header(e), &big, &note),
+        Err(Ok(Error::TooLarge))
+    );
     let empty = Content::Inline(Bytes::new(e));
     assert_eq!(
-        s.engine.try_create(&s.creator, &salt(e, 2), &rule, &header(e), &empty, &note),
+        s.engine
+            .try_create(&s.creator, &salt(e, 2), &rule, &header(e), &empty, &note),
         Err(Ok(Error::InvalidContent))
     );
     assert_eq!(
-        s.engine.try_create(&s.creator, &salt(e, 2), &rule, &Bytes::new(e), &inline(e), &note),
+        s.engine.try_create(
+            &s.creator,
+            &salt(e, 2),
+            &rule,
+            &Bytes::new(e),
+            &inline(e),
+            &note
+        ),
         Err(Ok(Error::TooLarge))
     );
-    let blob = Content::Blob(BlobRef { sha256: BytesN::from_array(e, &[1; 32]), size: 25_000_000 });
-    s.engine.create(&s.creator, &salt(e, 3), &rule, &header(e), &blob, &note);
+    let blob = Content::Blob(BlobRef {
+        sha256: BytesN::from_array(e, &[1; 32]),
+        size: 25_000_000,
+    });
+    s.engine
+        .create(&s.creator, &salt(e, 3), &rule, &header(e), &blob, &note);
 }
 
 #[test]
@@ -172,7 +201,10 @@ fn time_window() {
     let s = setup();
     let e = &s.env;
     let reader = Address::generate(e);
-    let id = s.create(vec![e, vec![e, Cond::TimeAfter(2_000_000), Cond::TimeBefore(3_000_000)]]);
+    let id = s.create(vec![
+        e,
+        vec![e, Cond::TimeAfter(2_000_000), Cond::TimeBefore(3_000_000)],
+    ]);
     assert_eq!(s.try_open(&id, &reader, 0), Err(Error::NotAllowed));
     e.ledger().set_timestamp(2_000_000);
     assert_eq!(s.try_open(&id, &reader, 0), Ok(()));
@@ -195,7 +227,10 @@ fn token_balance() {
     assert_eq!(s.try_open(&id, &holder, 0), Ok(()));
     assert_eq!(s.try_open(&id, &poor, 0), Err(Error::NotAllowed));
     // Trustline'ı olmayan adres: SAC hata verir, sonuç "sağlanmadı".
-    assert_eq!(s.try_open(&id, &Address::generate(e), 0), Err(Error::NotAllowed));
+    assert_eq!(
+        s.try_open(&id, &Address::generate(e), 0),
+        Err(Error::NotAllowed)
+    );
 }
 
 #[test]
@@ -262,7 +297,11 @@ fn address_list_and_dnf() {
     let id = s.create(vec![
         e,
         vec![e, Cond::AnyOf(vec![e, alice.clone()])],
-        vec![e, Cond::AnyOf(vec![e, bob.clone()]), Cond::TimeAfter(5_000_000)],
+        vec![
+            e,
+            Cond::AnyOf(vec![e, bob.clone()]),
+            Cond::TimeAfter(5_000_000),
+        ],
     ]);
     assert_eq!(s.try_open(&id, &alice, 0), Ok(()));
     assert_eq!(s.try_open(&id, &bob, 0), Err(Error::NotAllowed));
@@ -342,7 +381,10 @@ fn unknown_policy() {
     let s = setup();
     let e = &s.env;
     let id = BytesN::from_array(e, &[0; 32]);
-    assert_eq!(s.try_open(&id, &Address::generate(e), 0), Err(Error::NotFound));
+    assert_eq!(
+        s.try_open(&id, &Address::generate(e), 0),
+        Err(Error::NotFound)
+    );
     assert_eq!(s.engine.try_get(&id), Err(Ok(Error::NotFound)));
 }
 
@@ -382,4 +424,59 @@ fn remove_requires_creator_auth() {
     );
     env.set_auths(&[]);
     engine.remove(&id);
+}
+
+/// Hesap (G…) adresine sözleşme çağrısı yakalanamayan hatayla biter; kural oluşturulurken reddedilir.
+#[test]
+fn rule_rejects_account_address_as_contract() {
+    let s = setup();
+    let g = Address::from_str(
+        &s.env,
+        "GDWLF3BGO6UP4RUZSFULATPPDZMZRPN6CM3MC2O6NEDHP52L44YEDOWH",
+    );
+    for cond in [
+        Cond::Balance(g.clone(), 1),
+        Cond::Authorized(g.clone()),
+        Cond::Role(g.clone(), symbol_short!("member")),
+    ] {
+        let r = s.engine.try_create(
+            &s.creator,
+            &salt(&s.env, 9),
+            &one(&s.env, cond),
+            &header(&s.env),
+            &inline(&s.env),
+            &String::from_str(&s.env, ""),
+        );
+        assert_eq!(r, Err(Ok(Error::InvalidRule)));
+    }
+}
+
+/// Kirayı yalnızca `create` ve `extend` öder; `request` ömür uzatmaz (yoksa süresi
+/// yaklaşan linki ilk açan okuyucuya ya da sponsora aylarca kira çıkar).
+#[test]
+fn only_create_and_extend_pay_rent() {
+    use soroban_sdk::testutils::storage::Persistent as _;
+    let s = setup();
+    let reader = Address::generate(&s.env);
+    let id = s.create(one(&s.env, Cond::AnyOf(vec![&s.env, reader.clone()])));
+    let key = crate::DataKey::Policy(id.clone());
+    let ttl = || {
+        s.env.as_contract(&s.engine.address, || {
+            s.env.storage().persistent().get_ttl(&key)
+        })
+    };
+    let max = s
+        .env
+        .as_contract(&s.engine.address, || s.env.storage().max_ttl());
+    assert_eq!(ttl(), max);
+
+    // Sürenin son günlerine gel: açma kayıt ömrünü değiştirmemeli.
+    s.env.ledger().set_sequence_number(100 + max - 1000);
+    let before = ttl();
+    s.engine.request(&id, &reader, &spk(&s.env), &0);
+    assert_eq!(ttl(), before);
+    assert_eq!(s.engine.get(&id).opens, 1);
+
+    s.engine.extend(&id);
+    assert_eq!(ttl(), max);
 }

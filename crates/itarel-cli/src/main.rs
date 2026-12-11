@@ -33,8 +33,15 @@ struct Target {
 
 impl Target {
     fn identity(&self) -> Result<Identity> {
-        let engine: ContractId = self.engine.parse().map_err(|_| anyhow!("geçersiz engine"))?;
-        Ok(Identity::new(&network_id(&self.network), &engine.0 .0, &hex32(&self.policy)?))
+        let engine: ContractId = self
+            .engine
+            .parse()
+            .map_err(|_| anyhow!("geçersiz engine"))?;
+        Ok(Identity::new(
+            &network_id(&self.network),
+            &engine.0 .0,
+            &hex32(&self.policy)?,
+        ))
     }
 }
 
@@ -80,43 +87,74 @@ enum Cmd {
 }
 
 fn hex32(s: &str) -> Result<[u8; 32]> {
-    hex::decode(s)?.try_into().map_err(|_| anyhow!("32 bayt bekleniyordu"))
+    hex::decode(s)?
+        .try_into()
+        .map_err(|_| anyhow!("32 bayt bekleniyordu"))
 }
 
 fn hexn<const N: usize>(s: &str) -> Result<[u8; N]> {
-    hex::decode(s)?.try_into().map_err(|_| anyhow!("{N} bayt bekleniyordu"))
+    hex::decode(s)?
+        .try_into()
+        .map_err(|_| anyhow!("{N} bayt bekleniyordu"))
 }
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
-        Cmd::Encrypt { target, threshold, mpks, text, file } => {
+        Cmd::Encrypt {
+            target,
+            threshold,
+            mpks,
+            text,
+            file,
+        } => {
             let id = target.identity()?;
-            let mpks = mpks.iter().map(|m| hexn::<192>(m)).collect::<Result<Vec<_>>>()?;
+            let mpks = mpks
+                .iter()
+                .map(|m| hexn::<192>(m))
+                .collect::<Result<Vec<_>>>()?;
             let content = match (text, file) {
                 (Some(t), _) => Content::text(&t),
                 (None, Some(p)) => Content {
                     kind: Kind::File,
-                    name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                    name: p
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
                     mime: "application/octet-stream".into(),
                     data: std::fs::read(&p).context("dosya okunamadı")?,
                 },
                 _ => return Err(anyhow!("--text ya da --file gerekli")),
             };
             let (header, sealed) = client::encrypt(&mut OsRng, &mpks, threshold, &id, &content)?;
-            println!("{}", json!({ "header": hex::encode(header), "sealed": hex::encode(sealed) }));
+            println!(
+                "{}",
+                json!({ "header": hex::encode(header), "sealed": hex::encode(sealed) })
+            );
         }
         Cmd::Session => {
             let s = Session::generate(&mut OsRng);
-            println!("{}", json!({ "secret": hex::encode(s.to_bytes()), "public": hex::encode(s.public_key()) }));
+            println!(
+                "{}",
+                json!({ "secret": hex::encode(s.to_bytes()), "public": hex::encode(s.public_key()) })
+            );
         }
-        Cmd::Decrypt { target, header, sealed, session, shares, out } => {
+        Cmd::Decrypt {
+            target,
+            header,
+            sealed,
+            session,
+            shares,
+            out,
+        } => {
             let id = target.identity()?;
             let session = Session::from_bytes(&hex32(&session)?)?;
             let shares = shares
                 .iter()
                 .map(|s| {
                     let p: Vec<&str> = s.split(':').collect();
-                    let [i, mpk, c1, c2] = p[..] else { return Err(anyhow!("pay biçimi: indeks:mpk:c1:c2")) };
+                    let [i, mpk, c1, c2] = p[..] else {
+                        return Err(anyhow!("pay biçimi: indeks:mpk:c1:c2"));
+                    };
                     Ok(KeyShare {
                         index: i.parse()?,
                         usk: session.open_key_share(&hexn(c1)?, &hexn(c2)?)?,
@@ -128,7 +166,11 @@ fn main() -> Result<()> {
             match (c.kind, out) {
                 (Kind::Text, None) => println!("{}", String::from_utf8_lossy(&c.data)),
                 (_, Some(path)) => std::fs::write(path, &c.data)?,
-                (Kind::File, None) => eprintln!("dosya içerik ({} bayt, {}); --out ile yazın", c.data.len(), c.name),
+                (Kind::File, None) => eprintln!(
+                    "dosya içerik ({} bayt, {}); --out ile yazın",
+                    c.data.len(),
+                    c.name
+                ),
             }
         }
     }

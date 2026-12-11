@@ -1,6 +1,7 @@
 //! itarel anahtar sunucusu.
 //!
-//! `itarel-keyserver keygen`  yeni ana anahtar üretir (msk, mpk, pop).
+//! `itarel-keyserver keygen`  yeni ana anahtar üretir (msk, mpk, key_id).
+//! `itarel-keyserver pop <operatör G…/C…>`  Registry kaydı için sahip olma kanıtı (msk ortamdan).
 //! `itarel-keyserver`         sunucuyu başlatır (ortam değişkenleriyle).
 //!
 //! Ortam değişkenleri:
@@ -22,11 +23,21 @@ fn keygen() {
     let out = serde_json::json!({
         "msk": hex::encode(k.to_bytes()),
         "mpk": hex::encode(mpk),
-        "pop": hex::encode(k.proof_of_possession()),
         "key_id": hex::encode(itarel_crypto::key_id(&mpk)),
     });
     println!("{}", serde_json::to_string_pretty(&out).expect("json"));
-    eprintln!("msk gizlidir: yalnızca sunucunun ortamında saklayın. mpk ve pop Registry kaydı içindir.");
+    eprintln!("msk gizlidir: yalnızca sunucunun ortamında saklayın. Registry kaydı için: itarel-keyserver pop <operatör>");
+}
+
+/// Sahip olma kanıtı kaydı yapacak operatör adresine bağlıdır; başka adres onu kullanamaz.
+fn pop(args: &[String]) -> Result<()> {
+    use stellar_xdr::{Limits, ScVal, WriteXdr};
+    let [operator] = args else {
+        bail!("kullanım: pop <operatör adresi>")
+    };
+    let xdr = ScVal::Address(chain::parse_address(operator)?).to_xdr(Limits::none())?;
+    println!("{}", hex::encode(load_msk()?.proof_of_possession(&xdr)));
+    Ok(())
 }
 
 /// Geliştirici/hata ayıklama: zincire bakmadan bir oturum anahtarı için pay üretir.
@@ -35,15 +46,22 @@ fn derive(args: &[String]) -> Result<()> {
     let [passphrase, engine, policy, spk] = args else {
         bail!("kullanım: derive <ağ parolası> <engine> <politika hex> <oturum pk hex>")
     };
-    let policy: [u8; 32] = hex::decode(policy)?.try_into().map_err(|_| anyhow::anyhow!("politika 32 bayt"))?;
-    let spk: [u8; 48] = hex::decode(spk)?.try_into().map_err(|_| anyhow::anyhow!("oturum pk 48 bayt"))?;
+    let policy: [u8; 32] = hex::decode(policy)?
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("politika 32 bayt"))?;
+    let spk: [u8; 48] = hex::decode(spk)?
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("oturum pk 48 bayt"))?;
     let id = itarel_crypto::Identity::new(
         &itarel_crypto::identity::network_id(passphrase),
         &chain::parse_contract(engine)?,
         &policy,
     );
     let (c1, c2) = load_msk()?.respond(&id, &spk, &mut OsRng)?;
-    println!("{}", serde_json::json!({ "c1": hex::encode(c1), "c2": hex::encode(c2) }));
+    println!(
+        "{}",
+        serde_json::json!({ "c1": hex::encode(c1), "c2": hex::encode(c2) })
+    );
     Ok(())
 }
 
@@ -55,12 +73,15 @@ async fn main() -> Result<()> {
             keygen();
             return Ok(());
         }
+        Some("pop") => return pop(&args[2..]),
         Some("derive") => return derive(&args[2..]),
         _ => {}
     }
 
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
         .init();
 
     let bind = match std::env::var("PORT") {
@@ -72,10 +93,22 @@ async fn main() -> Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     api::spawn_maintenance(state.clone());
-    axum::serve(listener, api::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    axum::serve(
+        listener,
+        api::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        // Kapsayıcıda süreç PID 1'dir: SIGTERM için işleyici yoksa `docker stop` beklemeye düşer.
+        #[cfg(unix)]
+        {
+            let mut term =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                    .expect("SIGTERM işleyicisi");
+            tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
+        }
+        #[cfg(not(unix))]
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
     Ok(())
 }

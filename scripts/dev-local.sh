@@ -44,7 +44,8 @@ if [[ ! -f "$DEV/contracts.env" ]]; then
     chmod 600 "$DEV/server$i.json"
     stellar contract invoke --id "$REGISTRY" --source-account itarel-deployer --network $NET -- \
       register --operator "$DEPLOYER" --url "http://127.0.0.1:$((8780 + i))" \
-      --mpk "$(jq -r .mpk "$DEV/server$i.json")" --pop "$(jq -r .pop "$DEV/server$i.json")" >/dev/null 2>&1
+      --mpk "$(jq -r .mpk "$DEV/server$i.json")" \
+      --pop "$(ITAREL_MSK=$(jq -r .msk "$DEV/server$i.json") "$KS" pop "$DEPLOYER")" >/dev/null 2>&1
   done
   printf 'ENGINE=%s\nREGISTRY=%s\n' "$ENGINE" "$REGISTRY" >"$DEV/contracts.env"
 fi

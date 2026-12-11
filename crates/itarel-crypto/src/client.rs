@@ -20,7 +20,8 @@ use rand_core::{CryptoRng, RngCore};
 use sha2::Sha256;
 use zeroize::Zeroize;
 
-type G1Hasher = MapToCurveBasedHasher<G1Projective, DefaultFieldHasher<Sha256, 128>, WBMap<g1::Config>>;
+type G1Hasher =
+    MapToCurveBasedHasher<G1Projective, DefaultFieldHasher<Sha256, 128>, WBMap<g1::Config>>;
 
 /// RFC 9380 hash_to_curve (BLS12381G1_XMD:SHA-256_SSWU_RO_), keyfi DST ile.
 /// Soroban host'unun `hash_to_g1` fonksiyonuyla aynı uygulama.
@@ -67,7 +68,8 @@ fn share_key(
     index: u8,
 ) -> [u8; 32] {
     let mut gt_bytes = Vec::with_capacity(gt.compressed_size());
-    gt.serialize_compressed(&mut gt_bytes).expect("GT serileştirme");
+    gt.serialize_compressed(&mut gt_bytes)
+        .expect("GT serileştirme");
     let k = sha256(&[KDF_DOMAIN, &gt_bytes, u, mpk, id.as_bytes(), &[index]]);
     gt_bytes.zeroize();
     k
@@ -122,7 +124,15 @@ pub fn new_envelope<R: RngCore + CryptoRng>(
         .collect();
     shares.zeroize();
 
-    Ok((Header { threshold, key_ids, u, enc_shares }, dek))
+    Ok((
+        Header {
+            threshold,
+            key_ids,
+            u,
+            enc_shares,
+        },
+        dek,
+    ))
 }
 
 /// İçeriği şifreler: `(başlık baytları, mühürlü içerik)`.
@@ -155,7 +165,9 @@ impl Session {
     /// Sayfa yenilenirse oturumu sürdürmek için (yalnızca tarayıcı belleğinde tutulur).
     pub fn to_bytes(&self) -> [u8; 32] {
         let mut out = [0u8; 32];
-        self.s.serialize_compressed(&mut out[..]).expect("sabit boyut");
+        self.s
+            .serialize_compressed(&mut out[..])
+            .expect("sabit boyut");
         out
     }
 
@@ -204,10 +216,17 @@ pub struct KeyShare {
 }
 
 /// Başlıktan en az `t` sunucu payıyla DEK'i kurar. Her pay doğrulanır.
-pub fn recover_dek(header: &Header, id: &Identity, shares: &[KeyShare]) -> Result<[u8; DEK_LEN], Error> {
+pub fn recover_dek(
+    header: &Header,
+    id: &Identity,
+    shares: &[KeyShare],
+) -> Result<[u8; DEK_LEN], Error> {
     let t = header.threshold as usize;
     if shares.len() < t {
-        return Err(Error::NotEnoughShares { have: shares.len(), need: t });
+        return Err(Error::NotEnoughShares {
+            have: shares.len(),
+            need: t,
+        });
     }
     let u = G2Affine::deserialize_compressed(&header.u[..]).map_err(|_| Error::InvalidPoint)?;
     let mut plain_shares = Vec::with_capacity(t);
@@ -230,7 +249,12 @@ pub fn recover_dek(header: &Header, id: &Identity, shares: &[KeyShare]) -> Resul
 }
 
 /// Başlık ve mühürlü içerikten düz içeriği çözer.
-pub fn decrypt(header: &[u8], sealed: &[u8], id: &Identity, shares: &[KeyShare]) -> Result<Content, Error> {
+pub fn decrypt(
+    header: &[u8],
+    sealed: &[u8],
+    id: &Identity,
+    shares: &[KeyShare],
+) -> Result<Content, Error> {
     let header = Header::decode(header)?;
     let mut dek = recover_dek(&header, id, shares)?;
     let plain = payload::open(&dek, id, sealed);

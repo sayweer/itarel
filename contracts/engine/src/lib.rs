@@ -19,15 +19,15 @@ mod test;
 pub use types::{BlobRef, Cond, Content, DataKey, Error, Grant, Policy};
 
 use soroban_sdk::xdr::ToXdr;
-use soroban_sdk::{contract, contractevent, contractimpl, Address, Bytes, BytesN, Env, String, Vec};
+use soroban_sdk::{
+    contract, contractevent, contractimpl, Address, Bytes, BytesN, Env, String, Vec,
+};
 
 /// Grant ömrü (ledger). ~5 sn/ledger ile yaklaşık 10 dakika.
 pub const GRANT_LEDGERS: u32 = 120;
 pub const MAX_HEADER: u32 = 640;
 pub const MAX_INLINE: u32 = 4096;
 pub const MAX_NOTE: u32 = 280;
-/// Politika TTL'i bu eşiğin altına inerse uzatılır (~30 gün).
-const TTL_THRESHOLD: u32 = 518_400;
 const POLICY_DOMAIN: &[u8] = b"itarel/policy/v1";
 
 #[contractevent]
@@ -57,15 +57,28 @@ pub struct Removed {
 pub struct Engine;
 
 fn load(env: &Env, id: &BytesN<32>) -> Result<Policy, Error> {
-    env.storage().persistent().get(&DataKey::Policy(id.clone())).ok_or(Error::NotFound)
+    env.storage()
+        .persistent()
+        .get(&DataKey::Policy(id.clone()))
+        .ok_or(Error::NotFound)
 }
 
 fn store(env: &Env, id: &BytesN<32>, p: &Policy) {
-    let key = DataKey::Policy(id.clone());
-    env.storage().persistent().set(&key, p);
+    env.storage()
+        .persistent()
+        .set(&DataKey::Policy(id.clone()), p);
+}
+
+/// Politikanın ömrünü ağın izin verdiği en uzun süreye (~180 gün) çeker. Kirayı çağıran
+/// öder; bu yüzden yalnızca `create` ve `extend` içinde çağrılır. `request` ömür uzatmaz:
+/// yoksa süresi yaklaşan bir linki ilk açan okuyucu (ya da sponsor) aylarca kirayı öderdi.
+/// Sözleşme örneğinin ve kodunun ömrü buradan uzatılmaz; operatör dışarıdan uzatır
+/// (`scripts/keepalive.sh`).
+fn renew(env: &Env, id: &BytesN<32>) {
     let max = env.storage().max_ttl();
-    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, max);
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, max);
+    env.storage()
+        .persistent()
+        .extend_ttl(&DataKey::Policy(id.clone()), max, max);
 }
 
 fn validate_content(header: &Bytes, content: &Content, note: &String) -> Result<(), Error> {
@@ -123,7 +136,12 @@ impl Engine {
             opens: 0,
         };
         store(&env, &id, &p);
-        Created { id: id.clone(), creator }.publish(&env);
+        renew(&env, &id);
+        Created {
+            id: id.clone(),
+            creator,
+        }
+        .publish(&env);
         Ok(id)
     }
 
@@ -148,15 +166,20 @@ impl Engine {
         let now = env.ledger().sequence();
         let gkey = DataKey::Grant(id.clone(), caller.clone());
         let temp = env.storage().temporary();
-        let fresh = temp.get::<_, Grant>(&gkey).is_none_or(|g| g.expires_ledger < now);
-        let grant = Grant { session_pk, expires_ledger: now + GRANT_LEDGERS };
+        let fresh = temp
+            .get::<_, Grant>(&gkey)
+            .is_none_or(|g| g.expires_ledger < now);
+        let grant = Grant {
+            session_pk,
+            expires_ledger: now + GRANT_LEDGERS,
+        };
         temp.set(&gkey, &grant);
         temp.extend_ttl(&gkey, GRANT_LEDGERS, GRANT_LEDGERS);
 
         if fresh && caller != p.creator {
             p.opens = p.opens.saturating_add(1);
+            store(&env, &id, &p);
         }
-        store(&env, &id, &p);
         Opened { id, caller }.publish(&env);
         Ok(grant)
     }
@@ -200,8 +223,8 @@ impl Engine {
 
     /// Herkes bir politikanın ömrünü uzatabilir (ücreti çağıran öder).
     pub fn extend(env: Env, id: BytesN<32>) -> Result<(), Error> {
-        let p = load(&env, &id)?;
-        store(&env, &id, &p);
+        load(&env, &id)?;
+        renew(&env, &id);
         Ok(())
     }
 }

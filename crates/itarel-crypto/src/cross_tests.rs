@@ -19,7 +19,15 @@ fn blst_hash(msg: &[u8], dst: &[u8]) -> [u8; G1_COMPRESSED] {
     let mut a = blst_p1_affine::default();
     let mut out = [0u8; G1_COMPRESSED];
     unsafe {
-        blst_hash_to_g1(&mut p, msg.as_ptr(), msg.len(), dst.as_ptr(), dst.len(), core::ptr::null(), 0);
+        blst_hash_to_g1(
+            &mut p,
+            msg.as_ptr(),
+            msg.len(),
+            dst.as_ptr(),
+            dst.len(),
+            core::ptr::null(),
+            0,
+        );
         blst_p1_to_affine(&mut a, &p);
         blst_p1_affine_compress(out.as_mut_ptr(), &a);
     }
@@ -54,8 +62,9 @@ fn proof_of_possession_verifies() {
     let k = MasterKey::generate(&mut OsRng);
     let mpk_bytes = k.public_key();
     let mpk = client::parse_mpk(&mpk_bytes).unwrap();
-    let pop = G1Affine::deserialize_uncompressed(&k.proof_of_possession()[..]).unwrap();
-    let h = client::hash_to_g1(&mpk_bytes, DST_POP);
+    let op = b"operator";
+    let pop = G1Affine::deserialize_uncompressed(&k.proof_of_possession(op)[..]).unwrap();
+    let h = client::hash_to_g1(&[&mpk_bytes[..], op].concat(), DST_POP);
     let check = |pop: G1Affine| {
         Bls12_381::multi_pairing([pop, -h], [G2Affine::generator(), mpk]).0
             == <Bls12_381 as Pairing>::TargetField::from(1u64)
@@ -63,8 +72,12 @@ fn proof_of_possession_verifies() {
     assert!(check(pop));
     // Başka bir anahtarın PoP'u bu mpk için geçmez.
     let other = MasterKey::generate(&mut OsRng);
-    let wrong = G1Affine::deserialize_uncompressed(&other.proof_of_possession()[..]).unwrap();
+    let wrong = G1Affine::deserialize_uncompressed(&other.proof_of_possession(op)[..]).unwrap();
     assert!(!check(wrong));
+    // Aynı anahtarın başka operatör için ürettiği kanıt da geçmez.
+    let replayed =
+        G1Affine::deserialize_uncompressed(&k.proof_of_possession(b"someone else")[..]).unwrap();
+    assert!(!check(replayed));
 }
 
 #[test]
@@ -93,8 +106,14 @@ fn fetch_shares(c: &Committee, which: &[usize], served_id: &Identity) -> Vec<Key
     which
         .iter()
         .map(|&i| {
-            let (c1, c2) = c.keys[i].respond(served_id, &session.public_key(), &mut OsRng).unwrap();
-            KeyShare { index: i as u8, usk: session.open_key_share(&c1, &c2).unwrap(), mpk: c.mpks[i] }
+            let (c1, c2) = c.keys[i]
+                .respond(served_id, &session.public_key(), &mut OsRng)
+                .unwrap();
+            KeyShare {
+                index: i as u8,
+                usk: session.open_key_share(&c1, &c2).unwrap(),
+                mpk: c.mpks[i],
+            }
         })
         .collect()
 }
@@ -107,14 +126,18 @@ fn end_to_end_two_of_three() {
 
     for pair in [[0, 1], [0, 2], [1, 2], [2, 1]] {
         let shares = fetch_shares(&c, &pair, &id(7));
-        assert_eq!(client::decrypt(&header, &sealed, &id(7), &shares).unwrap(), content);
+        assert_eq!(
+            client::decrypt(&header, &sealed, &id(7), &shares).unwrap(),
+            content
+        );
     }
 }
 
 #[test]
 fn one_share_is_not_enough() {
     let c = committee(3);
-    let (header, sealed) = client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     let shares = fetch_shares(&c, &[1], &id(7));
     assert_eq!(
         client::decrypt(&header, &sealed, &id(7), &shares),
@@ -125,30 +148,48 @@ fn one_share_is_not_enough() {
 #[test]
 fn key_for_another_policy_is_rejected() {
     let c = committee(3);
-    let (header, sealed) = client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     let shares = fetch_shares(&c, &[0, 1], &id(8));
-    assert_eq!(client::decrypt(&header, &sealed, &id(7), &shares), Err(Error::InvalidKeyShare));
+    assert_eq!(
+        client::decrypt(&header, &sealed, &id(7), &shares),
+        Err(Error::InvalidKeyShare)
+    );
 }
 
 #[test]
 fn share_with_wrong_index_is_rejected() {
     let c = committee(3);
-    let (header, sealed) = client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     let mut shares = fetch_shares(&c, &[0, 1], &id(7));
     shares[1].index = 2; // pay 1, sunucu 2'ninmiş gibi sunuluyor
-    assert_eq!(client::decrypt(&header, &sealed, &id(7), &shares), Err(Error::InvalidShareIndex));
+    assert_eq!(
+        client::decrypt(&header, &sealed, &id(7), &shares),
+        Err(Error::InvalidShareIndex)
+    );
 }
 
 #[test]
 fn response_for_other_session_is_useless() {
     let c = committee(1);
-    let (header, sealed) = client::encrypt(&mut OsRng, &c.mpks, 1, &id(7), &Content::text("x")).unwrap();
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &c.mpks, 1, &id(7), &Content::text("x")).unwrap();
     let victim = Session::generate(&mut OsRng);
     let attacker = Session::generate(&mut OsRng);
-    let (c1, c2) = c.keys[0].respond(&id(7), &victim.public_key(), &mut OsRng).unwrap();
+    let (c1, c2) = c.keys[0]
+        .respond(&id(7), &victim.public_key(), &mut OsRng)
+        .unwrap();
     let usk = attacker.open_key_share(&c1, &c2).unwrap();
-    let shares = [KeyShare { index: 0, usk, mpk: c.mpks[0] }];
-    assert_eq!(client::decrypt(&header, &sealed, &id(7), &shares), Err(Error::InvalidKeyShare));
+    let shares = [KeyShare {
+        index: 0,
+        usk,
+        mpk: c.mpks[0],
+    }];
+    assert_eq!(
+        client::decrypt(&header, &sealed, &id(7), &shares),
+        Err(Error::InvalidKeyShare)
+    );
 }
 
 #[test]

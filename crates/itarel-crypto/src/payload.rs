@@ -71,16 +71,27 @@ impl Content {
         };
         let mut pos = 2;
         let field = |pos: &mut usize| -> Result<String, Error> {
-            let len_end = pos.checked_add(2).filter(|&e| e <= b.len()).ok_or(Error::InvalidPayload)?;
+            let len_end = pos
+                .checked_add(2)
+                .filter(|&e| e <= b.len())
+                .ok_or(Error::InvalidPayload)?;
             let len = u16::from_be_bytes([b[*pos], b[*pos + 1]]) as usize;
-            let end = len_end.checked_add(len).filter(|&e| e <= b.len()).ok_or(Error::InvalidPayload)?;
+            let end = len_end
+                .checked_add(len)
+                .filter(|&e| e <= b.len())
+                .ok_or(Error::InvalidPayload)?;
             let s = core::str::from_utf8(&b[len_end..end]).map_err(|_| Error::InvalidPayload)?;
             *pos = end;
             Ok(s.to_owned())
         };
         let name = field(&mut pos)?;
         let mime = field(&mut pos)?;
-        Ok(Self { kind, name, mime, data: b[pos..].to_vec() })
+        Ok(Self {
+            kind,
+            name,
+            mime,
+            data: b[pos..].to_vec(),
+        })
     }
 }
 
@@ -94,7 +105,13 @@ pub fn seal<R: RngCore + CryptoRng>(
     let mut nonce = [0u8; NONCE_LEN];
     rng.fill_bytes(&mut nonce);
     let ct = cipher
-        .encrypt(&Nonce::from(nonce), Payload { msg: plaintext, aad: identity.as_bytes() })
+        .encrypt(
+            &Nonce::from(nonce),
+            Payload {
+                msg: plaintext,
+                aad: identity.as_bytes(),
+            },
+        )
         .map_err(|_| Error::DecryptFailed)?;
     let mut out = Vec::with_capacity(NONCE_LEN + ct.len());
     out.extend_from_slice(&nonce);
@@ -109,7 +126,13 @@ pub fn open(dek: &[u8; DEK_LEN], identity: &Identity, sealed: &[u8]) -> Result<V
     let (nonce, ct) = sealed.split_at(NONCE_LEN);
     let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| Error::DecryptFailed)?;
     Aes256Gcm::new(dek.into())
-        .decrypt(&Nonce::from(nonce), Payload { msg: ct, aad: identity.as_bytes() })
+        .decrypt(
+            &Nonce::from(nonce),
+            Payload {
+                msg: ct,
+                aad: identity.as_bytes(),
+            },
+        )
         .map_err(|_| Error::DecryptFailed)
 }
 

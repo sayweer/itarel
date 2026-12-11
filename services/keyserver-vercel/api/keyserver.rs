@@ -22,7 +22,8 @@ async fn adapt(mut req: Request, next: Next) -> Response {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.trim().parse::<IpAddr>().ok())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    req.extensions_mut().insert(ConnectInfo(SocketAddr::new(ip, 0)));
+    req.extensions_mut()
+        .insert(ConnectInfo(SocketAddr::new(ip, 0)));
     if let Some(rest) = req.uri().path().strip_prefix("/api/keyserver") {
         let path = if rest.is_empty() { "/" } else { rest };
         let pq = match req.uri().query() {
@@ -39,7 +40,9 @@ async fn adapt(mut req: Request, next: Next) -> Response {
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
         .without_time()
         .init();
     let state = itarel_keyserver::state_from_env().map_err(|e| Error::from(e.to_string()))?;

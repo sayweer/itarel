@@ -17,7 +17,9 @@ fn env(name: &str) -> Result<String> {
 pub fn load_msk() -> Result<MasterKey> {
     let hex_str = match std::env::var("ITAREL_MSK") {
         Ok(v) => v,
-        Err(_) => std::fs::read_to_string(env("ITAREL_MSK_FILE")?).context("ITAREL_MSK_FILE okunamadı")?,
+        Err(_) => {
+            std::fs::read_to_string(env("ITAREL_MSK_FILE")?).context("ITAREL_MSK_FILE okunamadı")?
+        }
     };
     let bytes: [u8; 32] = hex::decode(hex_str.trim())
         .context("msk hex değil")?
@@ -39,7 +41,10 @@ pub fn state_from_env() -> Result<Arc<api::State>> {
     if engines.is_empty() {
         bail!("ITAREL_ENGINES boş");
     }
-    let rate: u32 = std::env::var("ITAREL_RATE_PER_MIN").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    let rate: u32 = std::env::var("ITAREL_RATE_PER_MIN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60);
     Ok(Arc::new(api::State::new(
         msk,
         chain::Rpc::new(env("ITAREL_RPC_URL")?),

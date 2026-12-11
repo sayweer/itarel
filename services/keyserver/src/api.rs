@@ -23,7 +23,6 @@ pub struct State {
     engines: Vec<(String, [u8; 32])>,
     pub key_id: [u8; 32],
     mpk: [u8; 192],
-    pop: [u8; 96],
     limiter: DefaultKeyedRateLimiter<IpAddr>,
     trust_proxy: bool,
 }
@@ -41,7 +40,6 @@ impl State {
         let quota = Quota::per_minute(NonZeroU32::new(rate_per_min.max(1)).expect("en az 1"));
         Self {
             key_id: itarel_crypto::key_id(&mpk),
-            pop: msk.proof_of_possession(),
             mpk,
             msk,
             rpc,
@@ -68,7 +66,6 @@ struct Info {
     version: u32,
     key_id: String,
     mpk: String,
-    pop: String,
     network_passphrase: String,
     engines: Vec<String>,
 }
@@ -78,7 +75,6 @@ async fn info(AxState(s): AxState<Arc<State>>) -> Json<Info> {
         version: 1,
         key_id: hex::encode(s.key_id),
         mpk: hex::encode(s.mpk),
-        pop: hex::encode(s.pop),
         network_passphrase: s.passphrase.clone(),
         engines: s.engines.iter().map(|(n, _)| n.clone()).collect(),
     })
@@ -89,6 +85,11 @@ struct KeyRequest {
     engine: String,
     policy: String,
     caller: String,
+    /// İstemcinin bu açılış için kullandığı oturum açık anahtarı (hex). Verilirse zincirdeki
+    /// Grant'in aynı oturuma ait olması beklenir: RPC bir defter gerideyse önceki açılışın
+    /// Grant'i görülür; o durumda yanıt "henüz yok"tur ve istemci yeniden dener.
+    #[serde(default)]
+    session_pk: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -114,8 +115,11 @@ fn client_ip(s: &State, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
     let ip = s
         .trust_proxy
         .then(|| {
+            // Başlık birden çok satır olabilir; vekilin eklediği en sondakidir.
             headers
-                .get("x-forwarded-for")
+                .get_all("x-forwarded-for")
+                .iter()
+                .next_back()
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.rsplit(',').next())
                 .and_then(|v| v.trim().parse::<IpAddr>().ok())
@@ -123,6 +127,10 @@ fn client_ip(s: &State, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
         .flatten()
         .unwrap_or(peer.ip());
     match ip {
+        // IPv4'ten eşlenmiş adres (::ffff:a.b.c.d) /64'e indirgenirse herkes tek kovaya düşer.
+        IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some() => {
+            IpAddr::V4(v6.to_ipv4_mapped().expect("denetlendi"))
+        }
         IpAddr::V6(v6) => {
             let mut seg = v6.segments();
             seg[4..].fill(0);
@@ -160,16 +168,31 @@ async fn key(
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or(ApiError(StatusCode::BAD_REQUEST, "bad_policy"))?;
-    let caller = chain::parse_address(&req.caller).map_err(|_| ApiError(StatusCode::BAD_REQUEST, "bad_caller"))?;
+    let caller = chain::parse_address(&req.caller)
+        .map_err(|_| ApiError(StatusCode::BAD_REQUEST, "bad_caller"))?;
 
     let verdict = s.rpc.verdict(engine, &policy, &caller).await.map_err(|e| {
         tracing::warn!(error = %e, "RPC okuması başarısız");
         ApiError(StatusCode::BAD_GATEWAY, "rpc_unavailable")
     })?;
+    let expected: Option<[u8; 48]> = match &req.session_pk {
+        Some(h) => Some(
+            hex::decode(h)
+                .ok()
+                .and_then(|b| b.try_into().ok())
+                .ok_or(ApiError(StatusCode::BAD_REQUEST, "bad_session_key"))?,
+        ),
+        None => None,
+    };
+    let stale = |g: &chain::Grant| expected.is_some_and(|e| e != g.session_pk);
     let grant = match verdict {
+        Verdict::Ok(g) if stale(&g) => return Err(ApiError(StatusCode::FORBIDDEN, "no_grant")),
         Verdict::Ok(g) => g,
         Verdict::NoGrant => return Err(ApiError(StatusCode::FORBIDDEN, "no_grant")),
-        Verdict::Expired => return Err(ApiError(StatusCode::FORBIDDEN, "grant_expired")),
+        Verdict::Expired(g) if stale(&g) => {
+            return Err(ApiError(StatusCode::FORBIDDEN, "no_grant"))
+        }
+        Verdict::Expired(_) => return Err(ApiError(StatusCode::FORBIDDEN, "grant_expired")),
         Verdict::UnknownPolicy => return Err(ApiError(StatusCode::NOT_FOUND, "unknown_policy")),
         Verdict::Removed => return Err(ApiError(StatusCode::GONE, "removed")),
     };
@@ -195,7 +218,14 @@ mod tests {
     fn state(trust_proxy: bool) -> State {
         let msk = MasterKey::generate(&mut OsRng);
         let rpc = Rpc::new("http://127.0.0.1:1".into());
-        State::new(msk, rpc, "Test SDF Network ; September 2015".into(), vec![], 60, trust_proxy)
+        State::new(
+            msk,
+            rpc,
+            "Test SDF Network ; September 2015".into(),
+            vec![],
+            60,
+            trust_proxy,
+        )
     }
 
     fn xff(v: &str) -> HeaderMap {
@@ -208,8 +238,31 @@ mod tests {
     fn rightmost_forwarded_for_is_used() {
         let peer: SocketAddr = "10.0.0.1:5000".parse().unwrap();
         let s = state(true);
-        assert_eq!(client_ip(&s, &xff("6.6.6.6, 1.2.3.4"), peer), "1.2.3.4".parse::<IpAddr>().unwrap());
+        assert_eq!(
+            client_ip(&s, &xff("6.6.6.6, 1.2.3.4"), peer),
+            "1.2.3.4".parse::<IpAddr>().unwrap()
+        );
         assert_eq!(client_ip(&state(false), &xff("1.2.3.4"), peer), peer.ip());
+    }
+
+    #[test]
+    fn last_forwarded_for_line_wins_and_mapped_ipv4_is_kept() {
+        let s = state(true);
+        let peer: SocketAddr = "10.0.0.1:1".parse().unwrap();
+        // İstemci kendi satırını gönderir, vekil ayrı bir satır ekler.
+        let mut h = HeaderMap::new();
+        h.append("x-forwarded-for", "6.6.6.6".parse().unwrap());
+        h.append("x-forwarded-for", "1.2.3.4".parse().unwrap());
+        assert_eq!(
+            client_ip(&s, &h, peer),
+            "1.2.3.4".parse::<IpAddr>().unwrap()
+        );
+        let a: SocketAddr = "[::ffff:1.2.3.4]:1".parse().unwrap();
+        let b: SocketAddr = "[::ffff:9.9.9.9]:1".parse().unwrap();
+        assert_ne!(
+            client_ip(&s, &HeaderMap::new(), a),
+            client_ip(&s, &HeaderMap::new(), b)
+        );
     }
 
     #[test]
@@ -217,6 +270,9 @@ mod tests {
         let a: SocketAddr = "[2001:db8:1:2:aaaa::1]:1".parse().unwrap();
         let b: SocketAddr = "[2001:db8:1:2:bbbb::9]:1".parse().unwrap();
         let s = state(false);
-        assert_eq!(client_ip(&s, &HeaderMap::new(), a), client_ip(&s, &HeaderMap::new(), b));
+        assert_eq!(
+            client_ip(&s, &HeaderMap::new(), a),
+            client_ip(&s, &HeaderMap::new(), b)
+        );
     }
 }

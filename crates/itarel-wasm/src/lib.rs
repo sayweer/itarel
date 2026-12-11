@@ -13,7 +13,8 @@ use rand_core::OsRng;
 use wasm_bindgen::prelude::*;
 
 fn arr<const N: usize>(b: &[u8], what: &str) -> Result<[u8; N], JsError> {
-    b.try_into().map_err(|_| JsError::new(&format!("{what}: {N} bayt bekleniyordu, {} geldi", b.len())))
+    b.try_into()
+        .map_err(|_| JsError::new(&format!("{what}: {N} bayt bekleniyordu, {} geldi", b.len())))
 }
 
 fn chunks<const N: usize>(b: &[u8], what: &str) -> Result<Vec<[u8; N]>, JsError> {
@@ -25,7 +26,11 @@ fn chunks<const N: usize>(b: &[u8], what: &str) -> Result<Vec<[u8; N]>, JsError>
 }
 
 fn identity(passphrase: &str, engine_id: &[u8], policy_id: &[u8]) -> Result<Identity, JsError> {
-    Ok(Identity::new(&network_id(passphrase), &arr(engine_id, "engine_id")?, &arr(policy_id, "policy_id")?))
+    Ok(Identity::new(
+        &network_id(passphrase),
+        &arr(engine_id, "engine_id")?,
+        &arr(policy_id, "policy_id")?,
+    ))
 }
 
 fn err(e: itarel_crypto::Error) -> JsError {
@@ -76,8 +81,14 @@ pub fn encrypt(
         1 => Kind::File,
         _ => return Err(JsError::new("kind 0 ya da 1 olmalı")),
     };
-    let content = CContent { kind, name: name.into(), mime: mime.into(), data: data.to_vec() };
-    let (header, sealed) = client::encrypt(&mut OsRng, &mpks, threshold, &id, &content).map_err(err)?;
+    let content = CContent {
+        kind,
+        name: name.into(),
+        mime: mime.into(),
+        data: data.to_vec(),
+    };
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &mpks, threshold, &id, &content).map_err(err)?;
     Ok(Encrypted { header, sealed })
 }
 
@@ -103,7 +114,10 @@ impl HeaderInfo {
 #[wasm_bindgen(js_name = headerInfo)]
 pub fn header_info(header: &[u8]) -> Result<HeaderInfo, JsError> {
     let h = Header::decode(header).map_err(err)?;
-    Ok(HeaderInfo { threshold: h.threshold, key_ids: h.key_ids.concat() })
+    Ok(HeaderInfo {
+        threshold: h.threshold,
+        key_ids: h.key_ids.concat(),
+    })
 }
 
 /// Tek kullanımlık oturum anahtarı.
@@ -120,7 +134,9 @@ impl Session {
 
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(b: &[u8]) -> Result<Session, JsError> {
-        Ok(Session(client::Session::from_bytes(&arr(b, "session")?).map_err(err)?))
+        Ok(Session(
+            client::Session::from_bytes(&arr(b, "session")?).map_err(err)?,
+        ))
     }
 
     #[wasm_bindgen(js_name = toBytes)]
@@ -172,7 +188,10 @@ impl Session {
         let mpks = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?;
         let c1s = chunks::<G1_COMPRESSED>(c1s, "c1s")?;
         let c2s = chunks::<G1_COMPRESSED>(c2s, "c2s")?;
-        if [mpks.len(), c1s.len(), c2s.len()].iter().any(|&l| l != indices.len()) {
+        if [mpks.len(), c1s.len(), c2s.len()]
+            .iter()
+            .any(|&l| l != indices.len())
+        {
             return Err(JsError::new("pay dizilerinin uzunlukları farklı"));
         }
         let shares = (0..indices.len())
@@ -185,7 +204,12 @@ impl Session {
             })
             .collect::<Result<Vec<_>, JsError>>()?;
         let c = client::decrypt(header, sealed, &id, &shares).map_err(err)?;
-        Ok(Content { kind: c.kind as u8, name: c.name, mime: c.mime, data: c.data })
+        Ok(Content {
+            kind: c.kind as u8,
+            name: c.name,
+            mime: c.mime,
+            data: c.data,
+        })
     }
 }
 

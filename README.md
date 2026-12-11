@@ -72,7 +72,8 @@ pnpm --filter @itarel/crypto build
 **Key servers.** Each operator runs:
 
 ```sh
-itarel-keyserver keygen > key.json      # {msk, mpk, pop, key_id}; keep msk secret
+itarel-keyserver keygen > key.json      # {msk, mpk, key_id}; keep msk secret
+ITAREL_MSK=… itarel-keyserver pop G…    # proof of possession, bound to the operator address
 stellar contract invoke --id $REGISTRY -- register --operator G… --url https://… --mpk … --pop …
 ITAREL_MSK_FILE=… ITAREL_RPC_URL=… ITAREL_NETWORK_PASSPHRASE=… ITAREL_ENGINES=C… itarel-keyserver
 ```
