@@ -17,10 +17,11 @@ fn arr<const N: usize>(b: &[u8], what: &str) -> Result<[u8; N], JsError> {
 }
 
 fn chunks<const N: usize>(b: &[u8], what: &str) -> Result<Vec<[u8; N]>, JsError> {
-    if b.is_empty() || b.len() % N != 0 {
+    let (parts, rest) = b.as_chunks::<N>();
+    if parts.is_empty() || !rest.is_empty() {
         return Err(JsError::new(&format!("{what}: {N} baytın katı olmalı")));
     }
-    Ok(b.chunks_exact(N).map(|c| c.try_into().expect("tam parça")).collect())
+    Ok(parts.to_vec())
 }
 
 fn identity(passphrase: &str, engine_id: &[u8], policy_id: &[u8]) -> Result<Identity, JsError> {
