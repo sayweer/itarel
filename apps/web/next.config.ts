@@ -13,6 +13,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Eski adresler yeni domaine kalıcı yönlenir; yol korunur, eski /l/<id> linkleri açılmaya devam eder.
+  async redirects() {
+    return ["itarel.vercel.app", "www.itarel.xyz"].map((host) => ({
+      source: "/:path*",
+      has: [{ type: "host" as const, value: host }],
+      destination: "https://itarel.xyz/:path*",
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {

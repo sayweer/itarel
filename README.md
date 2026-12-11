@@ -2,7 +2,7 @@
 
 Locked links on Stellar. You write a message or attach a file, pick who may open it (holders of a token, a list of wallets, members with a role, a time window) and share one link. Only wallets that meet the rule can decrypt it.
 
-Live on testnet: <https://itarel.vercel.app>
+Live on testnet: <https://itarel.xyz>
 
 > **Status: testnet prototype.** The cryptography is unaudited. While the itarel team runs the key servers, we could in principle read what you lock. Anyone who opens a secret can copy it.
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Keypair, TransactionBuilder, Horizon, hash } from "@stellar/stellar-sdk";
 import { upload } from "@vercel/blob/client";
 import { Itarel, buildUploadChallenge } from "@itarel/sdk";
-const SITE = process.env.SITE ?? "https://itarel.vercel.app";
+const SITE = process.env.SITE ?? "https://itarel.xyz";
 const BLOB = process.env.BLOB ?? "https://x5ugfzqikgnyaah1.public.blob.vercel-storage.com";
 const PASS = "Test SDF Network ; September 2015";
 const env = process.env;
