@@ -39,6 +39,9 @@ for i in 1 2 3; do
   setenv ITAREL_NETWORK_PASSPHRASE "$PASS" --no-sensitive
   rm -rf "$SRC/.vercel"
   (cd "$SRC" && "${VC[@]}" link --project "$NAME" --yes >/dev/null 2>&1)
-  URL=$(cd "$SRC" && "${VC[@]}" deploy --prod --yes 2>/dev/null | tail -1)
-  echo "k$i deploy=$URL key_id=$(jq -r .key_id "$KEY")"
+  (cd "$SRC" && "${VC[@]}" deploy --prod --yes >/dev/null 2>&1)
+  GOT=$(curl -s -m 60 "https://$NAME.vercel.app/v1/info" | jq -r .key_id)
+  WANT=$(jq -r .key_id "$KEY")
+  [ "$GOT" = "$WANT" ] || { echo "k$i: https://$NAME.vercel.app yanlış anahtar ($GOT)"; exit 1; }
+  echo "k$i url=https://$NAME.vercel.app key_id=$WANT"
 done
