@@ -110,6 +110,7 @@ async fn main() -> Result<()> {
     tracing::info!(key_id = %hex::encode(state.key_id), %bind, "itarel anahtar sunucusu başlıyor");
 
     let listener = tokio::net::TcpListener::bind(&bind).await?;
+    api::spawn_maintenance(state.clone());
     axum::serve(listener, api::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

@@ -107,18 +107,41 @@ impl IntoResponse for ApiError {
     }
 }
 
+/// Hız sınırı anahtarı. Vekil arkasında yalnızca en sağdaki X-Forwarded-For değeri
+/// güvenilirdir (vekilin eklediği); soldakileri istemci uydurabilir. IPv6 adresleri /64
+/// önekine indirgenir, yoksa tek istemci sınırsız adres döndürebilir.
 fn client_ip(s: &State, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
-    if s.trust_proxy {
-        if let Some(ip) = headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .and_then(|v| v.trim().parse().ok())
-        {
-            return ip;
+    let ip = s
+        .trust_proxy
+        .then(|| {
+            headers
+                .get("x-forwarded-for")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit(',').next())
+                .and_then(|v| v.trim().parse::<IpAddr>().ok())
+        })
+        .flatten()
+        .unwrap_or(peer.ip());
+    match ip {
+        IpAddr::V6(v6) => {
+            let mut seg = v6.segments();
+            seg[4..].fill(0);
+            IpAddr::V6(seg.into())
         }
+        v4 => v4,
     }
-    peer.ip()
+}
+
+/// Hız sınırlayıcının eski kayıtlarını düzenli temizler; yoksa bellek sınırsız büyür.
+pub fn spawn_maintenance(state: Arc<State>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            state.limiter.retain_recent();
+            state.limiter.shrink_to_fit();
+        }
+    });
 }
 
 async fn key(
@@ -163,4 +186,37 @@ async fn key(
         c2: hex::encode(c2),
         expires_ledger: grant.expires_ledger,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(trust_proxy: bool) -> State {
+        let msk = MasterKey::generate(&mut OsRng);
+        let rpc = Rpc::new("http://127.0.0.1:1".into());
+        State::new(msk, rpc, "Test SDF Network ; September 2015".into(), vec![], 60, trust_proxy)
+    }
+
+    fn xff(v: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", v.parse().unwrap());
+        h
+    }
+
+    #[test]
+    fn rightmost_forwarded_for_is_used() {
+        let peer: SocketAddr = "10.0.0.1:5000".parse().unwrap();
+        let s = state(true);
+        assert_eq!(client_ip(&s, &xff("6.6.6.6, 1.2.3.4"), peer), "1.2.3.4".parse::<IpAddr>().unwrap());
+        assert_eq!(client_ip(&state(false), &xff("1.2.3.4"), peer), peer.ip());
+    }
+
+    #[test]
+    fn ipv6_is_grouped_by_64() {
+        let a: SocketAddr = "[2001:db8:1:2:aaaa::1]:1".parse().unwrap();
+        let b: SocketAddr = "[2001:db8:1:2:bbbb::9]:1".parse().unwrap();
+        let s = state(false);
+        assert_eq!(client_ip(&s, &HeaderMap::new(), a), client_ip(&s, &HeaderMap::new(), b));
+    }
 }
