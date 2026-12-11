@@ -1,0 +1,88 @@
+# itarel
+
+Locked links on Stellar. You write a message or attach a file, pick who may open it (holders of a token, a list of wallets, members with a role, a time window) and share one link. Only wallets that meet the rule can decrypt it.
+
+> **Status: testnet prototype.** The cryptography is unaudited. While the itarel team runs the key servers, we could in principle read what you lock. Anyone who opens a secret can copy it.
+
+## How it works
+
+1. The browser encrypts the content (AES-256-GCM) and splits the key 2-of-3 across three key servers using identity-based encryption on BLS12-381. The identity is bound to the network, the Engine contract and the policy id.
+2. A Soroban **Engine** contract stores the rule, the encrypted header and either the ciphertext itself (up to 4 KB) or the SHA-256 and size of an off-chain blob.
+3. To open, the reader calls `request` on the Engine. If the rule holds, the contract writes a short-lived **grant** that is tied to a one-time session key.
+4. Each key server reads that grant straight from the ledger. If it is there, the server returns its key share encrypted to the session key. Two shares decrypt the content in the browser.
+
+Key servers keep no state and never see the content. They register themselves in a permissionless **Registry** contract with a proof of possession of their key.
+
+## Repository
+
+| Path | What |
+|---|---|
+| `crates/itarel-crypto` | Threshold IBE, Shamir, header and payload formats. arkworks on the client side, blst on the server side |
+| `crates/itarel-wasm` | wasm-bindgen bindings that the browser uses |
+| `crates/itarel-cli` | `itarel` dev CLI: encrypt, make a session, decrypt |
+| `contracts/engine` | Policies, DNF rules, grants, open counter |
+| `contracts/registry` | Key server registry with on-chain PoP check |
+| `services/keyserver` | Axum HTTP server: `GET /v1/info`, `POST /v1/key` |
+| `packages/crypto` | `@itarel/crypto`, the built WASM (committed) |
+| `packages/sdk` | `@itarel/sdk`, a TypeScript client: lock, open, relay validation |
+| `apps/web` | Next.js app |
+| `docs/protocol.md` | Formats, domains and the trust model |
+
+## Develop
+
+Requirements:
+- stable Rust
+- the `stellar` CLI 30+
+- `wasm-pack`
+- Node 22+
+- pnpm 11
+- `jq`
+
+```sh
+pnpm install
+cargo test --workspace --features itarel-crypto/server   # unit, cross-library and contract tests
+pnpm test                                                # TypeScript type checks and the WASM roundtrip
+scripts/e2e-testnet.sh                                   # full flow on testnet: deploy, 3 servers, CLI + SDK
+```
+
+To run the app locally against testnet:
+
+```sh
+scripts/dev-local.sh              # first run deploys contracts, registers 3 local key servers, writes apps/web/.env.local
+pnpm --filter @itarel/web dev     # in another terminal → http://localhost:3000
+```
+
+`.dev/` holds the local master keys and contract ids. It is gitignored.
+
+Only in `next dev`, you can sign without a wallet extension by setting a testnet secret in `localStorage["itarel:dev-secret"]`. Production builds strip this out.
+
+Rebuild the WASM after changing the crypto crate:
+
+```sh
+pnpm --filter @itarel/crypto build
+```
+
+## Deploy
+
+**Contracts.** Build with `stellar contract build --package itarel-engine` (and the same for `itarel-registry`), then `stellar contract deploy`. Neither contract has an admin and neither is upgradeable.
+
+**Key servers.** Each operator runs:
+
+```sh
+itarel-keyserver keygen > key.json      # {msk, mpk, pop, key_id}; keep msk secret
+stellar contract invoke --id $REGISTRY -- register --operator G… --url https://… --mpk … --pop …
+ITAREL_MSK_FILE=… ITAREL_RPC_URL=… ITAREL_NETWORK_PASSPHRASE=… ITAREL_ENGINES=C… itarel-keyserver
+```
+
+There is a container recipe in `services/keyserver/Dockerfile`, built from the repo root. Other settings:
+- `ITAREL_BIND` or `PORT`
+- `ITAREL_TRUST_PROXY=1` behind a proxy
+- `ITAREL_RATE_PER_MIN`
+
+**Web (Vercel).** Set the root directory to `apps/web`; the variables are listed in `apps/web/.env.example`. For files over 4 KB, connect a Vercel Blob store, which provides `BLOB_READ_WRITE_TOKEN`, and set `NEXT_PUBLIC_BLOB_BASE_URL` to the store's public URL. To pay readers' network fees, fund a sponsor account and set `ITAREL_SPONSOR_SECRET`.
+
+## Limits worth knowing
+
+- **Readers need an activated account.** A reader's account must exist on the network (at least 1 XLM), even though the sponsor pays the fee. Sponsored account creation is not built yet.
+- **The rule is checked when the grant is written.** Key servers only read the grant, which lasts about 10 minutes, so a reader who sells their tokens right after a grant can still finish opening.
+- **Removing deletes the copy on chain only.** `remove` wipes the header and ciphertext from contract storage, but past ledger history still contains them, and whoever opened the content already has it.

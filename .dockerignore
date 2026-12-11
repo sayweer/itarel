@@ -1,0 +1,9 @@
+target
+node_modules
+**/node_modules
+apps
+packages
+.dev
+.git
+**/.next
+**/test_snapshots
