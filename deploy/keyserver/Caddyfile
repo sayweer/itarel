@@ -1,0 +1,14 @@
+# https://HOST/k1, /k2, /k3 → her biri ayrı anahtar sunucusu.
+# Caddy X-Forwarded-For'a istemci IP'sini ekler; sunucular en sağdakine güvenir.
+{$ITAREL_HOST} {
+	handle_path /k1/* {
+		reverse_proxy ks1:8787
+	}
+	handle_path /k2/* {
+		reverse_proxy ks2:8787
+	}
+	handle_path /k3/* {
+		reverse_proxy ks3:8787
+	}
+	respond 404
+}

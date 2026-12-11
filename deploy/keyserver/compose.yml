@@ -1,0 +1,39 @@
+# Tek makinede 3 anahtar sunucusu + otomatik HTTPS (Caddy).
+# Yalnızca testnet demosu için: mainnet'ten önce sunucular farklı
+# sağlayıcılara ve farklı kişilere dağıtılmalı (README'ye bakın).
+
+x-keyserver: &keyserver
+  image: ${ITAREL_IMAGE:-ghcr.io/sayweer/itarel-keyserver:latest}
+  restart: unless-stopped
+  environment: &env
+    ITAREL_MSK_FILE: /run/msk
+    ITAREL_RPC_URL: ${ITAREL_RPC_URL}
+    ITAREL_NETWORK_PASSPHRASE: ${ITAREL_NETWORK_PASSPHRASE}
+    ITAREL_ENGINES: ${ITAREL_ENGINES}
+    ITAREL_TRUST_PROXY: "1"
+  read_only: true
+  mem_limit: 128m
+
+services:
+  ks1:
+    <<: *keyserver
+    volumes: [./keys/k1.msk:/run/msk:ro]
+  ks2:
+    <<: *keyserver
+    volumes: [./keys/k2.msk:/run/msk:ro]
+  ks3:
+    <<: *keyserver
+    volumes: [./keys/k3.msk:/run/msk:ro]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      ITAREL_HOST: ${ITAREL_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [ks1, ks2, ks3]
+
+volumes:
+  caddy-data:
