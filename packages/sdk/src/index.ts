@@ -1,1 +1,401 @@
-export {};
+// itarel TS SDK: kilitle, aç, sunucuları bul.
+// Kripto işleri @itarel/crypto (Rust → WASM) içinde; bu katman zincir ve ağ işidir.
+
+import init, { encrypt, headerInfo, Session, type InitInput } from "@itarel/crypto";
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  Contract,
+  hash,
+  rpc,
+  scValToNative,
+  StrKey,
+  TransactionBuilder,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { contentToScVal, policyFromScVal, ruleToScVal, type ContentRef, type PolicyView, type Rule } from "./scval.js";
+
+export * from "./scval.js";
+export { Session };
+
+export interface ItarelConfig {
+  rpcUrl: string;
+  networkPassphrase: string;
+  engineId: string;
+  registryId: string;
+}
+
+export interface KeyServer {
+  id: number;
+  url: string;
+  mpk: Uint8Array;
+  keyId: string;
+  active: boolean;
+  operator: string;
+}
+
+export interface Content {
+  kind: "text" | "file";
+  name: string;
+  mime: string;
+  data: Uint8Array;
+}
+
+/** Cüzdan imzası: işlem XDR'ını imzalayıp imzalı XDR döndürür. */
+export type SignTx = (txXdr: string, opts: { networkPassphrase: string; address: string }) => Promise<string>;
+
+/** İmzalı işlemi gönderir (doğrudan RPC ya da ücretini ödeyen relayer). İşlem özetini döndürür. */
+export type Submit = (signedXdr: string) => Promise<string>;
+
+export interface PreparedLock {
+  policyId: string;
+  salt: Uint8Array;
+  header: Uint8Array;
+  sealed: Uint8Array;
+  sha256: Uint8Array;
+}
+
+/** Bu boyuttan büyük mühürlü içerik zincir dışına (blob) gider. Sözleşme sınırı 4096. */
+export const MAX_INLINE = 4096;
+const POLICY_DOMAIN = new TextEncoder().encode("itarel/policy/v1");
+/** Simülasyon kaynağı: okuma için hesabın var olması gerekmez. */
+const SIM_SOURCE = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
+
+export class ItarelError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+const unhex = (s: string) => Uint8Array.from(Buffer.from(s, "hex"));
+const concat = (arrs: Uint8Array[]) => Uint8Array.from(Buffer.concat(arrs.map((a) => Buffer.from(a))));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const bytesVal = (b: Uint8Array) => xdr.ScVal.scvBytes(Buffer.from(b));
+
+export async function sha256(data: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", data as BufferSource));
+}
+
+let wasmReady: Promise<unknown> | undefined;
+
+export class Itarel {
+  readonly rpc: rpc.Server;
+  private engine: Contract;
+  private registry: Contract;
+  private engineBytes: Uint8Array;
+  private serversCache?: { at: number; list: KeyServer[] };
+
+  private constructor(readonly cfg: ItarelConfig) {
+    this.rpc = new rpc.Server(cfg.rpcUrl, { allowHttp: cfg.rpcUrl.startsWith("http://") });
+    this.engine = new Contract(cfg.engineId);
+    this.registry = new Contract(cfg.registryId);
+    this.engineBytes = Uint8Array.from(StrKey.decodeContract(cfg.engineId));
+  }
+
+  /** WASM'ı yükler. Tarayıcıda argümansız; Node'da wasm baytlarını verin. */
+  static async create(cfg: ItarelConfig, wasm?: InitInput): Promise<Itarel> {
+    wasmReady ??= init(wasm ? { module_or_path: wasm } : undefined);
+    await wasmReady;
+    return new Itarel(cfg);
+  }
+
+  /** `sha256("itarel/policy/v1" ‖ xdr(ScVal::Address(creator)) ‖ salt)`, sözleşmeyle aynı. */
+  policyId(creator: string, salt: Uint8Array): Uint8Array {
+    const a = new Address(creator).toScVal().toXDR();
+    return Uint8Array.from(hash(Buffer.concat([POLICY_DOMAIN, a, salt])));
+  }
+
+  // ---------- okuma ----------
+
+  private async simulate(contract: Contract, method: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
+    const tx = new TransactionBuilder(new Account(SIM_SOURCE, "0"), {
+      fee: BASE_FEE,
+      networkPassphrase: this.cfg.networkPassphrase,
+    })
+      .addOperation(contract.call(method, ...args))
+      .setTimeout(30)
+      .build();
+    const sim = await this.rpc.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) throw new ItarelError("simulation", sim.error);
+    if (!sim.result) throw new ItarelError("simulation", "sonuç yok");
+    return sim.result.retval;
+  }
+
+  async servers(maxAgeMs = 60_000): Promise<KeyServer[]> {
+    if (this.serversCache && Date.now() - this.serversCache.at < maxAgeMs) return this.serversCache.list;
+    const v = await this.simulate(this.registry, "list", [xdr.ScVal.scvU32(0), xdr.ScVal.scvU32(50)]);
+    const list = (scValToNative(v) as Array<Record<string, unknown>>).map((s) => ({
+      id: Number(s.id),
+      url: String(s.url).replace(/\/$/, ""),
+      mpk: Uint8Array.from(s.mpk as Buffer),
+      keyId: hex(Uint8Array.from(s.key_id as Buffer)),
+      active: Boolean(s.active),
+      operator: String(s.operator),
+    }));
+    this.serversCache = { at: Date.now(), list };
+    return list;
+  }
+
+  async getPolicy(policyId: string): Promise<PolicyView | null> {
+    try {
+      const v = await this.simulate(this.engine, "get", [bytesVal(unhex(policyId))]);
+      return policyFromScVal(policyId, v);
+    } catch (e) {
+      if (e instanceof ItarelError && /Error\(Contract, #1\)/.test(e.message)) return null;
+      throw e;
+    }
+  }
+
+  /** Çağıranın sağladığı ilk cümlecik (yazar için 0). Hiçbiri sağlanmıyorsa null. */
+  async pickClause(policy: PolicyView, caller: string): Promise<number | null> {
+    if (caller === policy.creator) return 0;
+    for (let i = 0; i < policy.rule.length; i++) {
+      const v = await this.simulate(this.engine, "check", [
+        bytesVal(unhex(policy.id)),
+        new Address(caller).toScVal(),
+        xdr.ScVal.scvU32(i),
+      ]);
+      if (scValToNative(v) === true) return i;
+    }
+    return null;
+  }
+
+  // ---------- kilitleme ----------
+
+  /** Varsayılan komite: etkin sunucuların ilk `n` tanesi, eşik çoğunluk. */
+  async defaultCommittee(n = 3): Promise<{ servers: KeyServer[]; threshold: number }> {
+    const servers = (await this.servers()).filter((s) => s.active).slice(0, n);
+    if (servers.length === 0) throw new ItarelError("no_servers", "Kayıtlı etkin anahtar sunucusu yok.");
+    return { servers, threshold: Math.floor(servers.length / 2) + 1 };
+  }
+
+  async prepareLock(
+    creator: string,
+    content: Content,
+    committee?: { servers: KeyServer[]; threshold: number },
+  ): Promise<PreparedLock> {
+    const { servers, threshold } = committee ?? (await this.defaultCommittee());
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const policyId = this.policyId(creator, salt);
+    const enc = encrypt(
+      this.cfg.networkPassphrase,
+      this.engineBytes,
+      policyId,
+      concat(servers.map((s) => s.mpk)),
+      threshold,
+      content.kind === "text" ? 0 : 1,
+      content.name,
+      content.mime,
+      content.data,
+    );
+    const sealed = enc.sealed;
+    return { policyId: hex(policyId), salt, header: enc.header, sealed, sha256: await sha256(sealed) };
+  }
+
+  /** `create` işlemini kurar ve simüle eder; imzalanmaya hazır XDR döndürür. */
+  buildCreateTx(creator: string, p: PreparedLock, rule: Rule, note: string): Promise<string> {
+    const content: ContentRef =
+      p.sealed.length <= MAX_INLINE
+        ? { type: "inline", sealed: p.sealed }
+        : { type: "blob", sha256: p.sha256, size: p.sealed.length };
+    return this.buildTx(
+      creator,
+      this.engine.call(
+        "create",
+        new Address(creator).toScVal(),
+        bytesVal(p.salt),
+        ruleToScVal(rule),
+        bytesVal(p.header),
+        contentToScVal(content),
+        xdr.ScVal.scvString(note),
+      ),
+    );
+  }
+
+  buildRemoveTx(creator: string, policyId: string): Promise<string> {
+    return this.buildTx(creator, this.engine.call("remove", bytesVal(unhex(policyId))));
+  }
+
+  buildRequestTx(caller: string, policyId: string, sessionPk: Uint8Array, clause: number): Promise<string> {
+    return this.buildTx(
+      caller,
+      this.engine.call(
+        "request",
+        bytesVal(unhex(policyId)),
+        new Address(caller).toScVal(),
+        bytesVal(sessionPk),
+        xdr.ScVal.scvU32(clause),
+      ),
+    );
+  }
+
+  private async buildTx(source: string, op: xdr.Operation): Promise<string> {
+    let account;
+    try {
+      account = await this.rpc.getAccount(source);
+    } catch {
+      throw new ItarelError("no_account", "Bu cüzdanın Stellar ağında hesabı yok (en az 1 XLM ile etkinleştirilmeli).");
+    }
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.cfg.networkPassphrase })
+      .addOperation(op)
+      .setTimeout(120)
+      .build();
+    try {
+      return (await this.rpc.prepareTransaction(tx)).toXDR();
+    } catch (e) {
+      throw new ItarelError("simulation", contractErrorMessage(String((e as Error).message ?? e)));
+    }
+  }
+
+  /** İmzalı işlemi doğrudan RPC'ye gönderir ve sonucunu bekler. */
+  submitDirect: Submit = async (signedXdr) => {
+    const tx = TransactionBuilder.fromXDR(signedXdr, this.cfg.networkPassphrase);
+    const sent = await this.rpc.sendTransaction(tx);
+    if (sent.status === "ERROR") {
+      throw new ItarelError("submit", `İşlem reddedildi: ${sent.errorResult?.toXDR("base64") ?? "bilinmiyor"}`);
+    }
+    return this.waitFor(sent.hash);
+  };
+
+  async waitFor(txHash: string): Promise<string> {
+    const res = await this.rpc.pollTransaction(txHash, { attempts: 30, sleepStrategy: () => 1000 });
+    if (res.status !== "SUCCESS") throw new ItarelError("tx_failed", `İşlem başarısız: ${res.status}`);
+    return txHash;
+  }
+
+  // ---------- açma ----------
+
+  /** Grant'ten sonra başlıktaki sunuculardan eşik kadar pay toplar ve çözer. */
+  async decryptWithGrant(policy: PolicyView, caller: string, session: Session, sealed: Uint8Array): Promise<Content> {
+    const info = headerInfo(policy.header);
+    const n = info.keyIds.length / 32;
+    const keyIds = Array.from({ length: n }, (_, i) => hex(info.keyIds.slice(i * 32, i * 32 + 32)));
+    const known = await this.servers(0);
+    const targets = keyIds
+      .map((kid, index) => ({ index, server: known.find((s) => s.keyId === kid) }))
+      .filter((t): t is { index: number; server: KeyServer } => t.server !== undefined);
+    if (targets.length < info.threshold) {
+      throw new ItarelError("servers_missing", "Bu sırrın anahtar sunucularından yeterlisi kayıtlı değil.");
+    }
+
+    const replies = await Promise.all(
+      targets.map((t) =>
+        this.askServer(t.server, policy.id, caller).then(
+          (r) => ({ ...t, ...r }),
+          () => null,
+        ),
+      ),
+    );
+    const ok = replies.filter((r) => r !== null).slice(0, info.threshold);
+    if (ok.length < info.threshold) {
+      throw new ItarelError("not_enough_shares", `Yeterli anahtar sunucusu yanıt vermedi (${ok.length}/${info.threshold}).`);
+    }
+    const c = session.decrypt(
+      this.cfg.networkPassphrase,
+      this.engineBytes,
+      unhex(policy.id),
+      policy.header,
+      sealed,
+      Uint8Array.from(ok.map((r) => r.index)),
+      concat(ok.map((r) => r.server.mpk)),
+      concat(ok.map((r) => unhex(r.c1))),
+      concat(ok.map((r) => unhex(r.c2))),
+    );
+    return { kind: c.kind === 0 ? "text" : "file", name: c.name, mime: c.mime, data: c.data };
+  }
+
+  /** Grant RPC'lere birkaç saniyede yayılır; `no_grant` için kısa süre yeniden dener. */
+  private async askServer(s: KeyServer, policyId: string, caller: string): Promise<{ c1: string; c2: string }> {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const res = await fetch(`${s.url}/v1/key`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller }),
+      });
+      if (res.ok) return (await res.json()) as { c1: string; c2: string };
+      const err = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status);
+      if (err !== "no_grant" && err !== "rpc_unavailable") throw new ItarelError(err, `${s.url}: ${err}`);
+      await sleep(1000 + attempt * 500);
+    }
+    throw new ItarelError("timeout", `${s.url}: Grant görülmedi`);
+  }
+
+  async sealedContent(policy: PolicyView, fetchBlob?: (sha256Hex: string) => Promise<Uint8Array>): Promise<Uint8Array> {
+    if (policy.content.type === "inline") return policy.content.sealed;
+    if (!fetchBlob) throw new ItarelError("blob", "Zincir dışı içerik için fetchBlob gerekli.");
+    const want = hex(policy.content.sha256);
+    const blob = await fetchBlob(want);
+    if (hex(await sha256(blob)) !== want) {
+      throw new ItarelError("blob_mismatch", "İndirilen dosya zincirdeki özetle uyuşmuyor.");
+    }
+    return blob;
+  }
+
+  /**
+   * Tam açma akışı: kural seçimi → oturum → request işlemi (imza + gönderim) → paylar → çözme.
+   * `fetchBlob`, içerik zincir dışındaysa özetle blob'u getirir.
+   */
+  async open(opts: {
+    policyId: string;
+    caller: string;
+    sign: SignTx;
+    submit?: Submit;
+    fetchBlob?: (sha256Hex: string) => Promise<Uint8Array>;
+  }): Promise<{ content: Content; policy: PolicyView }> {
+    const policy = await this.getPolicy(opts.policyId);
+    if (!policy) throw new ItarelError("not_found", "Böyle bir sır yok.");
+    if (policy.removed) throw new ItarelError("removed", "Bu sır oluşturan tarafından kaldırıldı.");
+    const clause = await this.pickClause(policy, opts.caller);
+    if (clause === null) throw new ItarelError("not_allowed", "Bu cüzdan kilidi açma şartını sağlamıyor.");
+
+    const sealed = await this.sealedContent(policy, opts.fetchBlob);
+    const session = new Session();
+    const txXdr = await this.buildRequestTx(opts.caller, policy.id, session.publicKey(), clause);
+    const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.caller });
+    await (opts.submit ?? this.submitDirect)(signed);
+    const content = await this.decryptWithGrant(policy, opts.caller, session, sealed);
+    return { content, policy };
+  }
+
+  /** Tam kilitleme akışı. Blob gerekiyorsa `uploadBlob` çağrılır. */
+  async lock(opts: {
+    creator: string;
+    content: Content;
+    rule: Rule;
+    note?: string;
+    sign: SignTx;
+    submit?: Submit;
+    uploadBlob?: (sha256Hex: string, data: Uint8Array) => Promise<void>;
+  }): Promise<{ policyId: string; txHash: string }> {
+    const p = await this.prepareLock(opts.creator, opts.content);
+    if (p.sealed.length > MAX_INLINE) {
+      if (!opts.uploadBlob) throw new ItarelError("blob", "Büyük içerik için uploadBlob gerekli.");
+      await opts.uploadBlob(hex(p.sha256), p.sealed);
+    }
+    const txXdr = await this.buildCreateTx(opts.creator, p, opts.rule, opts.note ?? "");
+    const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.creator });
+    const txHash = await (opts.submit ?? this.submitDirect)(signed);
+    return { policyId: p.policyId, txHash };
+  }
+}
+
+const ENGINE_ERRORS: Record<string, string> = {
+  "1": "Böyle bir sır yok.",
+  "2": "Bu sır kaldırılmış.",
+  "3": "Bu cüzdan kilidi açma şartını sağlamıyor.",
+  "4": "Kural geçersiz.",
+  "5": "İçerik çok büyük.",
+  "6": "Bu kimlik zaten kullanılmış.",
+  "7": "Geçersiz kural seçimi.",
+  "8": "İçerik geçersiz.",
+};
+
+export function contractErrorMessage(raw: string): string {
+  const m = raw.match(/Error\(Contract, #(\d+)\)/);
+  return (m && ENGINE_ERRORS[m[1]!]) || raw;
+}

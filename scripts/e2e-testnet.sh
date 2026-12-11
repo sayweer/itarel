@@ -7,7 +7,8 @@
 #   2. Kurala uyan okuyucu request işleminden sonra 2 payla açar.
 #   3. Kurala uymayan adresin request işlemi reddedilir.
 #   4. Tek sunucu payı yetmez.
-#   5. Yazar kaldırınca sunucular anahtar vermez.
+#   5. TS SDK: metin ve blob kilitleme/açma, kural seçimi, özet denetimi.
+#   6. Yazar kaldırınca sunucular anahtar vermez.
 #
 # Gereken: stellar CLI, jq, curl, fonlanabilir testnet. Kullanım:
 #   scripts/e2e-testnet.sh            # yeni dağıtım
@@ -40,7 +41,7 @@ invoke() { # invoke <id> <source> <fn…>
 
 step "Derleme"
 cd "$ROOT"
-stellar contract build >/dev/null 2>&1
+for c in itarel-engine itarel-registry; do stellar contract build --package "$c" >/dev/null 2>&1; done
 cargo build -q --release -p itarel-keyserver -p itarel-cli
 KS="$ROOT/target/release/itarel-keyserver"
 CLI="$ROOT/target/release/itarel"
@@ -136,7 +137,15 @@ if "$CLI" decrypt --engine "$ENGINE" --policy "$POLICY" --header "$HEADER" --sea
   --session "$SSK" --share "${SHARES[1]}" >/dev/null 2>&1; then fail "tek payla çözüldü"; fi
 ok "tek payla çözülemedi"
 
-step "5. Kaldırınca kapanır"
+step "5. TS SDK akışı (metin, blob, kural seçimi)"
+pnpm -s --filter @itarel/sdk build
+ENGINE=$ENGINE REGISTRY=$REGISTRY ITAREL_RPC_URL=$RPC \
+  CREATOR_SECRET=$(stellar keys secret itarel-deployer) \
+  READER_SECRET=$(stellar keys secret itarel-reader) \
+  OUTSIDER_SECRET=$(stellar keys secret itarel-outsider) \
+  node packages/sdk/test/e2e.mjs
+
+step "6. Kaldırınca kapanır"
 invoke "$ENGINE" itarel-deployer remove --id "$POLICY" >/dev/null
 CODE=$(fetch 1 "$READER")
 [[ "$CODE" == 410 ]] && ok "sunucu reddetti ($CODE)" || fail "beklenen 410, gelen $CODE"
