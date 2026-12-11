@@ -1,0 +1,20 @@
+[package]
+name = "itarel-keyserver-vercel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "itarel anahtar sunucusu, Vercel Rust fonksiyonu olarak"
+
+[dependencies]
+axum = "0.8.9"
+itarel-keyserver = { path = "../keyserver" }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tower = "0.5"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+vercel_runtime = { version = "2.4.1", features = ["axum"] }
+
+# Vercel her dosyayı ayrı bir fonksiyon olarak derler.
+[[bin]]
+name = "keyserver"
+path = "api/keyserver.rs"

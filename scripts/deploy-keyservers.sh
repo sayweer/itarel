@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Testnet demosu: 3 anahtar sunucusunu ayrı Vercel projeleri olarak kurar ya da günceller.
+#   scripts/deploy-keyservers.sh <engine-id>
+#
+# - Ana anahtarlar .dev/ks-k{1,2,3}.json içindedir (gitignore'lu; yedek budur). Yoksa üretilir.
+#   Her biri yalnızca kendi projesinin şifreli ortam değişkenine (ITAREL_MSK) yazılır.
+# - Vercel'e yalnızca git'teki dosyalar yüklenir (git archive); .dev/ asla gitmez.
+# - Projeler farklı bölgelerde çalışır. Mainnet'te sunucular ücretli barındırmaya,
+#   farklı sağlayıcı ve kişilere taşınacak.
+set -euo pipefail
+ENGINE=${1:?Engine sözleşme kimliği gerekli}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+DEV="$ROOT/.dev"; KS="$ROOT/target/release/itarel-keyserver"
+SCOPE=${VERCEL_SCOPE:-sayweers-projects}
+PREFIX=${ITAREL_KS_PREFIX:-itarel-ks}
+RPC=${ITAREL_RPC_URL:-https://soroban-testnet.stellar.org}
+PASS=${ITAREL_NETWORK_PASSPHRASE:-Test SDF Network ; September 2015}
+REGIONS=(fra1 cdg1 lhr1)
+VC=(npx --yes vercel@latest --scope "$SCOPE")
+
+[ -x "$KS" ] || cargo build -q --release -p itarel-keyserver --manifest-path "$ROOT/Cargo.toml"
+install -d -m 700 "$DEV"
+SRC=$(mktemp -d); trap 'rm -rf "$SRC"' EXIT
+git -C "$ROOT" archive HEAD | tar -x -C "$SRC"
+
+for i in 1 2 3; do
+  NAME="$PREFIX-$i"; KEY="$DEV/ks-k$i.json"
+  [ -f "$KEY" ] || (umask 077; "$KS" keygen > "$KEY" 2>/dev/null)
+  if ! "${VC[@]}" project inspect "$NAME" >/dev/null 2>&1; then
+    "${VC[@]}" project add "$NAME" >/dev/null 2>&1
+  fi
+  printf '{"framework":null,"rootDirectory":"services/keyserver-vercel","sourceFilesOutsideRootDirectory":true,"resourceConfig":{"functionDefaultRegions":["%s"]}}' "${REGIONS[$((i-1))]}" > "$SRC/.patch.json"
+  "${VC[@]}" api "/v9/projects/$NAME" --method PATCH --input "$SRC/.patch.json" >/dev/null
+  rm "$SRC/.patch.json"
+  setenv() { "${VC[@]}" env add "$1" production --force --yes $3 --value "$2" --project "$NAME" >/dev/null 2>&1; }
+  setenv ITAREL_MSK "$(jq -r .msk "$KEY")" --sensitive
+  setenv ITAREL_ENGINES "$ENGINE" --no-sensitive
+  setenv ITAREL_RPC_URL "$RPC" --no-sensitive
+  setenv ITAREL_NETWORK_PASSPHRASE "$PASS" --no-sensitive
+  rm -rf "$SRC/.vercel"
+  (cd "$SRC" && "${VC[@]}" link --project "$NAME" --yes >/dev/null 2>&1)
+  URL=$(cd "$SRC" && "${VC[@]}" deploy --prod --yes 2>/dev/null | tail -1)
+  echo "k$i deploy=$URL key_id=$(jq -r .key_id "$KEY")"
+done
