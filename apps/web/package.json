@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "wasm": "cp ../../packages/crypto/wasm/itarel_bg.wasm public/itarel_bg.wasm",
+    "wasm": "mkdir -p public && cp ../../packages/crypto/wasm/itarel_bg.wasm public/itarel_bg.wasm",
     "predev": "pnpm run wasm && pnpm --filter @itarel/sdk build",
     "dev": "next dev",
     "prebuild": "pnpm run wasm && pnpm --filter @itarel/sdk build",
