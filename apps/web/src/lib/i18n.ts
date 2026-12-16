@@ -81,6 +81,10 @@ const en = {
   notePlaceholder: "Shown on the link page, before anyone opens it",
   connect: "Connect wallet",
   disconnect: "Disconnect",
+  tapTitle: "Approve in your wallet",
+  tapBody: (w: string) => `${w} opens in a new window to sign.`,
+  tapGo: (w: string) => `Sign with ${w}`,
+  tapCancel: "Cancel",
   lock: "Lock and get link",
   lockBusy: {
     encrypt: "Encrypting in your browser…",
@@ -230,6 +234,10 @@ const tr: Dict = {
   notePlaceholder: "Link sayfasında, açılmadan önce görünür",
   connect: "Cüzdan bağla",
   disconnect: "Bağlantıyı kes",
+  tapTitle: "Cüzdanında onayla",
+  tapBody: (w: string) => `${w} imza için yeni bir pencerede açılacak.`,
+  tapGo: (w: string) => `${w} ile imzala`,
+  tapCancel: "Vazgeç",
   lock: "Kilitle ve linki al",
   lockBusy: {
     encrypt: "Tarayıcında şifreleniyor…",

@@ -8,7 +8,7 @@ import { WalletProvider } from "./wallet";
 export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
   const t = dicts[lang];
   return (
-    <WalletProvider>
+    <WalletProvider lang={lang}>
       <Header lang={lang} />
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-24 md:px-20">{children}</main>
       <footer className="mx-auto w-full max-w-[1440px] px-5 md:px-20">

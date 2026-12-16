@@ -1,7 +1,7 @@
 // Yalnızca tarayıcıda kullanılır: cüzdan, WASM'lı istemci, gönderim ve blob.
 
 import type { BlobRefInfo, Itarel, SignAuthEntry, SignTx, SubmitSponsored } from "@itarel/sdk";
-import { blobBaseUrl, blobPath, itarelConfig } from "./config";
+import { blobBaseUrl, blobPath, isTestnet, itarelConfig, siteUrl } from "./config";
 
 let clientP: Promise<Itarel> | undefined;
 export function client(): Promise<Itarel> {
@@ -18,17 +18,60 @@ export function client(): Promise<Itarel> {
 // ---------- cüzdan ----------
 
 type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
+type Module = import("@creit.tech/stellar-wallets-kit/types").ModuleInterface;
 let kitP: Promise<Kit> | undefined;
+
+const WC_PROJECT_ID = process.env.NEXT_PUBLIC_WC_PROJECT_ID || "";
+const WALLET_CONNECT = "wallet_connect";
+
+/** Telefon ve tablet: tarayıcı eklentisi kurulamaz. iPadOS kendini Mac olarak tanıtır. */
+function isMobile(): boolean {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]).catch(() => fallback);
+}
+
+/** WalletConnect: telefondaki cüzdan uygulamalarına (Freighter, Lobstr…) bağlanmanın yolu. */
+async function walletConnect(): Promise<Module | null> {
+  if (!WC_PROJECT_ID) return null;
+  const { WalletConnectModule, WalletConnectTargetChain } = await import("@creit.tech/stellar-wallets-kit/modules/wallet-connect");
+  const wc = new WalletConnectModule({
+    projectId: WC_PROJECT_ID,
+    metadata: {
+      name: "itarel",
+      description: "Lock a secret behind an on-chain rule.",
+      url: siteUrl,
+      icons: [`${siteUrl}/logo-mark.png`],
+    },
+    allowedChains: [isTestnet ? WalletConnectTargetChain.TESTNET : WalletConnectTargetChain.PUBLIC],
+  });
+  // İstemci arka planda açılır; hazır olmadan pencere açılırsa liste onu "kurulu değil" sayar.
+  for (let i = 0; i < 50; i++) {
+    if (await wc.isAvailable()) return wc;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+}
 
 function kit(): Promise<Kit> {
   kitP ??= (async () => {
-    const [{ StellarWalletsKit }, { defaultModules }, { Networks }] = await Promise.all([
+    const [{ StellarWalletsKit }, { defaultModules }, { Networks }, wc] = await Promise.all([
       import("@creit.tech/stellar-wallets-kit/sdk"),
       import("@creit.tech/stellar-wallets-kit/modules/utils"),
       import("@creit.tech/stellar-wallets-kit/types"),
+      walletConnect().catch(() => null),
     ]);
+    let modules: Module[] = [...(wc ? [wc] : []), ...defaultModules()];
+    // Telefonda yalnızca gerçekten çalışanları göster: web cüzdanları, WalletConnect ve
+    // uygulama içi tarayıcının eklediği cüzdan. Eklenti "kur" bağlantıları orada çıkmaz yoldur.
+    if (isMobile()) {
+      const ok = await Promise.all(modules.map((m) => within(m.isAvailable(), 1000, false)));
+      modules = modules.filter((_, i) => ok[i]);
+    }
     StellarWalletsKit.init({
-      modules: defaultModules(),
+      modules,
       network:
         itarelConfig.networkPassphrase === Networks.TESTNET ? Networks.TESTNET : Networks.PUBLIC,
       authModal: { hideUnsupportedWallets: false, showInstallLabel: true },
@@ -94,9 +137,57 @@ export const signTx: SignTx = async (xdr, opts) => {
     return tx.toXDR();
   }
   const k = await kit();
-  const { signedTxXdr } = await k.signTransaction(xdr, opts);
+  const { signedTxXdr } = await withTap(k, () => k.signTransaction(xdr, opts));
   return signedTxXdr;
 };
+
+// ---------- dokunuş kapısı ----------
+
+/** İmzayı açılır pencerede soran web cüzdanları. */
+const POPUP_WALLETS = new Set(["albedo", "xbull", "ghostsig"]);
+
+export interface TapRequest {
+  wallet: string;
+  /** Tıklama işleyicisi içinde çağrılmalı: pencere bu dokunuşla açılır. */
+  go: () => void;
+  cancel: () => void;
+}
+
+let tapListener: ((r: TapRequest | null) => void) | null = null;
+
+/** Arayüz, imzadan önce dokunuş istendiğinde haber alır (null: istek kapandı). */
+export function onTapRequest(fn: (r: TapRequest | null) => void): () => void {
+  tapListener = fn;
+  return () => {
+    if (tapListener === fn) tapListener = null;
+  };
+}
+
+/**
+ * Tarayıcı açılır pencereye yalnızca taze bir dokunuşla izin verir. Benzetim ve ağ çağrıları
+ * o izni tüketir (telefonda hemen, masaüstünde birkaç saniyede); pencere sessizce engellenir.
+ * Bu yüzden web cüzdanında imzadan önce kullanıcıya tek bir düğme gösterilir ve imza o
+ * tıklamanın içinde başlatılır.
+ */
+function withTap<T>(k: Kit, run: () => Promise<T>): Promise<T> {
+  const m = k.selectedModule;
+  const stale = isMobile() || navigator.userActivation?.isActive === false;
+  if (!tapListener || !POPUP_WALLETS.has(m.productId) || !stale) return run();
+  const show = tapListener;
+  return new Promise<T>((resolve, reject) => {
+    show({
+      wallet: m.productName,
+      go: () => {
+        show(null);
+        run().then(resolve, reject);
+      },
+      cancel: () => {
+        show(null);
+        reject({ code: -4, message: "The user cancelled the signature." });
+      },
+    });
+  });
+}
 
 /** Cüzdan yetki imzalamayı desteklemiyorsa (xBull, Lobstr, Albedo…) bu kodla düşer. */
 export const AUTH_UNSUPPORTED = "auth_entry_unsupported";
@@ -111,12 +202,21 @@ export const signAuthEntry: SignAuthEntry = async (preimageXdr, opts) => {
   const dev = await devKeypair();
   if (dev) return dev.sign(hash(Buffer.from(preimageXdr, "base64")));
   const k = await kit();
+  const unsupported = () => Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
+  // Bu web cüzdanları yetki imzası sunmuyor; boşuna "imzala" dokunuşu istemeden işleme geç.
+  if (["albedo", "xbull"].includes(k.selectedModule.productId)) throw unsupported();
+  // WalletConnect'te yöntemi cüzdan oturumda bildirir; bildirmediyse istek hiç gönderilmez.
+  if (k.selectedModule.productId === WALLET_CONNECT) {
+    const wc = k.selectedModule as import("@creit.tech/stellar-wallets-kit/modules/wallet-connect").WalletConnectModule;
+    const session = (await wc.getSessions()).find((s) => s.namespaces.stellar?.accounts.some((a) => a.endsWith(`:${opts.address}`)));
+    if (session && !session.namespaces.stellar.methods.includes("stellar_signAuthEntry")) throw unsupported();
+  }
   let signed: string;
   try {
-    ({ signedAuthEntry: signed } = await k.signAuthEntry(preimageXdr, opts));
+    ({ signedAuthEntry: signed } = await withTap(k, () => k.signAuthEntry(preimageXdr, opts)));
   } catch (e) {
     // -3: modül bu işlevi desteklemiyor. Kullanıcının reddi (-4) olduğu gibi yükselir.
-    if ((e as { code?: number }).code === -3) throw Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
+    if ((e as { code?: number }).code === -3) throw unsupported();
     throw e;
   }
   const sig = Buffer.from(signed, "base64");
@@ -125,7 +225,7 @@ export const signAuthEntry: SignAuthEntry = async (preimageXdr, opts) => {
   const { Keypair } = await import("@stellar/stellar-sdk");
   const good =
     sig.length === 64 && Keypair.fromPublicKey(opts.address).verify(hash(Buffer.from(preimageXdr, "base64")), sig);
-  if (!good) throw Object.assign(new Error(AUTH_UNSUPPORTED), { code: AUTH_UNSUPPORTED });
+  if (!good) throw unsupported();
   return sig;
 };
 
@@ -258,6 +358,8 @@ export function errorKey(e: unknown): ErrorKey {
   };
   if (typeof code === "string" && mapped[code]) return mapped[code];
   // Cüzdan kiti: -4 kullanıcı reddi, -3 cüzdan seçili değil / desteklemiyor, -1 pencere kapandı.
+  // WalletConnect oturumu cüzdandan kapatıldıysa ya da süresi dolduysa yeniden bağlanmak gerekir.
+  if (/no walletconnect session|walletconnect modules? has not been started/i.test(msg)) return "wallet_unavailable";
   if (code === -4 || code === -1 || /reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
   if (code === -3 || /not connected|set the wallet first|doesn't support the network/i.test(msg)) return "wallet_unavailable";
   if (/^blob \d+|^challenge_|BlobError|upload_refused/.test(msg) || name === "BlobError") return "blob_failed";
