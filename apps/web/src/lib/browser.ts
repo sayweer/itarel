@@ -33,7 +33,7 @@ function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]).catch(() => fallback);
 }
 
-/** WalletConnect: telefondaki cüzdan uygulamalarına (Freighter, Lobstr…) bağlanmanın yolu. */
+/** WalletConnect: telefondaki cüzdan uygulamalarına (Varial, Lobstr…) bağlanmanın yolu. */
 async function walletConnect(): Promise<Module | null> {
   if (!WC_PROJECT_ID) return null;
   const { WalletConnectModule, WalletConnectTargetChain } = await import("@creit.tech/stellar-wallets-kit/modules/wallet-connect");

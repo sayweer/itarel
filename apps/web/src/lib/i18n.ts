@@ -166,7 +166,7 @@ const en = {
     gateConnect: "Connect wallet",
     gateContinue: "Continue",
     gateBrowse: "Look around first",
-    gateWallets: "Works with Freighter, xBull, Albedo and WalletConnect on Stellar testnet.",
+    gateWallets: "Works with Varial, xBull, Albedo and WalletConnect on Stellar testnet.",
     gateReplay: "Watch the tour again",
   },
 
@@ -354,7 +354,7 @@ const tr: Dict = {
     gateConnect: "Cüzdan bağla",
     gateContinue: "Devam et",
     gateBrowse: "Önce bir göz at",
-    gateWallets: "Stellar testnet'te Freighter, xBull, Albedo ve WalletConnect ile çalışır.",
+    gateWallets: "Stellar testnet'te Varial, xBull, Albedo ve WalletConnect ile çalışır.",
     gateReplay: "Turu yeniden izle",
   },
 
