@@ -5,6 +5,7 @@ import init, { encrypt, headerInfo, Session, type InitInput } from "@itarel/cryp
 import {
   Account,
   Address,
+  Asset,
   authorizeEntry,
   BASE_FEE,
   Contract,
@@ -17,7 +18,15 @@ import {
 } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 import { assertPlainAuth, requestArgs, type SponsoredRequest } from "./relay.js";
-import { contentToScVal, policyFromScVal, ruleToScVal, type ContentRef, type PolicyView, type Rule } from "./scval.js";
+import {
+  contentToScVal,
+  policyFromScVal,
+  ruleToScVal,
+  type Cond,
+  type ContentRef,
+  type PolicyView,
+  type Rule,
+} from "./scval.js";
 
 export * from "./scval.js";
 export { Session };
@@ -608,8 +617,45 @@ export class Itarel {
     return { policyId: p.policyId, txHash, prepared: p };
   }
 
+  /**
+   * Kuralın her koşulu bu çağıran için şu an tutuyor mu. Sözleşmedeki `holds` ile aynı
+   * mantık; yalnızca "neden açamıyorum" açıklaması içindir, yetkiyi sözleşme verir.
+   * Dış çağrı hata verirse koşul sağlanmamış sayılır (sözleşme de öyle sayar).
+   */
+  async explainRule(rule: Rule, caller: string): Promise<CondStatus[][]> {
+    const who = new Address(caller).toScVal();
+    const call = async (contract: string, method: string, args: xdr.ScVal[]) =>
+      scValToNative(await this.simulate(new Contract(contract), method, args)) as unknown;
+    const now = Date.now() / 1000;
+    const one = async (cond: Cond): Promise<CondStatus> => {
+      switch (cond.type) {
+        case "timeAfter":
+          return { cond, met: now >= cond.at };
+        case "timeBefore":
+          return { cond, met: now < cond.at };
+        case "anyOf":
+          return { cond, met: cond.addresses.includes(caller) };
+        case "balance": {
+          const b = await call(cond.token, "balance", [who]).catch(() => null);
+          const balance = typeof b === "bigint" ? b : 0n;
+          return { cond, met: balance >= cond.min, balance };
+        }
+        case "authorized":
+          return { cond, met: (await call(cond.token, "authorized", [who]).catch(() => false)) === true };
+        case "role": {
+          const r = await call(cond.contract, "has_role", [who, xdr.ScVal.scvSymbol(cond.role)]).catch(() => null);
+          return { cond, met: r !== null && r !== undefined };
+        }
+      }
+    };
+    return Promise.all(rule.map((clause) => Promise.all(clause.map(one))));
+  }
+
   /** Politika türünü okumadan token adını ve ondalık sayısını getirir (yoksa null). */
   async tokenInfo(token: string): Promise<{ symbol: string; decimals: number } | null> {
+    // Yerel varlığın SAC'ı kendine "native" der. Adres karşılaştırılır, sembol değil:
+    // başka bir token kendine "native" diyerek XLM gibi görünemesin.
+    if (token === Asset.native().contractId(this.cfg.networkPassphrase)) return { symbol: "XLM", decimals: 7 };
     try {
       const c = new Contract(token);
       const [sym, dec] = await Promise.all([this.simulate(c, "symbol", []), this.simulate(c, "decimals", [])]);
@@ -622,6 +668,13 @@ export class Itarel {
       return null;
     }
   }
+}
+
+export interface CondStatus {
+  cond: Cond;
+  met: boolean;
+  /** Yalnızca bakiye koşulunda: çağıranın şu anki bakiyesi. */
+  balance?: bigint;
 }
 
 function toServer(s: Record<string, unknown>): KeyServer {
