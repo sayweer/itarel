@@ -11,18 +11,11 @@ import { useWallet } from "./wallet";
 
 export function Header({ lang }: { lang: Lang }) {
   const t = dicts[lang];
-  const router = useRouter();
   const { address, connecting, connect, disconnect } = useWallet();
 
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-
-  const switchLang = () => {
-    const next = lang === "tr" ? "en" : "tr";
-    document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
-    router.refresh();
-  };
 
   const mono = "font-mono text-[13px] uppercase tracking-[0.06em]";
   return (
@@ -33,9 +26,9 @@ export function Header({ lang }: { lang: Lang }) {
         </Link>
         <nav aria-label="itarel" className="ml-auto hidden items-center gap-1 md:flex">
           {[
-            ["/#how", t.navHow],
-            ["/#lock", t.navLock],
-            ["/#trust", t.navTrust],
+            ["/?tour=1", t.navHow],
+            ["/app", t.navLock],
+            ["/app#trust", t.navTrust],
           ].map(([href, label]) => (
             <Link key={href} href={href} className={`${mono} rounded-full px-3.5 py-2 text-ink-3 transition-colors hover:text-ink`}>
               {label}
@@ -43,21 +36,13 @@ export function Header({ lang }: { lang: Lang }) {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2 md:ml-2">
-          <button
-            type="button"
-            onClick={switchLang}
-            lang={lang === "tr" ? "en" : "tr"}
-            aria-label={t.switchLang}
-            className={`${mono} grid size-11 place-items-center rounded-full bg-paper-3 text-ink-3 transition-colors hover:text-ink`}
-          >
-            {lang === "tr" ? "EN" : "TR"}
-          </button>
+          <LangSwitch lang={lang} />
           {address ? (
             <button
               type="button"
               onClick={disconnect}
               title={t.disconnect}
-              className={`${mono} inline-flex h-11 items-center gap-2 rounded-full bg-paper-3 px-4 text-ink transition-colors hover:bg-[#222]`}
+              className={`${mono} inline-flex h-11 items-center gap-2 rounded-full bg-paper-3 px-4 text-ink transition-colors hover:bg-rule`}
             >
               <span className="size-1.5 rounded-full bg-ok" aria-hidden />
               {shortAddr(address)}
@@ -77,5 +62,25 @@ export function Header({ lang }: { lang: Lang }) {
         </div>
       </div>
     </header>
+  );
+}
+
+/** Dil düğmesi: çerezi yazar, sunucu bileşenlerini yeni dille yeniden çizer. */
+export function LangSwitch({ lang, className = "bg-paper-3 text-ink-3 hover:text-ink" }: { lang: Lang; className?: string }) {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const next = lang === "tr" ? "en" : "tr";
+        document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+        router.refresh();
+      }}
+      lang={lang === "tr" ? "en" : "tr"}
+      aria-label={dicts[lang].switchLang}
+      className={`grid size-11 place-items-center rounded-full font-mono text-[13px] uppercase tracking-[0.06em] transition-colors ${className}`}
+    >
+      {lang === "tr" ? "EN" : "TR"}
+    </button>
   );
 }

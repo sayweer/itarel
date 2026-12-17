@@ -7,6 +7,8 @@ import { Button } from "./ui";
 
 interface WalletState {
   address: string | null;
+  /** Kayıtlı adres yerel depodan okundu mu; okunmadan "bağlı değil" demek ekranı titretir. */
+  ready: boolean;
   connecting: boolean;
   connect: () => Promise<string | null>;
   disconnect: () => Promise<void>;
@@ -16,6 +18,7 @@ const Ctx = createContext<WalletState | null>(null);
 
 export function WalletProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [tap, setTap] = useState<TapRequest | null>(null);
 
@@ -23,6 +26,7 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
     // Yerel depodan geri yükleme yalnızca istemcide; ilk çizim sunucuyla aynı kalsın.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAddress(savedAddress());
+    setReady(true);
     return onTapRequest(setTap);
   }, []);
 
@@ -45,7 +49,7 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
   }, []);
 
   return (
-    <Ctx.Provider value={{ address, connecting, connect, disconnect }}>
+    <Ctx.Provider value={{ address, ready, connecting, connect, disconnect }}>
       {children}
       {tap && <TapSheet lang={lang} req={tap} />}
     </Ctx.Provider>

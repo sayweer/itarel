@@ -9,6 +9,7 @@ import { blobEnabled, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { LogoMark } from "./brand";
+import { Guardian } from "./guardian";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import { useWallet } from "./wallet";
 
@@ -202,7 +203,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
     return (
       <section
         ref={doneRef}
-        className="sealed-paper rise relative mx-auto max-w-3xl scroll-mt-28 overflow-hidden rounded-[28px] p-7 sm:p-10"
+        className="ground ground-orange rise relative mx-auto max-w-3xl scroll-mt-28 overflow-hidden rounded-[28px] p-7 sm:p-10"
       >
         <Stamp
           rim="SEALED ON STELLAR · SOROBAN · "
@@ -335,7 +336,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   <span className="h-px flex-1 bg-rule" />
                 </div>
               )}
-              <div className="space-y-2.5 rounded-[20px] border border-rule-strong bg-[#151515] p-3">
+              <div className="space-y-2.5 rounded-[20px] border border-rule-strong bg-paper p-3">
                 {clause.map((d, di) => (
                   <CondRow
                     key={d.id}
@@ -433,40 +434,47 @@ function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text"
   return (
     <aside aria-label={t.previewLabel} className="lg:sticky lg:top-28">
       <p className="eyebrow mb-3 px-1">{t.previewLabel}</p>
-      <div className="sealed-paper overflow-hidden rounded-[28px] p-7">
-        <p className="eyebrow flex items-center gap-2">
-          <LogoMark className="h-5 w-auto text-seal" />
-          {t.lockedLabel}
-        </p>
-        <h3 className={`mt-4 font-serif text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.02] break-words ${note.trim() ? "" : "text-ink-3"}`}>
-          {note.trim() || t.previewNote}
-        </h3>
-        <p className="mt-3 font-mono text-xs text-ink-3">{kindLabel}</p>
-        <p className="eyebrow mt-7">{t.opensFor}</p>
-        <div className="mt-3 space-y-2">
-          {lines.length === 0 ? (
-            <p className="rounded-[16px] border border-dashed border-rule-strong px-4 py-3 text-ink-3">{t.previewRule}</p>
-          ) : (
-            lines.map((c, i) => (
-              <div key={i}>
-                {i > 0 && <p className="eyebrow my-2 text-center">{t.clauseOr}</p>}
-                <p className="rounded-[16px] border border-rule bg-field px-4 py-3 font-semibold leading-snug break-words">
-                  {c.map((x, j) => (
-                    <span key={j}>
-                      {j > 0 && <span className="font-mono text-xs font-medium uppercase text-ink-3"> {t.condAnd} </span>}
-                      {x}
-                    </span>
-                  ))}
-                </p>
-              </div>
-            ))
-          )}
+      <div className="overflow-hidden rounded-[28px] border border-rule bg-paper-2">
+        <div className="ground ground-orange relative overflow-hidden px-7 pt-7 pb-9">
+          <div className="relative z-10 pr-20">
+            <p className="eyebrow flex items-center gap-2">
+              <LogoMark className="h-5 w-auto" />
+              {t.lockedLabel}
+            </p>
+            <h3 className={`mt-4 font-serif text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.02] break-words ${note.trim() ? "" : "opacity-80"}`}>
+              {note.trim() || t.previewNote}
+            </h3>
+            <p className="mt-3 font-mono text-xs">{kindLabel}</p>
+          </div>
+          <Guardian className="pointer-events-none absolute right-5 -bottom-9 h-auto w-24" />
         </div>
-        <div className="mt-7 flex items-center gap-3">
-          <span aria-hidden className="inline-flex h-11 items-center rounded-full bg-seal px-6 font-bold text-seal-ink opacity-90">
-            {t.open}
-          </span>
-          <span className="text-sm text-ink-3">{t.trust(2, 3)}</span>
+        <div className="p-7">
+          <p className="eyebrow">{t.opensFor}</p>
+          <div className="mt-3 space-y-2">
+            {lines.length === 0 ? (
+              <p className="rounded-[16px] border border-dashed border-rule-strong px-4 py-3 text-ink-3">{t.previewRule}</p>
+            ) : (
+              lines.map((c, i) => (
+                <div key={i}>
+                  {i > 0 && <p className="eyebrow my-2 text-center">{t.clauseOr}</p>}
+                  <p className="rounded-[16px] border border-rule bg-field px-4 py-3 font-semibold leading-snug break-words">
+                    {c.map((x, j) => (
+                      <span key={j}>
+                        {j > 0 && <span className="font-mono text-xs font-medium uppercase text-ink-3"> {t.condAnd} </span>}
+                        {x}
+                      </span>
+                    ))}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="mt-7 flex items-center gap-3">
+            <span aria-hidden className="inline-flex h-11 items-center rounded-full bg-seal px-6 font-bold text-seal-ink opacity-90">
+              {t.open}
+            </span>
+            <span className="text-sm text-ink-3">{t.trust(2, 3)}</span>
+          </div>
         </div>
       </div>
     </aside>

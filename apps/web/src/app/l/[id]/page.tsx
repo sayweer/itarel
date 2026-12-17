@@ -3,8 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { LogoMark } from "@/components/brand";
+import { Guardian } from "@/components/guardian";
 import { OpenCounter } from "@/components/open-counter";
-import { Starfield } from "@/components/horizon";
 import { OpenPanel } from "@/components/open-panel";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { isPolicyId } from "@/lib/config";
@@ -42,7 +42,8 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
   if (!policy || policy.removed) {
     return (
       <Shell lang={lang}>
-        <div className="max-w-xl pt-20">
+        <div className="max-w-xl pt-14">
+          <Guardian className="mb-10 h-auto w-28" />
           <p className="eyebrow flex items-center gap-2">
             <span className="h-px w-6 bg-seal" aria-hidden />
             {policy ? "410" : "404"}
@@ -71,40 +72,42 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <Shell lang={lang}>
-      <Starfield toward={[0.5, 0.3]} className="absolute top-0 left-0 -z-10 h-[560px] w-full [mask-image:linear-gradient(180deg,black_40%,transparent)]" />
-      <article className="mx-auto max-w-[760px] pt-10 sm:pt-16">
-        <p className="eyebrow rise flex items-center gap-2">
-          <LogoMark className="h-6 w-auto text-seal" />
-          {t.lockedLabel}
-        </p>
-        <h1 className="rise mt-5 font-serif text-[clamp(2.6rem,6.4vw,4.5rem)] leading-[0.95] break-words text-balance [animation-delay:60ms]">
-          {policy.note || t.noNoteTitle}
-        </h1>
+      <article className="mx-auto max-w-[820px] pt-6 sm:pt-12">
+        <div className="rise overflow-hidden rounded-[32px] border border-rule bg-paper-2 shadow-[0_60px_120px_-70px_rgb(213_62_15/0.7)]">
+          <header className="ground ground-orange relative overflow-hidden px-6 pt-7 pb-9 sm:px-10 sm:pt-9 sm:pb-12">
+            <div className="relative z-10 sm:pr-48">
+              <p className="eyebrow flex items-center gap-2">
+                <LogoMark className="h-5 w-auto" />
+                {t.lockedLabel}
+              </p>
+              <h1 className="mt-5 font-serif text-[clamp(2.4rem,6vw,4.25rem)] leading-[0.95] break-words text-balance">
+                {policy.note || t.noNoteTitle}
+              </h1>
+              <dl className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs">
+                <div className="flex gap-1.5">
+                  <dt className="sr-only">{t.created}</dt>
+                  <dd>{formatDate(policy.createdAt, lang, false)}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt>{t.by}</dt>
+                  <dd title={policy.creator}>{shortAddr(policy.creator)}</dd>
+                </div>
+                <div>
+                  <dd>{kind}</dd>
+                </div>
+                <div>
+                  <dd className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-0.5 text-ok-ink">
+                    <span className="live-dot size-1.5 rounded-full bg-ok" aria-hidden />
+                    <OpenCounter lang={lang} policyId={policy.id} initial={policy.opens} />
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            {/* Fedai, bandın alt kenarının arkasından içeriği bekler. */}
+            <Guardian className="pointer-events-none absolute right-8 -bottom-14 hidden h-auto w-44 sm:block" />
+          </header>
 
-        <dl className="rise mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-ink-3 [animation-delay:120ms]">
-          <div className="flex gap-1.5">
-            <dt className="sr-only">{t.created}</dt>
-            <dd>{formatDate(policy.createdAt, lang, false)}</dd>
-          </div>
-          <div className="flex gap-1.5">
-            <dt>{t.by}</dt>
-            <dd className="text-ink-2" title={policy.creator}>
-              {shortAddr(policy.creator)}
-            </dd>
-          </div>
-          <div>
-            <dd>{kind}</dd>
-          </div>
-          <div>
-            <dd className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-0.5 text-ok-ink">
-              <span className="live-dot size-1.5 rounded-full bg-ok" aria-hidden />
-              <OpenCounter lang={lang} policyId={policy.id} initial={policy.opens} />
-            </dd>
-          </div>
-        </dl>
-
-        <section className="sealed-paper rise mt-10 overflow-hidden rounded-[28px] shadow-[0_40px_100px_-50px_rgb(39_61_105/0.9)] [animation-delay:180ms]">
-          <div className="p-5 sm:p-7">
+          <div className="p-6 sm:p-10">
             <h2 className="eyebrow">{t.opensFor}</h2>
             <div className="mt-3 space-y-2">
               {policy.rule.map((clause, ci) => (
@@ -128,21 +131,26 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
               ))}
             </div>
             <p className="mt-4 text-sm text-ink-3">{t.creatorCan}</p>
+            <div className="mt-8 border-t border-rule pt-8">
+              <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} />
+            </div>
           </div>
-          <div className="border-t border-rule p-5 sm:p-7">
-            <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} />
-          </div>
-        </section>
+        </div>
 
         <p className="mt-6 flex gap-2 text-sm text-ink-3">
-          <span className="font-mono text-xs text-ok pt-0.5" aria-hidden>
+          <span className="pt-0.5 font-mono text-xs text-ok" aria-hidden>
             {threshold}/{servers}
           </span>
           {t.trust(threshold, servers)}
         </p>
-        <Link href="/" className="eyebrow mt-12 inline-block transition-colors hover:text-ink">
-          {t.makeYourOwn} →
-        </Link>
+        <div className="mt-12 flex flex-wrap gap-x-8 gap-y-3">
+          <Link href="/?tour=1" className="eyebrow transition-colors hover:text-ink">
+            {t.whatIs}
+          </Link>
+          <Link href="/app" className="eyebrow transition-colors hover:text-ink">
+            {t.makeYourOwn} →
+          </Link>
+        </div>
       </article>
     </Shell>
   );

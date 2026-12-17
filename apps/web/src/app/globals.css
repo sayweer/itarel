@@ -1,30 +1,52 @@
 @import "tailwindcss";
 
 /*
-  Yön: koul.me'nin dili, itarel'in yeni marka renkleriyle (~/Desktop/itarel-brand). Saf siyah zemin,
-  beyaz metin, gri ikincil metin ve tek vurgu: marka turuncusu. Markanın laciverti ikincil yüzey ve
-  "açıldı / doğrulandı" tonu.
+  Yön: marka kartının dili (~/Desktop/itarel-brand). Zemin markanın siyahı #0E0E10, metin kremi, tek
+  vurgu turuncu. Büyük anlarda turuncu vurgu olmaktan çıkar, zemin olur: kartın noktalı turuncusu.
+  Krem ve lacivert, kartta olduğu gibi ikincil zeminler. Zeminler `.ground-*` sınıflarıyla seçilir;
+  her zemin metin, çizgi ve eylem renklerini kendine göre yeniden tanımlar.
   Başlıklar Schibsted Grotesk 800, sıkı; etiketler JetBrains Mono, büyük harf.
 */
+
+/* Zemin geçişlerinde renkler yumuşakça aksın diye kayıtlı değişkenler. */
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #0e0e10; }
+@property --dot { syntax: "<color>"; inherits: true; initial-value: #0e0e10; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #f5f0e8; }
+@property --ink-2 { syntax: "<color>"; inherits: true; initial-value: #cfc9bf; }
+@property --ink-3 { syntax: "<color>"; inherits: true; initial-value: #9d978d; }
+@property --rule { syntax: "<color>"; inherits: true; initial-value: #24242a; }
+@property --rule-strong { syntax: "<color>"; inherits: true; initial-value: #323239; }
+@property --seal { syntax: "<color>"; inherits: true; initial-value: #d53e0f; }
+@property --seal-hover { syntax: "<color>"; inherits: true; initial-value: #bc360c; }
+@property --seal-ink { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --seal-text { syntax: "<color>"; inherits: true; initial-value: #f26b3f; }
+
 :root {
   color-scheme: dark;
-  --paper: #000000;
-  --stage: #050505;
-  --paper-2: #111111;
-  --paper-3: #1a1a1a;
-  --field: #1a1a1a;
-  --ink: #f5f3ee;
-  --ink-2: #c9c9c6;
-  --ink-3: #9a9a9a;
-  --rule: #1f1f1f;
-  --rule-strong: #2a2a2a;
+  --black: #0e0e10;
+  --orange: #d53e0f;
+  --orange-deep: #bc360c;
+  --cream: #f5f0e8;
   --navy: #273d69;
+
+  --ground: var(--black);
+  --dot: var(--black);
+  --paper: var(--black);
+  --stage: #121215;
+  --paper-2: #17171a;
+  --paper-3: #202024;
+  --field: #1c1c20;
+  --ink: #f5f0e8;
+  --ink-2: #cfc9bf;
+  --ink-3: #9d978d;
+  --rule: #24242a;
+  --rule-strong: #323239;
   --navy-2: #314b7e;
   /* Birincil eylem: marka turuncusu (beyaz metinle 4.64:1); basılıyken kartın koyu turuncusu (5.72:1). */
   --seal: #d53e0f;
   --seal-hover: #bc360c;
   --seal-ink: #ffffff;
-  /* Koyu zeminde turuncu metin: #1a1a1a üstünde bile 5.7:1. */
+  /* Koyu zeminde turuncu metin: #202024 üstünde bile 5.5:1. */
   --seal-text: #f26b3f;
   --seal-soft: rgb(213 62 15 / 0.16);
   /* "Açıldı / doğrulandı": markanın lacivertinin açık tonu; turuncu ve hatadan ayrışsın diye. */
@@ -34,6 +56,93 @@
   /* Hata: turuncudan ayrışsın diye pembeye kayık kırmızı. */
   --danger: #ff5c7a;
   --danger-soft: rgb(255 92 122 / 0.12);
+}
+
+/*
+  Turuncu zemin. Turuncu üstünde yalnızca beyaz metin AA geçer (4.64:1), bu yüzden bütün metin
+  tonları beyaz; hiyerarşi boyut ve ağırlıkla kurulur. Birincil eylem beyaz buton, koyu turuncu yazı.
+*/
+.ground-orange {
+  --ground: var(--orange);
+  --dot: var(--orange-deep);
+  --ink: #ffffff;
+  --ink-2: #ffffff;
+  --ink-3: #ffffff;
+  --rule: rgb(255 255 255 / 0.28);
+  --rule-strong: rgb(255 255 255 / 0.42);
+  --paper-2: var(--orange-deep);
+  --paper-3: rgb(14 14 16 / 0.16);
+  --field: rgb(14 14 16 / 0.2);
+  --seal: #ffffff;
+  --seal-hover: var(--cream);
+  --seal-ink: var(--orange-deep);
+  --seal-text: #ffffff;
+  --seal-soft: rgb(255 255 255 / 0.2);
+  --ok: #ffffff;
+  --ok-ink: #ffffff;
+  --ok-soft: rgb(14 14 16 / 0.18);
+  --danger: #ffffff;
+  --danger-soft: rgb(14 14 16 / 0.3);
+}
+
+/* Krem zemin: açık yüzey. Turuncu metin yalnızca büyükse #D53E0F; küçük turuncu metin koyulaşır (5.1:1). */
+.ground-cream {
+  color-scheme: light;
+  --ground: var(--cream);
+  --dot: #e8dfd1;
+  --ink: var(--black);
+  --ink-2: #36332e;
+  --ink-3: #69635a;
+  --rule: #e0d7c8;
+  --rule-strong: #cfc3b0;
+  --paper-2: #fffdf9;
+  --paper-3: #ece5d9;
+  --field: #fffdf9;
+  --seal: var(--orange);
+  --seal-hover: var(--orange-deep);
+  --seal-ink: #ffffff;
+  --seal-text: #b3340c;
+  --seal-soft: rgb(213 62 15 / 0.12);
+  --ok: var(--navy);
+  --ok-ink: var(--navy);
+  --ok-soft: rgb(39 61 105 / 0.1);
+  --danger: #b4233c;
+  --danger-soft: rgb(180 35 60 / 0.1);
+}
+
+/* Lacivert zemin: markanın ikincil zemini. Turuncu buton lacivertte kaybolur; eylem beyaza döner. */
+.ground-navy {
+  --ground: var(--navy);
+  --dot: #2d4676;
+  --ink: #ffffff;
+  --ink-2: #d6dcea;
+  --ink-3: #a7b6d4;
+  --rule: rgb(255 255 255 / 0.14);
+  --rule-strong: rgb(255 255 255 / 0.24);
+  --paper-2: #2c4474;
+  --paper-3: rgb(255 255 255 / 0.08);
+  --field: rgb(4 12 30 / 0.4);
+  --seal: #ffffff;
+  --seal-hover: var(--cream);
+  --seal-ink: var(--navy);
+  --seal-text: #ff9a76;
+  --seal-soft: rgb(255 255 255 / 0.12);
+  --ok: #c4d5f5;
+  --ok-ink: #dbe6fa;
+  --ok-soft: rgb(196 213 245 / 0.14);
+}
+
+.ground-black {
+  --ground: var(--black);
+  --dot: var(--black);
+}
+
+/* Zeminin kendisi: düz renk ve kartın nokta dokusu (14 px ızgara). */
+.ground {
+  background-color: var(--ground);
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.7px);
+  background-size: 14px 14px;
+  color: var(--ink);
 }
 
 @theme inline {
@@ -47,6 +156,8 @@
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
   --color-navy: var(--navy);
+  --color-orange: var(--orange);
+  --color-cream: var(--cream);
   --color-navy-2: var(--navy-2);
   --color-seal: var(--seal);
   --color-seal-hover: var(--seal-hover);
@@ -148,10 +259,10 @@ body {
     box-shadow 150ms var(--ease-out-quart);
 }
 .field::placeholder {
-  color: #6f6f6f;
+  color: color-mix(in oklab, var(--ink-3) 75%, transparent);
 }
 .field:hover {
-  border-color: #3a3a3a;
+  border-color: color-mix(in oklab, var(--rule-strong), var(--ink) 15%);
 }
 .field:focus {
   outline: none;
@@ -172,55 +283,6 @@ select.field {
 }
 input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   filter: invert(0.7);
-}
-
-/*
-  Mühürlü kâğıt: logonun laciverti, ince nokta dokusu ve soluk mühür rozetleri. "Mühürlü" yüzeylerde
-  (kilitli kart, link hazır, son çağrı). İçinde birincil eylem beyaza döner: mavi zeminde mavi buton kaybolur.
-*/
-.sealed-paper {
-  --paper-2: var(--navy);
-  --field: rgb(4 12 30 / 0.5);
-  --ink: #f5f3ee;
-  --ink-2: #d6dcea;
-  --ink-3: #a7b6d4;
-  --rule: rgb(255 255 255 / 0.13);
-  --rule-strong: rgb(255 255 255 / 0.2);
-  --seal: #f5f3ee;
-  --seal-hover: #ffffff;
-  --seal-ink: #000000;
-  --seal-text: #c4d5f5;
-  --seal-soft: rgb(255 255 255 / 0.12);
-  --ok: #c4d5f5;
-  --ok-ink: #dbe6fa;
-  --ok-soft: rgb(196 213 245 / 0.14);
-  background-color: var(--navy);
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.07' stroke-width='0.25'%3E%3Cg transform='translate(90 110) rotate(0) scale(3.4) translate(-16 -16)'%3E%3Cpath d='M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6z'/%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Ccircle cx='16' cy='16' r='7.5'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3C/g%3E%3Cg transform='translate(320 250) rotate(12) scale(2.6) translate(-16 -16)'%3E%3Cpath d='M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6z'/%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Ccircle cx='16' cy='16' r='7.5'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3C/g%3E%3Cg transform='translate(150 360) rotate(-8) scale(2.0) translate(-16 -16)'%3E%3Cpath d='M16 1.5l3.1 2.3 3.8-.6 1.6 3.5 3.5 1.6-.6 3.8 2.3 3.1-2.3 3.1.6 3.8-3.5 1.6-1.6 3.5-3.8-.6L16 30.5l-3.1-2.3-3.8.6-1.6-3.5-3.5-1.6.6-3.8L2.3 16l2.3-3.1-.6-3.8 3.5-1.6 1.6-3.5 3.8.6z'/%3E%3Ccircle cx='16' cy='16' r='10'/%3E%3Ccircle cx='16' cy='16' r='7.5'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
-    radial-gradient(rgb(255 255 255 / 0.07) 0.7px, transparent 1.1px),
-    radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.07), transparent 60%);
-  background-size: 420px 420px, 5px 5px, 100% 100%;
-  color: var(--ink);
-}
-
-/* "Stellar üzerinde" şeridi. */
-@keyframes marquee {
-  to { transform: translateX(-50%); }
-}
-.marquee-track {
-  animation: marquee 32s linear infinite;
-}
-.marquee-fade {
-  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
-}
-
-/* Başlık: kelimeler kendi taban çizgilerinin altından yükselir. */
-@keyframes word-rise {
-  from { transform: translateY(105%); }
-  to { transform: translateY(0); }
-}
-.word-rise {
-  animation: word-rise 0.8s var(--ease-out-expo) both;
 }
 
 @keyframes pulse-dot {
@@ -252,20 +314,69 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   animation: rise 700ms var(--ease-out-expo) both;
 }
 
+/* Tur: zemin değişince renkler kayıtlı değişkenler üzerinden yumuşakça akar. */
+.tour {
+  transition:
+    --ground 700ms var(--ease-out-quart),
+    --dot 700ms var(--ease-out-quart),
+    --ink 500ms var(--ease-out-quart),
+    --ink-2 500ms var(--ease-out-quart),
+    --ink-3 500ms var(--ease-out-quart),
+    --rule 500ms var(--ease-out-quart),
+    --rule-strong 500ms var(--ease-out-quart),
+    --seal 500ms var(--ease-out-quart),
+    --seal-hover 500ms var(--ease-out-quart),
+    --seal-ink 500ms var(--ease-out-quart),
+    --seal-text 500ms var(--ease-out-quart);
+}
+/* Alt çubuk içerik kayarken zemini taşır; noktalar onun altında söner. */
+.tour-foot {
+  background: linear-gradient(to top, var(--ground) 62%, transparent);
+}
+/* Bölüm girişi: gidiş yönünden kısa bir kayma. --dir: 1 ileri, -1 geri. */
+@keyframes tour-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--dir, 1) * 32px));
+    filter: blur(6px);
+  }
+}
+.tour-in {
+  animation: tour-in 600ms var(--ease-out-expo) both;
+}
+.tour-in-late {
+  animation: tour-in 700ms var(--ease-out-expo) 90ms both;
+}
+
+/* Fedai arada bir göz kırpar. */
+@keyframes blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  95.5% { transform: scaleY(0.12); }
+}
+.blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 6s ease-in-out 2s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .rise,
-  .word-rise,
+  .tour-in,
+  .tour-in-late,
+  .blink,
   .live-dot,
-  .stamp-slam,
-  .marquee-track {
+  .stamp-slam {
     animation: none;
   }
   *,
   *::before,
   *::after {
     transition-duration: 0ms !important;
+  }
+  .tour {
+    transition: none;
   }
 }
