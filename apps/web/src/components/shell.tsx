@@ -19,7 +19,7 @@ export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
           <div className="eyebrow ml-auto flex flex-wrap items-center gap-x-8 gap-y-2">
             <span>Stellar testnet</span>
             <span>Soroban · BLS12-381</span>
-            <Link href="/#lock" className="transition-colors hover:text-ink">
+            <Link href="/app#lock" className="transition-colors hover:text-ink">
               {t.makeYourOwn} ↗
             </Link>
           </div>

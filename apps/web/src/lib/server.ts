@@ -27,8 +27,7 @@ export async function tokenMeta(policy: PolicyView): Promise<TokenMeta> {
   const out: TokenMeta = {};
   ids.forEach((id, i) => {
     const m = metas[i];
-    // Yerel varlığın SAC'ı sembol olarak "native" döndürür.
-    if (m) out[id] = m.symbol === "native" ? { ...m, symbol: "XLM" } : m;
+    if (m) out[id] = m;
   });
   return out;
 }
