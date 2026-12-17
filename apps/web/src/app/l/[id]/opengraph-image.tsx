@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { connection } from "next/server";
+import { LOCKUP, MARK_PATH, WORDMARK_PATH } from "@/components/brand";
 import { isPolicyId } from "@/lib/config";
 import { ruleSummary } from "@/lib/format";
 import { reader, tokenMeta } from "@/lib/server";
@@ -13,11 +14,16 @@ export const contentType = "image/png";
 const serif = readFile(join(process.cwd(), "assets/InstrumentSerif-Regular.ttf"));
 const mono = readFile(join(process.cwd(), "assets/IBMPlexMono-Regular.ttf"));
 
-const PAPER = "#f8f5ef";
-const INK = "#2b2621";
+const PAPER = "#f5f0e8";
+const INK = "#0e0e10";
 const INK3 = "#8a837b";
 const RULE = "#e3ddd2";
-const SEAL = "#a8322a";
+const SEAL = "#d53e0f";
+
+// Krem zeminde turuncu yatay kilit (marka kartı). next/og SVG'yi <img> olarak çizer.
+const LOGO = `data:image/svg+xml;base64,${Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LOCKUP.width} ${LOCKUP.height}"><g fill="${SEAL}" fill-rule="evenodd"><path d="${MARK_PATH}"/><path transform="${LOCKUP.word}" d="${WORDMARK_PATH}"/></g></svg>`,
+).toString("base64")}`;
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -44,32 +50,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              background: SEAL,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 2 }}>
-              <div
-                style={{
-                  width: 13,
-                  height: 9,
-                  border: `3px solid ${PAPER}`,
-                  borderBottom: "none",
-                  borderRadius: "7px 7px 0 0",
-                  display: "flex",
-                }}
-              />
-              <div style={{ width: 20, height: 14, borderRadius: 3, background: PAPER, display: "flex" }} />
-            </div>
-          </div>
-          <div style={{ fontFamily: "Serif", fontSize: 40 }}>itarel</div>
+          <img src={LOGO} width={Math.round((44 * LOCKUP.width) / LOCKUP.height)} height={44} alt="itarel" />
           <div style={{ marginLeft: "auto", fontSize: 22, color: INK3, textTransform: "uppercase", letterSpacing: 2 }}>
             Locked secret
           </div>

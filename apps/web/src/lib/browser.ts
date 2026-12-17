@@ -43,7 +43,7 @@ async function walletConnect(): Promise<Module | null> {
       name: "itarel",
       description: "Lock a secret behind an on-chain rule.",
       url: siteUrl,
-      icons: [`${siteUrl}/logo-mark.png`],
+      icons: [`${siteUrl}/icon-512.png`],
     },
     allowedChains: [isTestnet ? WalletConnectTargetChain.TESTNET : WalletConnectTargetChain.PUBLIC],
   });

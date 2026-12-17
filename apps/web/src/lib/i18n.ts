@@ -9,7 +9,6 @@ export function pickLang(cookie: string | undefined, acceptLanguage: string | nu
 }
 
 const en = {
-  brand: "itarel",
   testnet: "Testnet",
   switchLang: "Türkçe",
 
@@ -162,7 +161,6 @@ const en = {
 export type Dict = typeof en;
 
 const tr: Dict = {
-  brand: "itarel",
   testnet: "Testnet",
   switchLang: "English",
 

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "quiet" | "danger";
@@ -60,11 +59,6 @@ export function CopyButton({ text, label, done }: { text: string; label: string;
       <span aria-live="polite">{copied ? done : label}</span>
     </Button>
   );
-}
-
-/** itarel logosu: giyoşlu oval çerçevede bukalemun. Küçük boyutlar için PNG, Next görüntü optimizasyonuyla. */
-export function SealMark({ className = "h-8 w-auto", priority }: { className?: string; priority?: boolean }) {
-  return <Image src="/logo-mark.png" alt="" aria-hidden width={204} height={256} className={className} priority={priority} />;
 }
 
 /** Kenarında yazı dönen yuvarlak lastik damga: "açıldı" ve "kilitlendi" anları için. */

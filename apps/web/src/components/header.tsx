@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { shortAddr } from "@/lib/format";
 import { dicts, LANG_COOKIE, type Lang } from "@/lib/i18n";
-import { SealMark, Spinner } from "./ui";
+import { Lockup } from "./brand";
+import { Spinner } from "./ui";
 import { useWallet } from "./wallet";
 
 export function Header({ lang }: { lang: Lang }) {
@@ -28,8 +29,7 @@ export function Header({ lang }: { lang: Lang }) {
     <header className="sticky top-0 z-30 bg-paper/75 backdrop-blur-md">
       <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center gap-6 px-5 md:px-20">
         <Link href="/" className="flex items-center gap-3 rounded-md" aria-label="itarel">
-          <SealMark className="h-10 w-auto" priority />
-          <span className="text-[22px] font-extrabold tracking-[-0.02em]">{t.brand}</span>
+          <Lockup className="h-8 w-auto md:h-10" />
         </Link>
         <nav aria-label="itarel" className="ml-auto hidden items-center gap-1 md:flex">
           {[

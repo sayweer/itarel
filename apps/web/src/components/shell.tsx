@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { Header } from "./header";
-import { SealMark } from "./ui";
+import { Lockup } from "./brand";
 import { WalletProvider } from "./wallet";
 
 export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
@@ -13,9 +13,8 @@ export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-24 md:px-20">{children}</main>
       <footer className="mx-auto w-full max-w-[1440px] px-5 md:px-20">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-rule py-10">
-          <Link href="/" className="flex items-center gap-2.5">
-            <SealMark className="h-8 w-auto" />
-            <span className="text-lg font-extrabold tracking-[-0.02em]">itarel</span>
+          <Link href="/" className="flex items-center" aria-label="itarel">
+            <Lockup className="h-8 w-auto" />
           </Link>
           <div className="eyebrow ml-auto flex flex-wrap items-center gap-x-8 gap-y-2">
             <span>Stellar testnet</span>

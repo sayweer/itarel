@@ -111,9 +111,9 @@ function drawDisk(ctx: CanvasRenderingContext2D, w: number, cx: number, cy: numb
   const band = ctx.createRadialGradient(0, 0, unit * INNER, 0, 0, unit * (INNER + SPREAD));
   band.addColorStop(0, "rgba(245,243,238,0)");
   band.addColorStop(0.07, "rgba(245,243,238,0.2)");
-  band.addColorStop(0.22, "rgba(143,176,236,0.11)");
-  band.addColorStop(0.55, "rgba(59,108,196,0.05)");
-  band.addColorStop(1, "rgba(59,108,196,0)");
+  band.addColorStop(0.22, "rgba(242,107,63,0.11)");
+  band.addColorStop(0.55, "rgba(213,62,15,0.05)");
+  band.addColorStop(1, "rgba(213,62,15,0)");
   ctx.fillStyle = band;
   ctx.globalAlpha = half === "front" ? 0.5 : 1;
   ctx.beginPath();
@@ -130,11 +130,11 @@ function drawDisk(ctx: CanvasRenderingContext2D, w: number, cx: number, cy: numb
     const r = p.r * unit;
     const x = cx + r * cos;
     const y = cy + r * sin * TILT;
-    // Yakın halka sıcak (krem), dış halka soğuk (mavi); yaklaşan taraf (cos > 0) daha parlak.
+    // Yakın halka krem, dış halka marka turuncusu; yaklaşan taraf (cos > 0) daha parlak.
     const heat = Math.max(0, 1 - (p.r - INNER) / SPREAD);
     const alpha = Math.min(1, p.glow * (0.3 + 0.9 * heat) * (0.7 + 0.4 * cos));
-    const blue = p.hue < 0.55 || heat < 0.4;
-    ctx.fillStyle = blue ? `rgba(143,176,236,${alpha})` : `rgba(245,243,238,${alpha})`;
+    const ember = p.hue < 0.55 || heat < 0.4;
+    ctx.fillStyle = ember ? `rgba(242,107,63,${alpha})` : `rgba(245,243,238,${alpha})`;
     ctx.fillRect(x, y, p.size, p.size);
   }
   // Beyaz cüce: arka yarıdan sonra çizilir, diskin uzak tarafını örter; ön yarı onun önünden geçer.
@@ -142,14 +142,14 @@ function drawDisk(ctx: CanvasRenderingContext2D, w: number, cx: number, cy: numb
   ctx.globalCompositeOperation = "source-over";
 }
 
-/** Küçük, sıcak-beyaz bir çekirdek ve çok hafif nefes alan soğuk mavi bir hale. */
+/** Küçük, sıcak-beyaz bir çekirdek ve çok hafif nefes alan turuncu bir hale. */
 function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, unit: number, t: number) {
   const breathe = 1 + 0.04 * Math.sin(t * 1.2);
   ctx.globalCompositeOperation = "lighter";
   const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, unit * 0.75 * breathe);
-  halo.addColorStop(0, "rgba(143,176,236,0.32)");
-  halo.addColorStop(0.25, "rgba(59,108,196,0.12)");
-  halo.addColorStop(1, "rgba(59,108,196,0)");
+  halo.addColorStop(0, "rgba(242,107,63,0.32)");
+  halo.addColorStop(0.25, "rgba(213,62,15,0.12)");
+  halo.addColorStop(1, "rgba(213,62,15,0)");
   ctx.fillStyle = halo;
   ctx.fillRect(cx - unit, cy - unit, unit * 2, unit * 2);
   ctx.globalCompositeOperation = "source-over";
@@ -157,9 +157,9 @@ function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, unit: n
   const core = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 0, cx, cy, r);
   core.addColorStop(0, "#ffffff");
   core.addColorStop(0.6, "#f5f3ee");
-  core.addColorStop(1, "#c4d5f5");
+  core.addColorStop(1, "#ffd3c2");
   ctx.fillStyle = core;
-  ctx.shadowColor = "rgba(196,213,245,0.9)";
+  ctx.shadowColor = "rgba(255,211,194,0.9)";
   ctx.shadowBlur = r * 1.6;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);

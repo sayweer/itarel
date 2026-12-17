@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { LogoMark } from "@/components/brand";
 import { OpenCounter } from "@/components/open-counter";
 import { Starfield } from "@/components/horizon";
 import { OpenPanel } from "@/components/open-panel";
 import { Shell, ShellSkeleton } from "@/components/shell";
-import { SealMark } from "@/components/ui";
 import { isPolicyId } from "@/lib/config";
 import { describeCond, formatBytes, formatDate, ruleSummary, shortAddr } from "@/lib/format";
 import { dicts } from "@/lib/i18n";
@@ -74,7 +74,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
       <Starfield toward={[0.5, 0.3]} className="absolute top-0 left-0 -z-10 h-[560px] w-full [mask-image:linear-gradient(180deg,black_40%,transparent)]" />
       <article className="mx-auto max-w-[760px] pt-10 sm:pt-16">
         <p className="eyebrow rise flex items-center gap-2">
-          <SealMark className="h-6 w-auto" />
+          <LogoMark className="h-6 w-auto text-seal" />
           {t.lockedLabel}
         </p>
         <h1 className="rise mt-5 font-serif text-[clamp(2.6rem,6.4vw,4.5rem)] leading-[0.95] break-words text-balance [animation-delay:60ms]">
@@ -103,7 +103,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </dl>
 
-        <section className="sealed-paper rise mt-10 overflow-hidden rounded-[28px] shadow-[0_40px_100px_-50px_rgb(31_62_108/0.9)] [animation-delay:180ms]">
+        <section className="sealed-paper rise mt-10 overflow-hidden rounded-[28px] shadow-[0_40px_100px_-50px_rgb(39_61_105/0.9)] [animation-delay:180ms]">
           <div className="p-5 sm:p-7">
             <h2 className="eyebrow">{t.opensFor}</h2>
             <div className="mt-3 space-y-2">

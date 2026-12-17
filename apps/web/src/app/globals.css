@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 /*
-  Yön: koul.me'nin dili, itarel'in renkleriyle. Saf siyah zemin, beyaz metin, gri ikincil metin ve
-  tek vurgu: logodaki lacivert ile onun açık tonu. Kırmızı yalnızca logonun gözünde.
+  Yön: koul.me'nin dili, itarel'in yeni marka renkleriyle (~/Desktop/itarel-brand). Saf siyah zemin,
+  beyaz metin, gri ikincil metin ve tek vurgu: marka turuncusu. Markanın laciverti ikincil yüzey ve
+  "açıldı / doğrulandı" tonu.
   Başlıklar Schibsted Grotesk 800, sıkı; etiketler JetBrains Mono, büyük harf.
 */
 :root {
@@ -17,20 +18,22 @@
   --ink-3: #9a9a9a;
   --rule: #1f1f1f;
   --rule-strong: #2a2a2a;
-  --navy: #1f3e6c;
-  --navy-2: #2a4f86;
-  /* Birincil eylem: logonun lacivertinin parlak tonu (beyaz metinle 4.5:1 üstü). */
-  --seal: #3b6cc4;
-  --seal-hover: #4a7ad3;
+  --navy: #273d69;
+  --navy-2: #314b7e;
+  /* Birincil eylem: marka turuncusu (beyaz metinle 4.64:1); basılıyken kartın koyu turuncusu (5.72:1). */
+  --seal: #d53e0f;
+  --seal-hover: #bc360c;
   --seal-ink: #ffffff;
-  --seal-text: #8fb0ec;
-  --seal-soft: rgb(59 108 196 / 0.16);
-  /* "Açıldı / doğrulandı" da aynı mavi ailesinden. */
-  --ok: #8fb0ec;
-  --ok-ink: #b5cbf3;
-  --ok-soft: rgb(143 176 236 / 0.12);
-  --danger: #ff7a70;
-  --danger-soft: rgb(255 122 112 / 0.12);
+  /* Koyu zeminde turuncu metin: #1a1a1a üstünde bile 5.7:1. */
+  --seal-text: #f26b3f;
+  --seal-soft: rgb(213 62 15 / 0.16);
+  /* "Açıldı / doğrulandı": markanın lacivertinin açık tonu; turuncu ve hatadan ayrışsın diye. */
+  --ok: #9fb3da;
+  --ok-ink: #c5d1ea;
+  --ok-soft: rgb(159 179 218 / 0.12);
+  /* Hata: turuncudan ayrışsın diye pembeye kayık kırmızı. */
+  --danger: #ff5c7a;
+  --danger-soft: rgb(255 92 122 / 0.12);
 }
 
 @theme inline {

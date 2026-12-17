@@ -8,7 +8,8 @@ import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
 import { blobEnabled, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
-import { Button, CopyButton, ErrorLine, SealMark, Stamp } from "./ui";
+import { LogoMark } from "./brand";
+import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import { useWallet } from "./wallet";
 
 type CondType = Cond["type"];
@@ -434,7 +435,7 @@ function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text"
       <p className="eyebrow mb-3 px-1">{t.previewLabel}</p>
       <div className="sealed-paper overflow-hidden rounded-[28px] p-7">
         <p className="eyebrow flex items-center gap-2">
-          <SealMark className="h-5 w-auto" />
+          <LogoMark className="h-5 w-auto text-seal" />
           {t.lockedLabel}
         </p>
         <h3 className={`mt-4 font-serif text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.02] break-words ${note.trim() ? "" : "text-ink-3"}`}>
