@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { shortAddr } from "@/lib/format";
 import { dicts, LANG_COOKIE, type Lang } from "@/lib/i18n";
 import { Lockup } from "./brand";
+import { useNewOpens } from "./inbox";
 import { Spinner } from "./ui";
 import { useWallet } from "./wallet";
 
 export function Header({ lang }: { lang: Lang }) {
   const t = dicts[lang];
-  const { address, connecting, connect, disconnect } = useWallet();
+  const { address, connecting, connect } = useWallet();
+  // Linklerim sayfası kendi verisini yeniler ve görüldü işaretler; rozet orada sormaz.
+  const onLinks = usePathname() === "/links";
+  const fresh = useNewOpens(address, lang, !onLinks);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -28,7 +32,7 @@ export function Header({ lang }: { lang: Lang }) {
           {[
             ["/?tour=1", t.navHow],
             ["/app", t.navLock],
-            ["/app#trust", t.navTrust],
+            ...(address ? [["/links", t.navLinks]] : [["/app#trust", t.navTrust]]),
           ].map(([href, label]) => (
             <Link key={href} href={href} className={`${mono} rounded-full px-3.5 py-2 text-ink-3 transition-colors hover:text-ink`}>
               {label}
@@ -38,15 +42,19 @@ export function Header({ lang }: { lang: Lang }) {
         <div className="ml-auto flex items-center gap-2 md:ml-2">
           <LangSwitch lang={lang} />
           {address ? (
-            <button
-              type="button"
-              onClick={disconnect}
-              title={t.disconnect}
+            <Link
+              href="/links"
+              aria-label={`${t.navLinks}: ${shortAddr(address)}${fresh ? `, ${t.newOpens(fresh)}` : ""}`}
               className={`${mono} inline-flex h-11 items-center gap-2 rounded-full bg-paper-3 px-4 text-ink transition-colors hover:bg-rule`}
             >
               <span className="size-1.5 rounded-full bg-ok" aria-hidden />
               {shortAddr(address)}
-            </button>
+              {fresh > 0 && (
+                <span aria-hidden className="grid h-5 min-w-5 place-items-center rounded-full bg-seal px-1.5 text-[11px] font-bold text-seal-ink">
+                  {fresh > 99 ? "99+" : fresh}
+                </span>
+              )}
+            </Link>
           ) : (
             <button
               type="button"

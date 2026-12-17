@@ -27,6 +27,22 @@ export function formatDate(unix: number, lang: Lang, withTime = true): string {
   }).format(date) + (withTime ? " UTC" : "");
 }
 
+/** "4 dk önce" gibi göreli zaman (ms). */
+export function timeAgo(ms: number, lang: Lang, now = Date.now()): string {
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto", style: "short" });
+  const s = (ms - now) / 1000;
+  if (Math.abs(s) < 45) return rtf.format(0, "second");
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["minute", 60],
+    ["hour", 3600],
+    ["day", 86400],
+    ["month", 2_592_000],
+    ["year", 31_536_000],
+  ];
+  const [unit, size] = units.findLast(([, size]) => Math.abs(s) >= size) ?? units[0]!;
+  return rtf.format(Math.round(s / size), unit);
+}
+
 /** Taban birimdeki tam sayıyı ondalıklı metne çevirir (bigint hassasiyetiyle). */
 export function formatAmount(raw: bigint, decimals: number, lang: Lang): string {
   const base = 10n ** BigInt(decimals);

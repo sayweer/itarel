@@ -12,7 +12,7 @@ importers:
     dependencies:
       '@creit.tech/stellar-wallets-kit':
         specifier: ^2.8.0
-        version: 2.8.0(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(near-api-js@5.1.1)(react@19.3.1)(tslib@2.9.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+        version: 2.8.0(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(near-api-js@5.1.1)(react@19.3.1)(tslib@2.9.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@itarel/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
@@ -22,6 +22,9 @@ importers:
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0(debug@4.4.3)
+      '@upstash/redis':
+        specifier: ^1.41.1
+        version: 1.41.1
       '@vercel/blob':
         specifier: ^2.9.0
         version: 2.9.0
@@ -1787,6 +1790,9 @@ packages:
     resolution: {integrity: sha512-DpLMlAqlrk4zBVK3DiDjwKD0oq7pZNy+8BiIBRuByqb6dm5jsdoLMhIiyh/xR7+WejaW/1Ui+XgbgMNa4+zWJg==}
     cpu: [x64]
     os: [win32]
+
+  '@upstash/redis@1.41.1':
+    resolution: {integrity: sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w==}
 
   '@vercel/blob@2.9.0':
     resolution: {integrity: sha512-o+1CMRlT8/RvGo1aGkFv40F7v3MLdSOaVaIccepBXWrXgonKId3hHKSKGQ+iBDPoSe03crmHfhpHtTs0CCXiig==}
@@ -4276,7 +4282,7 @@ snapshots:
       - zod
     optional: true
 
-  '@creit.tech/stellar-wallets-kit@2.8.0(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(near-api-js@5.1.1)(react@19.3.1)(tslib@2.9.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@creit.tech/stellar-wallets-kit@2.8.0(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(near-api-js@5.1.1)(react@19.3.1)(tslib@2.9.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@albedo-link/intent': 0.12.0
       '@creit.tech/xbull-wallet-connect': 0.4.0
@@ -4287,15 +4293,15 @@ snapshots:
       '@lobstrco/signer-extension-api': 2.0.0
       '@metamask/connect-stellar': 0.3.0
       '@preact/signals': 2.9.0(preact@10.29.8)
-      '@reown/appkit': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@stellar/freighter-api': 6.0.0
       '@stellar/stellar-sdk': 17.5.0(debug@4.4.3)
       '@trezor/connect-web': 10.0.0-beta.1(bufferutil@4.2.0)(tslib@2.9.1)(utf-8-validate@6.1.0)
       '@twind/core': 1.1.3(typescript@5.9.3)
       '@twind/preset-autoprefix': 1.0.7(@twind/core@1.1.3(typescript@5.9.3))(typescript@5.9.3)
       '@twind/preset-tailwind': 1.1.4(@twind/core@1.1.3(typescript@5.9.3))(typescript@5.9.3)
-      '@walletconnect/sign-client': 2.23.0(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@walletconnect/types': 2.23.9(@vercel/blob@2.9.0)
+      '@walletconnect/sign-client': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/types': 2.23.9(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       htm: 3.1.1
       preact: 10.29.8
     transitivePeerDependencies:
@@ -4876,11 +4882,11 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@reown/appkit-controllers@1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@reown/appkit-controllers@1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
-      '@walletconnect/universal-provider': 2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/universal-provider': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       valtio: 2.1.7(@types/react@19.3.3)(react@19.3.1)
       viem: 2.58.10(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
     transitivePeerDependencies:
@@ -4912,12 +4918,12 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@reown/appkit-pay@1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@reown/appkit-pay@1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-ui': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-utils': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
+      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-ui': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-utils': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
       lit: 3.3.0
       valtio: 2.1.7(@types/react@19.3.3)(react@19.3.1)
     transitivePeerDependencies:
@@ -4962,13 +4968,13 @@ snapshots:
     dependencies:
       buffer: 6.0.3
 
-  '@reown/appkit-scaffold-ui@1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)':
+  '@reown/appkit-scaffold-ui@1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)':
     dependencies:
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-pay': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-ui': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-utils': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
+      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-pay': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-ui': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-utils': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       lit: 3.3.0
     transitivePeerDependencies:
@@ -5010,11 +5016,11 @@ snapshots:
       - valtio
       - zod
 
-  '@reown/appkit-ui@1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@reown/appkit-ui@1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@phosphor-icons/webcomponents': 2.1.5
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       lit: 3.3.0
       qrcode: 1.5.3
@@ -5047,15 +5053,15 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@reown/appkit-utils@1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)':
+  '@reown/appkit-utils@1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)':
     dependencies:
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@reown/appkit-polyfills': 1.8.21
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       '@wallet-standard/wallet': 1.1.0
       '@walletconnect/logger': 3.0.2
-      '@walletconnect/universal-provider': 2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/universal-provider': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       valtio: 2.1.7(@types/react@19.3.3)(react@19.3.1)
       viem: 2.58.10(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
     optionalDependencies:
@@ -5113,17 +5119,17 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@reown/appkit@1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@reown/appkit@1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-pay': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-controllers': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-pay': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@reown/appkit-polyfills': 1.8.21
-      '@reown/appkit-scaffold-ui': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
-      '@reown/appkit-ui': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@reown/appkit-utils': 1.8.21(@types/react@19.3.3)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
+      '@reown/appkit-scaffold-ui': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
+      '@reown/appkit-ui': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@reown/appkit-utils': 1.8.21(@types/react@19.3.3)(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(debug@4.4.3)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
-      '@walletconnect/universal-provider': 2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/universal-provider': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       bs58: 6.0.0
       semver: 7.7.2
       valtio: 2.1.7(@types/react@19.3.3)(react@19.3.1)
@@ -6259,6 +6265,10 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.13.0':
     optional: true
 
+  '@upstash/redis@1.41.1':
+    dependencies:
+      uncrypto: 0.1.3
+
   '@vercel/blob@2.9.0':
     dependencies:
       '@vercel/oidc': 3.8.10
@@ -6293,21 +6303,21 @@ snapshots:
     dependencies:
       '@wallet-standard/base': 1.1.1
 
-  '@walletconnect/core@2.23.0(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@walletconnect/core@2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-provider': 1.0.14
       '@walletconnect/jsonrpc-types': 1.0.4
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/jsonrpc-ws-connection': 1.0.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.0
       '@walletconnect/relay-api': 1.0.11
       '@walletconnect/relay-auth': 1.1.0
       '@walletconnect/safe-json': 1.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.23.0(@vercel/blob@2.9.0)
-      '@walletconnect/utils': 2.23.0(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
+      '@walletconnect/utils': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
       '@walletconnect/window-getters': 1.0.1
       es-toolkit: 1.39.3
       events: 3.3.0
@@ -6337,21 +6347,21 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@walletconnect/core@2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@walletconnect/core@2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-provider': 1.0.14
       '@walletconnect/jsonrpc-types': 1.0.4
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/jsonrpc-ws-connection': 1.0.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.2
       '@walletconnect/relay-api': 1.0.11
       '@walletconnect/relay-auth': 1.1.0
       '@walletconnect/safe-json': 1.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.23.7(@vercel/blob@2.9.0)
-      '@walletconnect/utils': 2.23.7(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
+      '@walletconnect/utils': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
       '@walletconnect/window-getters': 1.0.1
       es-toolkit: 1.44.0
       events: 3.3.0
@@ -6432,11 +6442,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@walletconnect/keyvaluestorage@1.1.1(@vercel/blob@2.9.0)':
+  '@walletconnect/keyvaluestorage@1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)':
     dependencies:
       '@walletconnect/safe-json': 1.0.2
       idb-keyval: 6.3.0
-      unstorage: 1.17.6(@vercel/blob@2.9.0)(idb-keyval@6.3.0)
+      unstorage: 1.17.6(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(idb-keyval@6.3.0)
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -6483,16 +6493,16 @@ snapshots:
     dependencies:
       tslib: 1.14.1
 
-  '@walletconnect/sign-client@2.23.0(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@walletconnect/sign-client@2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
-      '@walletconnect/core': 2.23.0(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/core': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/logger': 3.0.0
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.23.0(@vercel/blob@2.9.0)
-      '@walletconnect/utils': 2.23.0(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
+      '@walletconnect/utils': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
       events: 3.3.0
     transitivePeerDependencies:
       - '@azure/app-configuration'
@@ -6519,16 +6529,16 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@walletconnect/sign-client@2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@walletconnect/sign-client@2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
-      '@walletconnect/core': 2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/core': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/logger': 3.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.23.7(@vercel/blob@2.9.0)
-      '@walletconnect/utils': 2.23.7(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/types': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
+      '@walletconnect/utils': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
       events: 3.3.0
     transitivePeerDependencies:
       - '@azure/app-configuration'
@@ -6559,12 +6569,12 @@ snapshots:
     dependencies:
       tslib: 1.14.1
 
-  '@walletconnect/types@2.23.0(@vercel/blob@2.9.0)':
+  '@walletconnect/types@2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)':
     dependencies:
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-types': 1.0.4
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.0
       events: 3.3.0
     transitivePeerDependencies:
@@ -6588,12 +6598,12 @@ snapshots:
       - ioredis
       - uploadthing
 
-  '@walletconnect/types@2.23.7(@vercel/blob@2.9.0)':
+  '@walletconnect/types@2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)':
     dependencies:
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-types': 1.0.4
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.2
       events: 3.3.0
     transitivePeerDependencies:
@@ -6617,12 +6627,12 @@ snapshots:
       - ioredis
       - uploadthing
 
-  '@walletconnect/types@2.23.9(@vercel/blob@2.9.0)':
+  '@walletconnect/types@2.23.9(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)':
     dependencies:
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-types': 1.0.4
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.2
       events: 3.3.0
     transitivePeerDependencies:
@@ -6646,18 +6656,18 @@ snapshots:
       - ioredis
       - uploadthing
 
-  '@walletconnect/universal-provider@2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@walletconnect/universal-provider@2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@walletconnect/events': 1.0.1
       '@walletconnect/jsonrpc-http-connection': 1.0.8
       '@walletconnect/jsonrpc-provider': 1.0.14
       '@walletconnect/jsonrpc-types': 1.0.4
       '@walletconnect/jsonrpc-utils': 1.0.8
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.2
-      '@walletconnect/sign-client': 2.23.7(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
-      '@walletconnect/types': 2.23.7(@vercel/blob@2.9.0)
-      '@walletconnect/utils': 2.23.7(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
+      '@walletconnect/sign-client': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+      '@walletconnect/types': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
+      '@walletconnect/utils': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)
       es-toolkit: 1.44.0
       events: 3.3.0
     transitivePeerDependencies:
@@ -6686,7 +6696,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@walletconnect/utils@2.23.0(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)':
+  '@walletconnect/utils@2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@msgpack/msgpack': 3.1.2
       '@noble/ciphers': 1.3.0
@@ -6694,13 +6704,13 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
       '@walletconnect/jsonrpc-utils': 1.0.8
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.0
       '@walletconnect/relay-api': 1.0.11
       '@walletconnect/relay-auth': 1.1.0
       '@walletconnect/safe-json': 1.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.23.0(@vercel/blob@2.9.0)
+      '@walletconnect/types': 2.23.0(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/window-getters': 1.0.1
       '@walletconnect/window-metadata': 1.0.1
       blakejs: 1.2.1
@@ -6731,7 +6741,7 @@ snapshots:
       - uploadthing
       - zod
 
-  '@walletconnect/utils@2.23.7(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)':
+  '@walletconnect/utils@2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@msgpack/msgpack': 3.1.3
       '@noble/ciphers': 1.3.0
@@ -6739,13 +6749,13 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
       '@walletconnect/jsonrpc-utils': 1.0.8
-      '@walletconnect/keyvaluestorage': 1.1.1(@vercel/blob@2.9.0)
+      '@walletconnect/keyvaluestorage': 1.1.1(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/logger': 3.0.2
       '@walletconnect/relay-api': 1.0.11
       '@walletconnect/relay-auth': 1.1.0
       '@walletconnect/safe-json': 1.0.2
       '@walletconnect/time': 1.0.2
-      '@walletconnect/types': 2.23.7(@vercel/blob@2.9.0)
+      '@walletconnect/types': 2.23.7(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)
       '@walletconnect/window-getters': 1.0.1
       '@walletconnect/window-metadata': 1.0.1
       blakejs: 1.2.1
@@ -9005,7 +9015,7 @@ snapshots:
       '@unrs/resolver-binding-win32-ia32-msvc': 1.13.0
       '@unrs/resolver-binding-win32-x64-msvc': 1.13.0
 
-  unstorage@1.17.6(@vercel/blob@2.9.0)(idb-keyval@6.3.0):
+  unstorage@1.17.6(@upstash/redis@1.41.1)(@vercel/blob@2.9.0)(idb-keyval@6.3.0):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
@@ -9016,6 +9026,7 @@ snapshots:
       ofetch: 1.5.1
       ufo: 1.6.4
     optionalDependencies:
+      '@upstash/redis': 1.41.1
       '@vercel/blob': 2.9.0
       idb-keyval: 6.3.0
 
