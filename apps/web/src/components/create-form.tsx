@@ -8,6 +8,7 @@ import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
 import { blobEnabled, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
+import { track } from "@/lib/track";
 import { LogoMark } from "./brand";
 import { Guardian } from "./guardian";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
@@ -211,6 +212,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
         },
       });
       setDone(res.policyId);
+      track("lock_done");
     } catch (e) {
       console.error(e);
       setError(errorKey(e));

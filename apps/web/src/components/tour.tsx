@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { dicts, TOUR_COOKIE, type Lang } from "@/lib/i18n";
+import { track } from "@/lib/track";
 import { Lockup } from "./brand";
 import { Guardian } from "./guardian";
 import { LangSwitch } from "./header";
@@ -46,21 +47,30 @@ export function Tour({ lang }: { lang: Lang }) {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  useEffect(() => track("tour_view"), []);
+
   // Kapıya varan turu görmüş sayılır.
   useEffect(() => {
-    if (step === LAST) markSeen();
+    if (step !== LAST) return;
+    markSeen();
+    track("tour_gate");
   }, [step]);
+
+  const skip = useCallback(() => {
+    track("tour_skip");
+    go(LAST);
+  }, [go]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("input, textarea, select, [role=dialog]")) return;
       if (e.key === "ArrowRight") go(step + 1);
       else if (e.key === "ArrowLeft") go(step - 1);
-      else if (e.key === "Escape") go(LAST);
+      else if (e.key === "Escape" && step < LAST) skip();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, step]);
+  }, [go, skip, step]);
 
   const enter = async () => {
     markSeen();
@@ -100,7 +110,7 @@ export function Tour({ lang }: { lang: Lang }) {
           {step < LAST && (
             <button
               type="button"
-              onClick={() => go(LAST)}
+              onClick={skip}
               className="inline-flex h-11 items-center rounded-full px-4 font-mono text-[13px] uppercase tracking-[0.06em] text-ink transition-colors hover:bg-paper-3"
             >
               {tt.skip}

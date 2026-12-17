@@ -11,6 +11,10 @@ import { store } from "./store";
 
 export const K = {
   cursor: "idx:cursor",
+  /** Dizinin kapsadığı ilk an (ms): ilk senkronda RPC penceresinin başı. */
+  start: "idx:start",
+  /** hash: site adımı → sayı (lib/track) */
+  funnel: "funnel",
   lock: "idx:lock",
   /** hash: creator, at, note, removed */
   link: (id: string) => `link:${id}`,
@@ -72,7 +76,7 @@ export async function syncEvents(): Promise<void> {
     try {
       res = cursor
         ? await server.getEvents({ filters, cursor, limit: PAGE })
-        : await server.getEvents({ filters, startLedger: (await server.getHealth()).oldestLedger + 60, limit: PAGE });
+        : await fromOldest(server);
     } catch (e) {
       // İmleç RPC'nin penceresinden düştüyse (7 günden uzun ziyaretsiz kalındıysa) baştan.
       if (!cursor) throw e;
@@ -126,6 +130,17 @@ export async function syncEvents(): Promise<void> {
     cursor = res.cursor;
     if (caughtUp) break;
   }
+}
+
+/** İmleç yoksa: RPC'nin tuttuğu en eski ledger'dan (biraz içeriden) başla, başlangıcı yaz. */
+async function fromOldest(server: rpc.Server): Promise<rpc.Api.GetEventsResponse> {
+  const h = await server.getHealth();
+  const filters = [{ type: "contract" as const, contractIds: [itarelConfig.engineId] }];
+  const res = await server.getEvents({ filters, startLedger: h.oldestLedger + 60, limit: PAGE });
+  // RPC bu alanı döndürür ama SDK tipinde yok.
+  const oldestAt = Number((h as { oldestLedgerCloseTime?: string }).oldestLedgerCloseTime) * 1000;
+  await store!.set(K.start, oldestAt || Date.now(), { nx: true });
+  return res;
 }
 
 /**
@@ -220,4 +235,50 @@ export async function linksOf(owner: string): Promise<{ links: LinkRow[]; opens:
 /** Rozet için: `since` (ms) sonrasındaki açılış sayısı. Tek komut. */
 export async function newOpens(owner: string, since: number): Promise<number> {
   return store!.zcount(K.inbox(owner), `(${since}`, "+inf");
+}
+
+export interface Stats {
+  since: number | null;
+  created: number;
+  opened: number;
+  wallets: number;
+  creators: number;
+  openers: number;
+  days: { day: string; created: number; opened: number; active: number }[];
+  funnel: Record<string, number>;
+}
+
+/** Herkese açık istatistik: zincir olaylarından türeyen sayılar ve site hunisi. */
+export async function stats(days = 14): Promise<Stats> {
+  const s = store!;
+  const today = Date.now();
+  const list = Array.from({ length: days }, (_, i) => utcDay(today - (days - 1 - i) * 86_400_000));
+  const p = s.pipeline();
+  p.get(K.start);
+  p.hgetall(K.total);
+  p.pfcount(K.creators, K.openersAll);
+  p.pfcount(K.creators);
+  p.pfcount(K.openersAll);
+  p.hgetall(K.funnel);
+  for (const d of list) {
+    p.hgetall(K.day(d));
+    p.pfcount(K.activeOn(d));
+  }
+  const r = (await p.exec()) as unknown[];
+  const n = (v: unknown) => Number(v ?? 0) || 0;
+  const total = hash(r[1]);
+  const funnel = Object.fromEntries(Object.entries(hash(r[5])).map(([k, v]) => [k, n(v)]));
+  return {
+    since: r[0] ? n(r[0]) : null,
+    created: n(total.created),
+    opened: n(total.opened),
+    wallets: n(r[2]),
+    creators: n(r[3]),
+    openers: n(r[4]),
+    days: list.map((day, i) => {
+      const h = hash(r[6 + i * 2]);
+      return { day, created: n(h.created), opened: n(h.opened), active: n(r[7 + i * 2]) };
+    }),
+    funnel,
+  };
 }

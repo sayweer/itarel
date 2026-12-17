@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { connectWallet, disconnectWallet, onTapRequest, savedAddress, type TapRequest } from "@/lib/browser";
+import { track } from "@/lib/track";
 import { dicts, type Lang } from "@/lib/i18n";
 import { Button } from "./ui";
 
@@ -35,6 +36,7 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
     try {
       const a = await connectWallet();
       setAddress(a);
+      if (a) track("wallet_connect");
       return a;
     } catch {
       return null;

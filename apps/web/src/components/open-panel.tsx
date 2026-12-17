@@ -21,6 +21,7 @@ import {
 } from "@/lib/browser";
 import { describeCond, formatAmount, formatBytes, shortAddr, tokensInRule, type TokenMeta } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
+import { track } from "@/lib/track";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import { useWallet } from "./wallet";
 
@@ -146,9 +147,12 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
       const { content } = result;
       setRevealed(content);
       window.dispatchEvent(new CustomEvent("itarel:opened"));
+      if (who !== creator) track("open_done");
     } catch (e) {
       console.error(e);
-      setError(errorKey(e));
+      const key = errorKey(e);
+      setError(key);
+      if (key === "not_allowed") track("open_denied");
     } finally {
       setPhase("idle");
     }
@@ -285,6 +289,7 @@ function YourTurn({ lang }: { lang: Lang }) {
       </p>
       <Link
         href="/app"
+        onClick={() => track("turn_click")}
         className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-seal px-6 text-[0.9375rem] font-bold text-seal-ink transition-colors duration-150 hover:bg-seal-hover"
       >
         {t.turnCta}
