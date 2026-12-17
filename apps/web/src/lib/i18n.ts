@@ -49,6 +49,13 @@ const en = {
   addClause: "Another way in",
   removeCond: "Remove",
   creatorAlways: "You can open your own secrets regardless of the rule.",
+  templatesLabel: "Start from a template",
+  templates: {
+    wallets: { label: "Specific wallets", hint: "Only the addresses you list" },
+    holders: { label: "Token holders", hint: "Anyone holding at least 100 XLM; change the token and amount" },
+    capsule: { label: "Time capsule", hint: "Anyone, but only after a date (a week from now)" },
+    expiring: { label: "Wallets, for a week", hint: "Listed addresses, until a date (a week from now)" },
+  },
   condTypes: {
     anyOf: "Specific wallets",
     balance: "Holds a token",
@@ -237,6 +244,13 @@ const tr: Dict = {
   addClause: "Başka bir yol",
   removeCond: "Kaldır",
   creatorAlways: "Kendi sırlarını kuraldan bağımsız açabilirsin.",
+  templatesLabel: "Hazır şablonla başla",
+  templates: {
+    wallets: { label: "Belirli cüzdanlar", hint: "Yalnızca yazdığın adresler" },
+    holders: { label: "Token sahipleri", hint: "En az 100 XLM tutan herkes; token ve miktarı değiştirebilirsin" },
+    capsule: { label: "Zaman kapsülü", hint: "Herkes, ama yalnızca bir tarihten sonra (bir hafta sonra)" },
+    expiring: { label: "Bir haftalığına", hint: "Yazdığın adresler, bir tarihe kadar (bir hafta sonra)" },
+  },
   condTypes: {
     anyOf: "Belirli cüzdanlar",
     balance: "Token tutanlar",

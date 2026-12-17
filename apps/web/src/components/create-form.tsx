@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Cond, Rule } from "@itarel/sdk";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Asset, StrKey } from "@stellar/stellar-sdk";
 import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
-import { blobEnabled, MAX_BLOB_BYTES } from "@/lib/config";
+import { blobEnabled, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { LogoMark } from "./brand";
@@ -45,6 +45,26 @@ const draft = (type: CondType = "anyOf"): Draft => ({
 
 const isAccountOrContract = (s: string) => StrKey.isValidEd25519PublicKey(s) || StrKey.isValidContract(s);
 
+/** datetime-local alanının beklediği yerel saat biçimi: 2026-12-24T18:30 */
+function localInput(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+const WEEK = 7 * 24 * 60 * 60_000;
+
+/** Hazır kurallar: boş bir formdan çok, düzenlenecek bir başlangıç verir. */
+const TEMPLATES: Record<Template, () => Draft[][]> = {
+  wallets: () => [[draft("anyOf")]],
+  holders: () => [
+    [{ ...draft("balance"), token: Asset.native().contractId(itarelConfig.networkPassphrase), min: "100" }],
+  ],
+  capsule: () => [[{ ...draft("timeAfter"), date: localInput(Date.now() + WEEK) }]],
+  expiring: () => [[draft("anyOf"), { ...draft("timeBefore"), date: localInput(Date.now() + WEEK) }]],
+};
+type Template = "wallets" | "holders" | "capsule" | "expiring";
+
 type Phase = "idle" | "encrypt" | "sign" | "confirm" | "upload";
 
 export function CreateForm({ lang }: { lang: Lang }) {
@@ -58,6 +78,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<ErrorKey | null>(null);
   const [invalid, setInvalid] = useState<Set<number>>(new Set());
+  const [preset, setPreset] = useState<Template | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLElement>(null);
@@ -326,7 +347,28 @@ export function CreateForm({ lang }: { lang: Lang }) {
         <p aria-hidden className="eyebrow">
           <span className="text-seal-text">02</span> · {t.formWho}
         </p>
-        <div className="mt-3 space-y-3">
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t.templatesLabel}>
+          {(Object.keys(TEMPLATES) as Template[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={preset === k}
+              onClick={() => {
+                setClauses(TEMPLATES[k]());
+                setPreset(k);
+                setInvalid(new Set());
+                setError(null);
+              }}
+              className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] ${
+                preset === k ? "border-ink bg-ink text-paper" : "border-rule-strong hover:border-ink-3 hover:bg-rule"
+              }`}
+            >
+              {t.templates[k].label}
+            </button>
+          ))}
+        </div>
+        {preset && <p className="mt-2 text-sm text-ink-3">{t.templates[preset].hint}</p>}
+        <div className="mt-4 space-y-3">
           {clauses.map((clause, ci) => (
             <div key={clause[0]?.id ?? ci}>
               {ci > 0 && (
