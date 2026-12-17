@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { CondStatus } from "@itarel/sdk";
 import { itarelConfig } from "@/lib/config";
 import {
   activateAccount,
@@ -17,7 +19,7 @@ import {
   signTx,
   sponsorAddress,
 } from "@/lib/browser";
-import { formatBytes } from "@/lib/format";
+import { describeCond, formatAmount, formatBytes, shortAddr, tokensInRule, type TokenMeta } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import { useWallet } from "./wallet";
@@ -159,7 +161,7 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
     return (
       <div className="space-y-4">
         <Reveal lang={lang} content={revealed} />
-        {removeControl}
+        {isCreator ? removeControl : <YourTurn lang={lang} />}
       </div>
     );
   }
@@ -188,7 +190,105 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
           )}
         </div>
       </div>
+      {error === "not_allowed" && address && <RuleStatus key={address} lang={lang} policyId={policyId} caller={address} />}
       {removeControl}
+    </div>
+  );
+}
+
+/** Kural tutmadığında: her koşul bu cüzdan için tutuyor mu, tutmuyorsa neden. */
+function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; caller: string }) {
+  const t = dicts[lang];
+  const { connect } = useWallet();
+  const [state, setState] = useState<{ rule: CondStatus[][]; tokens: TokenMeta } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const c = await client();
+      const policy = await c.getPolicy(policyId);
+      if (!policy) return;
+      const [rule, metas] = await Promise.all([
+        c.explainRule(policy.rule, caller),
+        Promise.all(tokensInRule(policy.rule).map(async (tok) => [tok, await c.tokenInfo(tok)] as const)),
+      ]);
+      const tokens: TokenMeta = {};
+      for (const [tok, m] of metas) if (m) tokens[tok] = m;
+      if (alive) setState({ rule, tokens });
+    })().catch((e) => console.error(e));
+    return () => {
+      alive = false;
+    };
+  }, [policyId, caller]);
+
+  const why = (s: CondStatus): string | null => {
+    if (s.met) return null;
+    switch (s.cond.type) {
+      case "balance": {
+        const m = state?.tokens[s.cond.token];
+        return m ? t.whyHave(`${formatAmount(s.balance ?? 0n, m.decimals, lang)} ${m.symbol}`) : null;
+      }
+      case "anyOf":
+        return t.whyNotListed;
+      case "timeAfter":
+        return t.whyEarly;
+      case "timeBefore":
+        return t.whyLate;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="rise rounded-[20px] border border-rule bg-paper p-4 sm:p-5" aria-live="polite">
+      <p className="text-sm text-ink-2">{t.whyWallet(shortAddr(caller))}</p>
+      {!state ? (
+        <p className="mt-3 text-sm text-ink-3">{t.whyChecking}</p>
+      ) : (
+        <div className="mt-3 space-y-2">
+          {state.rule.map((clause, i) => (
+            <div key={i}>
+              {i > 0 && <p className="eyebrow my-2 text-center">{t.clauseOr}</p>}
+              <ul className="space-y-1.5 rounded-[16px] border border-rule bg-field px-4 py-3">
+                {clause.map((s, j) => (
+                  <li key={j} className="flex gap-2.5 leading-snug">
+                    <span aria-hidden className={`mt-px font-bold ${s.met ? "text-ok" : "text-danger"}`}>
+                      {s.met ? "✓" : "✕"}
+                    </span>
+                    <span>
+                      <span className="sr-only">{s.met ? t.whyMet : t.whyNotMet}: </span>
+                      {describeCond(s.cond, lang, state.tokens)}
+                      {why(s) && <span className="block text-sm text-ink-3">{why(s)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {state.rule.length > 1 && <p className="text-sm text-ink-3">{t.whyAnyPath}</p>}
+        </div>
+      )}
+      <Button variant="quiet" onClick={() => void connect()} className="-ml-3 mt-2">
+        {t.whyOther}
+      </Button>
+    </div>
+  );
+}
+
+/** Açtıktan sonra: okuyucuyu yazara çeviren tek adım. */
+function YourTurn({ lang }: { lang: Lang }) {
+  const t = dicts[lang];
+  return (
+    <div className="rise flex flex-col gap-4 rounded-[20px] border border-rule bg-paper p-5 sm:flex-row sm:items-center">
+      <p className="flex-1 text-ink-2">
+        <span className="font-semibold text-ink">{t.turnTitle}</span> {t.turnBody}
+      </p>
+      <Link
+        href="/app"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-seal px-6 text-[0.9375rem] font-bold text-seal-ink transition-colors duration-150 hover:bg-seal-hover"
+      >
+        {t.turnCta}
+      </Link>
     </div>
   );
 }
