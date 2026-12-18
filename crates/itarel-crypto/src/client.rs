@@ -143,8 +143,8 @@ pub fn encrypt<R: RngCore + CryptoRng>(
     id: &Identity,
     content: &Content,
 ) -> Result<(Vec<u8>, Vec<u8>), Error> {
-    let (header, mut dek) = new_envelope(rng, mpks, threshold, id)?;
     let mut plain = content.encode()?;
+    let (header, mut dek) = new_envelope(rng, mpks, threshold, id)?;
     let sealed = payload::seal(&dek, id, &plain, rng);
     plain.zeroize();
     dek.zeroize();
@@ -194,7 +194,7 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.s = Fr::from(0u64);
+        self.s.zeroize();
     }
 }
 
@@ -229,19 +229,38 @@ pub fn recover_dek(
         });
     }
     let u = G2Affine::deserialize_compressed(&header.u[..]).map_err(|_| Error::InvalidPoint)?;
-    let mut plain_shares = Vec::with_capacity(t);
-    for ks in shares.iter().take(t) {
+    // U sonsuzdaysa e(usk, U) = 1 olur: paylar sunucusuz açılır, kilit boşa düşer.
+    if u.is_zero() {
+        return Err(Error::InvalidPoint);
+    }
+    // Geçersiz ya da yinelenen paylar atlanır; ilk `t` geçerli pay yeter.
+    let mut plain_shares: Vec<(u8, [u8; 32])> = Vec::with_capacity(t);
+    let mut skipped = None;
+    for ks in shares {
+        if plain_shares.len() == t {
+            break;
+        }
         let i = ks.index as usize;
         if i >= header.n() || key_id(&ks.mpk) != header.key_ids[i] {
-            return Err(Error::InvalidShareIndex);
+            skipped = Some(Error::InvalidShareIndex);
+            continue;
         }
-        let mpk = parse_mpk(&ks.mpk)?;
-        if !verify_key_share(&ks.usk, id, &mpk) {
-            return Err(Error::InvalidKeyShare);
+        if plain_shares.iter().any(|(j, _)| *j == ks.index) {
+            continue;
+        }
+        let valid = parse_mpk(&ks.mpk).is_ok_and(|mpk| verify_key_share(&ks.usk, id, &mpk));
+        if !valid {
+            skipped = Some(Error::InvalidKeyShare);
+            continue;
         }
         let gt = Bls12_381::pairing(ks.usk, u);
         let k = share_key(&gt, &header.u, &ks.mpk, id, ks.index);
         plain_shares.push((ks.index, xor32(&header.enc_shares[i], &k)));
+    }
+    if plain_shares.len() < t {
+        let have = plain_shares.len();
+        plain_shares.zeroize();
+        return Err(skipped.unwrap_or(Error::NotEnoughShares { have, need: t }));
     }
     let dek = shamir::combine(&plain_shares);
     plain_shares.zeroize();

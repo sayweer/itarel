@@ -2,7 +2,7 @@
 //! uçtan uca akış.
 
 use crate::client::{self, KeyShare, Session};
-use crate::consts::{DST_ID, DST_POP, G1_COMPRESSED};
+use crate::consts::{DST_ID, DST_POP, G1_COMPRESSED, G2_COMPRESSED};
 use crate::header::Header;
 use crate::payload::Content;
 use crate::server::MasterKey;
@@ -167,6 +167,35 @@ fn share_with_wrong_index_is_rejected() {
     assert_eq!(
         client::decrypt(&header, &sealed, &id(7), &shares),
         Err(Error::InvalidShareIndex)
+    );
+}
+
+#[test]
+fn bad_share_is_skipped_when_enough_good_ones_remain() {
+    let c = committee(3);
+    let content = Content::text("x");
+    let (header, sealed) = client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &content).unwrap();
+    // İlk pay başka bir politika için türetilmiş; kalan ikisi geçerli.
+    let mut shares = fetch_shares(&c, &[0], &id(8));
+    shares.extend(fetch_shares(&c, &[1, 1, 2], &id(7)));
+    assert_eq!(
+        client::decrypt(&header, &sealed, &id(7), &shares).unwrap(),
+        content
+    );
+}
+
+#[test]
+fn header_with_u_at_infinity_is_rejected() {
+    let c = committee(3);
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
+    let mut h = Header::decode(&header).unwrap();
+    h.u = [0u8; G2_COMPRESSED];
+    h.u[0] = 0xc0; // sıkıştırılmış sonsuz nokta
+    let shares = fetch_shares(&c, &[0, 1], &id(7));
+    assert_eq!(
+        client::decrypt(&h.encode(), &sealed, &id(7), &shares),
+        Err(Error::InvalidPoint)
     );
 }
 
