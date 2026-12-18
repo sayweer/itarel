@@ -53,7 +53,7 @@ fi
 # shellcheck disable=SC1091
 source "$DEV/contracts.env"
 
-cat >"$ROOT/apps/web/.env.local" <<ENV
+(umask 077; cat >"$ROOT/apps/web/.env.local" <<ENV
 NEXT_PUBLIC_RPC_URL=$RPC
 NEXT_PUBLIC_NETWORK_PASSPHRASE="$PASS"
 NEXT_PUBLIC_ENGINE_ID=$ENGINE
@@ -62,6 +62,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ITAREL_SPONSOR_SECRET=$(stellar keys secret itarel-sponsor)
 ITAREL_SPONSOR_MAX_FEE=5000000
 ENV
+)
 chmod 600 "$ROOT/apps/web/.env.local"
 
 for i in 1 2 3; do
