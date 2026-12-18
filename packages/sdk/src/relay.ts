@@ -94,11 +94,14 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   // Sponsorun ödeyeceği tutar iç işlemin kaynak ücreti + dahil etme ücretidir; iç işlemin
   // ücret alanı düşük yazılarak tavan aşılamasın diye ikisi de denetlenir.
   const resource = resourceFeeOf(tx);
-  if (Number(tx.fee) > p.maxFee || resource + MAX_INCLUSION_FEE > p.maxFee) throw new RelayRejected("fee_too_high");
+  // Fee-bump iki işlem sayılır: `sponsor` dahil etme ücretini iki kez öder.
+  if (Number(tx.fee) > p.maxFee || resource + 2 * MAX_INCLUSION_FEE > p.maxFee) throw new RelayRejected("fee_too_high");
   if (Number(tx.fee) < resource) throw new RelayRejected("bad_fee");
+  if (Number(tx.fee) - resource > MAX_INCLUSION_FEE) throw new RelayRejected("inclusion_fee_too_high");
 
   const op = tx.operations[0]!;
   if (op.type !== "invokeHostFunction") throw new RelayRejected("not_contract_call");
+  if (op.source && op.source !== tx.source) throw new RelayRejected("bad_op_source");
   const fn = op.func;
   if (fn.type !== "hostFunctionTypeInvokeContract") throw new RelayRejected("not_contract_call");
   const call = fn.invokeContract;

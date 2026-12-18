@@ -339,6 +339,19 @@ export class Itarel {
     const entries = sim.result?.auth ?? [];
     if (entries.length !== 1) throw new ItarelError("unsafe_auth", "Beklenmeyen yetki girdisi.");
     this.checkAuth(entries);
+    // RPC'ye güvenilmez: imzalanacak girdi tam olarak bu `request` çağrısı olmalı. Yoksa
+    // kötü niyetli bir RPC aynı sözleşmenin başka bir fonksiyonunu (ör. `remove`) imzalatabilir.
+    const root = entries[0]!.rootInvocation.function;
+    const fn = root.type === "sorobanAuthorizedFunctionTypeContractFn" ? root.contractFn : null;
+    const want = requestArgs(policyId, caller, hex(sessionPk), clause);
+    if (
+      !fn ||
+      fn.functionName.toString() !== "request" ||
+      fn.args.length !== want.length ||
+      fn.args.some((a, i) => a.toXDR("base64") !== want[i]!.toXDR("base64"))
+    ) {
+      throw new ItarelError("unsafe_auth", "Beklenmeyen yetki girdisi.");
+    }
     const latest = await this.rpc.getLatestLedger();
     return { entry: entries[0]!, validUntil: latest.sequence + 60 };
   }
@@ -492,7 +505,10 @@ export class Itarel {
     caller: string,
     sessionPk: string,
   ): Promise<{ c1: string; c2: string }> {
+    if (!isServerUrl(s.url)) throw new ItarelError("bad_server", `${s.url}: geçersiz sunucu adresi`);
     for (let attempt = 0; attempt < 6; attempt++) {
+      // Ağ hatası, zaman aşımı ve 5xx geçicidir (soğuk başlangıç): Grant'in bedeli ödendi,
+      // tek bir takılma yüzünden sunucuyu eleme.
       const res = await fetch(`${s.url}/v1/key`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -501,7 +517,11 @@ export class Itarel {
         body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller, session_pk: sessionPk }),
         // Yanıt vermeyen tek sunucu açmayı sonsuza dek bekletmesin.
         signal: AbortSignal.timeout(15_000),
-      });
+      }).catch(() => null);
+      if (!res || res.status >= 500) {
+        await sleep(1000 + attempt * 500);
+        continue;
+      }
       if (res.ok) {
         const r = (await res.json()) as { key_id: string; c1: string; c2: string };
         // Aynı adreste başka anahtar çalışıyorsa payı kullanma: çözmeyi bozar.
@@ -509,7 +529,7 @@ export class Itarel {
         return r;
       }
       const err = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status);
-      if (err !== "no_grant" && err !== "rpc_unavailable") throw new ItarelError(err, `${s.url}: ${err}`);
+      if (err !== "no_grant") throw new ItarelError(err, `${s.url}: ${err}`);
       await sleep(1000 + attempt * 500);
     }
     throw new ItarelError("timeout", `${s.url}: Grant görülmedi`);
@@ -606,14 +626,22 @@ export class Itarel {
     sign: SignTx;
     submit?: Submit;
     uploadBlob?: UploadBlob;
+    /**
+     * Büyük içerikte, `create` imzalanmadan önce çağrılır. Yükleme için ayrıca bir cüzdan
+     * onayı gerekiyorsa burada alınmalı: `create` ödendikten sonra reddedilen bir onay,
+     * içeriği olmayan (açılamayan) bir politika bırakır.
+     */
+    authorizeUpload?: (ref: BlobRefInfo) => Promise<void>;
   }): Promise<{ policyId: string; txHash: string; prepared: PreparedLock }> {
     const p = await this.prepareLock(opts.creator, opts.content);
     const isBlob = p.sealed.length > MAX_INLINE;
     if (isBlob && !opts.uploadBlob) throw new ItarelError("blob", "Büyük içerik için uploadBlob gerekli.");
+    const ref = { policyId: p.policyId, sha256: hex(p.sha256), size: p.sealed.length };
     const txXdr = await this.buildCreateTx(opts.creator, p, opts.rule, opts.note ?? "");
+    if (isBlob) await opts.authorizeUpload?.(ref);
     const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.creator });
     const txHash = await (opts.submit ?? this.submitDirect)(signed);
-    if (isBlob) await opts.uploadBlob!({ policyId: p.policyId, sha256: hex(p.sha256), size: p.sealed.length }, p.sealed);
+    if (isBlob) await opts.uploadBlob!(ref, p.sealed);
     return { policyId: p.policyId, txHash, prepared: p };
   }
 
@@ -644,7 +672,8 @@ export class Itarel {
           return { cond, met: (await call(cond.token, "authorized", [who]).catch(() => false)) === true };
         case "role": {
           const r = await call(cond.contract, "has_role", [who, xdr.ScVal.scvSymbol(cond.role)]).catch(() => null);
-          return { cond, met: r !== null && r !== undefined };
+          // Sözleşme `Option<u32>` bekler; başka türde yanıt (ör. bool) sağlanmış sayılmaz.
+          return { cond, met: typeof r === "number" };
         }
       }
     };
@@ -675,6 +704,17 @@ export interface CondStatus {
   met: boolean;
   /** Yalnızca bakiye koşulunda: çağıranın şu anki bakiyesi. */
   balance?: bigint;
+}
+
+/** Kayıttaki adres zincirden gelir: yalnızca https (yerelde http), kimlik bilgisi yok. */
+function isServerUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.username || u.password) return false;
+    return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname));
+  } catch {
+    return false;
+  }
 }
 
 function toServer(s: Record<string, unknown>): KeyServer {

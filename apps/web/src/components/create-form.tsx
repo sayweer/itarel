@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import type { Cond, Rule } from "@itarel/sdk";
+import type { BlobRefInfo, Cond, Rule } from "@itarel/sdk";
 import { Asset, StrKey } from "@stellar/stellar-sdk";
-import { client, errorKey, signTx, uploadBlob } from "@/lib/browser";
+import { client, errorKey, signTx, signUploadChallenge, uploadBlob } from "@/lib/browser";
 import { blobEnabled, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
 import { formatBytes, parseAmount } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
@@ -156,6 +156,11 @@ export function CreateForm({ lang }: { lang: Lang }) {
           }
         }
       }
+      // Aynı yolda "şundan sonra" ile "şuna kadar" çakışıyorsa o yol hiç açılmaz.
+      const at = (type: "timeAfter" | "timeBefore") => out.flatMap((c) => (c.type === type ? [c.at] : []));
+      if (Math.max(...at("timeAfter")) >= Math.min(...at("timeBefore"))) {
+        for (const d of clause) if (d.type === "timeAfter" || d.type === "timeBefore") bad.add(d.id);
+      }
       if (out.length) rule.push(out);
     }
     setInvalid(bad);
@@ -170,17 +175,62 @@ export function CreateForm({ lang }: { lang: Lang }) {
     return rule;
   }
 
+  // Zincire yazılmış ama dosyası henüz yüklenememiş sır: yalnızca yükleme yeniden denenir.
+  const [stuck, setStuck] = useState<{ who: string; ref: BlobRefInfo; bytes: Uint8Array } | null>(null);
+  // `phase` render anındaki değerdir; çift tıklamayı o yakalayamaz.
+  const running = useRef(false);
+
+  // İmza sonrası sayfadan çıkmak, parası ödenmiş ama dosyası eksik bir sır bırakabilir.
+  const guard = phase === "confirm" || phase === "upload" || stuck !== null;
+  useEffect(() => {
+    if (!guard) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [guard]);
+
+  async function retryUpload() {
+    if (!stuck || running.current) return;
+    running.current = true;
+    setError(null);
+    try {
+      setPhase("sign");
+      const challenge = await signUploadChallenge(stuck.who, stuck.ref.policyId);
+      setPhase("upload");
+      await uploadBlob(stuck.ref, stuck.bytes, challenge);
+      setStuck(null);
+      setDone(stuck.ref.policyId);
+      track("lock_done");
+    } catch (e) {
+      console.error(e);
+      setError(errorKey(e));
+    } finally {
+      setPhase("idle");
+      running.current = false;
+    }
+  }
+
   async function submit() {
+    if (running.current) return;
+    running.current = true;
+    try {
+      await lockNow();
+    } finally {
+      running.current = false;
+    }
+  }
+
+  async function lockNow() {
     setError(null);
     let who = address;
     if (!who) {
       who = await connect();
       if (!who) return;
     }
-    if (phase !== "idle") return;
     let data: Uint8Array | null;
     try {
-      data = kind === "text" ? new TextEncoder().encode(text.trim()) : file ? new Uint8Array(await file.arrayBuffer()) : null;
+      // Metin olduğu gibi kilitlenir; baştaki ve sondaki boşluk da sırrın parçası olabilir.
+      data = kind === "text" ? (text.trim() ? new TextEncoder().encode(text) : null) : file ? new Uint8Array(await file.arrayBuffer()) : null;
     } catch {
       return setError("blob_failed");
     }
@@ -195,6 +245,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       const rule = await buildRule();
       if (!rule) return;
       const c = await client();
+      let challenge = "";
       const res = await c.lock({
         creator: who,
         content: { kind, name, mime, data },
@@ -206,9 +257,19 @@ export function CreateForm({ lang }: { lang: Lang }) {
           setPhase("confirm");
           return signed;
         },
+        // Yükleme onayı `create`ten önce alınır: sonradan reddedilirse ödeme boşa gitmesin.
+        authorizeUpload: async (ref) => {
+          setPhase("sign");
+          challenge = await signUploadChallenge(who, ref.policyId);
+        },
         uploadBlob: async (ref, bytes) => {
           setPhase("upload");
-          await uploadBlob(who, ref, bytes);
+          try {
+            await uploadBlob(ref, bytes, challenge);
+          } catch (e) {
+            setStuck({ who, ref, bytes });
+            throw e;
+          }
         },
       });
       setDone(res.policyId);
@@ -219,6 +280,21 @@ export function CreateForm({ lang }: { lang: Lang }) {
     } finally {
       setPhase("idle");
     }
+  }
+
+  if (stuck) {
+    return (
+      <section className="card mx-auto max-w-3xl p-7 sm:p-10" aria-live="polite">
+        <h2 className="font-serif text-4xl leading-[0.95] sm:text-5xl">{t.stuckTitle}</h2>
+        <p className="mt-3 max-w-[52ch] text-ink-2">{t.stuckBody}</p>
+        <div className="mt-7 flex flex-col gap-4 sm:flex-row sm:items-center">
+          <Button variant="primary" busy={phase !== "idle"} onClick={() => void retryUpload()} className="h-12 px-7">
+            {phase === "idle" ? t.stuckRetry : t.lockBusy[phase]}
+          </Button>
+          {error && <ErrorLine>{t.errors[error]}</ErrorLine>}
+        </div>
+      </section>
+    );
   }
 
   if (done) {
@@ -241,7 +317,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
         <h2 className="mt-4 max-w-[16ch] font-serif text-5xl leading-[0.95] sm:text-6xl">{t.doneTitle}</h2>
         <p className="mt-3 max-w-[48ch] text-ink-2">{t.doneBody}</p>
         <div className="mt-7 flex flex-col gap-2 sm:flex-row">
-          <input readOnly value={link} className="field font-mono text-sm" onFocus={(e) => e.currentTarget.select()} />
+          <input readOnly value={link} aria-label={t.viewLink} className="field font-mono text-sm" onFocus={(e) => e.currentTarget.select()} />
           <CopyButton text={link} label={t.copy} done={t.copied} />
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
@@ -428,7 +504,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
           maxLength={280}
           // Sözleşme sınırı 280 bayttır, karakter değil (ş, ğ gibi harfler iki bayt).
           onChange={(e) => {
-            if (new TextEncoder().encode(e.target.value).length <= 280) setNote(e.target.value);
+            // Sınırı aşan yapıştırma yok sayılmaz, sığan kısmı alınır.
+            let v = e.target.value;
+            while (new TextEncoder().encode(v).length > 280) v = [...v].slice(0, -1).join("");
+            setNote(v);
           }}
           placeholder={t.notePlaceholder}
           className="field mt-2"
@@ -575,6 +654,7 @@ function CondRow({
           value={d.addresses}
           onChange={(e) => onChange({ addresses: e.target.value })}
           placeholder={t.addressesPlaceholder}
+          aria-label={t.addressesPlaceholder}
           rows={3}
           className="field font-mono text-sm"
           aria-invalid={inv}
@@ -587,6 +667,7 @@ function CondRow({
             value={d.token}
             onChange={(e) => onChange({ token: e.target.value })}
             placeholder={t.tokenPlaceholder}
+            aria-label={t.tokenPlaceholder}
             className="field font-mono text-sm"
             aria-invalid={inv}
             spellCheck={false}
@@ -595,6 +676,7 @@ function CondRow({
             value={d.min}
             onChange={(e) => onChange({ min: e.target.value })}
             placeholder={t.minPlaceholder}
+            aria-label={t.minPlaceholder}
             inputMode="decimal"
             className="field tabular-nums"
             aria-invalid={inv}
@@ -606,6 +688,7 @@ function CondRow({
           value={d.token}
           onChange={(e) => onChange({ token: e.target.value })}
           placeholder={t.tokenPlaceholder}
+          aria-label={t.tokenPlaceholder}
           className="field font-mono text-sm"
           aria-invalid={inv}
           spellCheck={false}
@@ -617,6 +700,7 @@ function CondRow({
             value={d.contract}
             onChange={(e) => onChange({ contract: e.target.value })}
             placeholder={t.contractPlaceholder}
+            aria-label={t.contractPlaceholder}
             className="field font-mono text-sm"
             aria-invalid={inv}
             spellCheck={false}
@@ -625,6 +709,7 @@ function CondRow({
             value={d.role}
             onChange={(e) => onChange({ role: e.target.value })}
             placeholder={t.rolePlaceholder}
+            aria-label={t.rolePlaceholder}
             className="field"
             aria-invalid={inv}
           />
@@ -633,6 +718,7 @@ function CondRow({
       {(d.type === "timeAfter" || d.type === "timeBefore") && (
         <input
           type="datetime-local"
+          aria-label={t.condTypes[d.type]}
           value={d.date}
           onChange={(e) => onChange({ date: e.target.value })}
           className="field"

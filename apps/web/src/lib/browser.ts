@@ -293,17 +293,15 @@ export async function sponsorAddress(): Promise<string | null> {
 
 // ---------- blob ----------
 
-/** Yazar, cüzdanında gönderilemeyen bir yetki işlemi imzalar; sonra dosya yüklenir. */
-export async function uploadBlob(creator: string, ref: BlobRefInfo, data: Uint8Array): Promise<void> {
-  const [{ upload }, { buildUploadChallenge }] = await Promise.all([
-    import("@vercel/blob/client"),
-    import("@itarel/sdk"),
-  ]);
+/** Yükleme yetkisi: yazar, cüzdanında gönderilemeyen bir işlem imzalar (~15 dk geçerli). */
+export async function signUploadChallenge(creator: string, policyId: string): Promise<string> {
+  const { buildUploadChallenge } = await import("@itarel/sdk");
   const { networkPassphrase } = itarelConfig;
-  const challenge = await signTx(buildUploadChallenge(creator, ref.policyId, networkPassphrase), {
-    networkPassphrase,
-    address: creator,
-  });
+  return signTx(buildUploadChallenge(creator, policyId, networkPassphrase), { networkPassphrase, address: creator });
+}
+
+export async function uploadBlob(ref: BlobRefInfo, data: Uint8Array, challenge: string): Promise<void> {
+  const { upload } = await import("@vercel/blob/client");
   await upload(blobPath(ref.policyId), new Blob([data as BlobPart], { type: "application/octet-stream" }), {
     access: "public",
     handleUploadUrl: "/api/blob",

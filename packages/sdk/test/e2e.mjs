@@ -59,11 +59,26 @@ ok("yabancı açamadı");
 // 2. Blob yolu: 4 KB'den büyük dosya zincir dışında, özeti zincirde.
 const blobs = new Map();
 const file = randomBytes(MAX_INLINE * 3);
+const order = [];
 const lockedFile = await it.lock({
-  creator: creator.address, sign: creator.sign, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+  creator: creator.address, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+  sign: async (x) => { order.push("create"); return creator.sign(x); },
   content: { kind: "file", name: "rapor.bin", mime: "application/octet-stream", data: file },
-  uploadBlob: async (ref, data) => { blobs.set(ref.policyId, data); },
+  authorizeUpload: async () => { order.push("authorize"); },
+  uploadBlob: async (ref, data) => { order.push("upload"); blobs.set(ref.policyId, data); },
 });
+// Yükleme onayı ödemeden önce alınır: sonradan reddedilen onay ölü politika bırakmasın.
+assert.deepEqual(order, ["authorize", "create", "upload"]);
+// Onay reddedilirse hiçbir şey imzalanmaz, zincire hiçbir şey yazılmaz.
+let signedAnything = false;
+await assert.rejects(it.lock({
+  creator: creator.address, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+  sign: async (x) => { signedAnything = true; return creator.sign(x); },
+  content: { kind: "file", name: "rapor.bin", mime: "application/octet-stream", data: file },
+  authorizeUpload: async () => { throw new Error("reddedildi"); },
+  uploadBlob: async () => {},
+}), /reddedildi/);
+assert.equal(signedAnything, false);
 const pf = await it.getPolicy(lockedFile.policyId);
 assert.equal(pf.content.type, "blob");
 const got = await it.open({
