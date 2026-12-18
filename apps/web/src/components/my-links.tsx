@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { client, errorKey, signTx } from "@/lib/browser";
 import { shortAddr, timeAgo } from "@/lib/format";
-import { dicts, type Lang } from "@/lib/i18n";
+import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { Guardian } from "./guardian";
 import { lastSeen, markSeen, notifyEnabled, setNotify } from "./inbox";
-import { Button, CopyButton } from "./ui";
+import { Button, CopyButton, ErrorLine } from "./ui";
 import { useWallet } from "./wallet";
 
 interface LinkRow {
@@ -98,6 +99,21 @@ function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: t
   const freshBy = new Map<string, number>();
   for (const o of fresh) freshBy.set(o.id, (freshBy.get(o.id) ?? 0) + 1);
 
+  // Kayıtların zincirde ne zamana kadar yaşayacağı doğrudan RPC'den okunur (dizinde yok).
+  const [expiries, setExpiries] = useState<Record<string, number>>({});
+  const live = links.filter((l) => !l.removed).map((l) => l.id).join(",");
+  useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    void client()
+      .then((c) => c.expiries(live.split(",")))
+      .then((e) => alive && setExpiries(e))
+      .catch((e) => console.error(e));
+    return () => {
+      alive = false;
+    };
+  }, [live]);
+
   if (links.length === 0 && opens.length === 0) {
     return (
       <div className="card mt-8 flex flex-col items-start gap-5 p-7">
@@ -146,7 +162,14 @@ function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: t
 
       <ul className="mt-6 grid gap-4 md:grid-cols-2">
         {links.map((l) => (
-          <LinkCard key={l.id} lang={lang} link={l} fresh={freshBy.get(l.id) ?? 0} />
+          <LinkCard
+            key={l.id}
+            lang={lang}
+            link={l}
+            fresh={freshBy.get(l.id) ?? 0}
+            expiresAt={expiries[l.id]}
+            onExtended={(at) => setExpiries((e) => ({ ...e, [l.id]: at }))}
+          />
         ))}
       </ul>
       <p className="mt-6 max-w-[64ch] text-sm text-ink-3">{t.linksWindow}</p>
@@ -154,9 +177,53 @@ function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: t
   );
 }
 
-function LinkCard({ lang, link, fresh }: { lang: Lang; link: LinkRow; fresh: number }) {
+/** Kalan süre bu kadar günün altına inince uzatma önerilir. */
+const EXTEND_BELOW_DAYS = 60;
+const DAY_MS = 86_400_000;
+
+function LinkCard({
+  lang,
+  link,
+  fresh,
+  expiresAt,
+  onExtended,
+}: {
+  lang: Lang;
+  link: LinkRow;
+  fresh: number;
+  expiresAt?: number;
+  onExtended: (at: number) => void;
+}) {
   const t = dicts[lang];
+  const { address } = useWallet();
   const url = typeof window === "undefined" ? `/l/${link.id}` : `${window.location.origin}/l/${link.id}`;
+  const [now] = useState(() => Date.now());
+  const daysLeft = expiresAt === undefined ? null : Math.floor((expiresAt - now) / DAY_MS);
+  const [extending, setExtending] = useState(false);
+  const [extended, setExtended] = useState(false);
+  const [error, setError] = useState<ErrorKey | null>(null);
+
+  async function extend() {
+    if (!address || extending) return;
+    setExtending(true);
+    setError(null);
+    try {
+      const c = await client();
+      const signed = await signTx(await c.buildExtendTx(address, link.id), {
+        networkPassphrase: c.cfg.networkPassphrase,
+        address,
+      });
+      await c.submitDirect(signed);
+      const at = (await c.expiries([link.id]))[link.id];
+      if (at) onExtended(at);
+      setExtended(true);
+    } catch (e) {
+      console.error(e);
+      setError(errorKey(e));
+    } finally {
+      setExtending(false);
+    }
+  }
   return (
     <li className={`card flex flex-col p-6 ${link.removed ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-2">
@@ -175,6 +242,13 @@ function LinkCard({ lang, link, fresh }: { lang: Lang; link: LinkRow; fresh: num
         {t.openersCount(link.openers)}
         {link.lastOpen && <span className="text-ink-3"> · {t.lastOpenAt(timeAgo(link.lastOpen, lang))}</span>}
       </p>
+      {daysLeft !== null && !link.removed && (
+        <p className={`mt-1 text-sm ${daysLeft < EXTEND_BELOW_DAYS && !extended ? "text-danger" : "text-ink-3"}`} aria-live="polite">
+          {extended ? `${t.extended} ` : ""}
+          {t.livesFor(daysLeft)}
+        </p>
+      )}
+      {error && <ErrorLine>{t.errors[error]}</ErrorLine>}
       <div className="mt-5 flex flex-wrap gap-2 pt-1 sm:mt-auto sm:pt-5">
         <Link
           href={`/l/${link.id}`}
@@ -183,6 +257,11 @@ function LinkCard({ lang, link, fresh }: { lang: Lang; link: LinkRow; fresh: num
           {t.viewLink}
         </Link>
         {!link.removed && <CopyButton text={url} label={t.copy} done={t.copied} />}
+        {!link.removed && daysLeft !== null && daysLeft < EXTEND_BELOW_DAYS && !extended && (
+          <Button variant="secondary" busy={extending} onClick={() => void extend()} title={t.extendHint}>
+            {extending ? t.lockBusy.sign : t.extend}
+          </Button>
+        )}
       </div>
     </li>
   );

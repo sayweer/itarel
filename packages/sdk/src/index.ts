@@ -299,6 +299,38 @@ export class Itarel {
     return this.buildTx(creator, this.engine.call("remove", bytesVal(unhex(policyId))));
   }
 
+  /** Herkes bir politikanın zincirdeki ömrünü en uzun süreye uzatabilir; ücreti çağıran öder. */
+  buildExtendTx(caller: string, policyId: string): Promise<string> {
+    return this.buildTx(caller, this.engine.call("extend", bytesVal(unhex(policyId))));
+  }
+
+  /**
+   * Politika kayıtlarının zincirde yaklaşık ne zamana kadar yaşayacağı (ms). Süre dolunca
+   * kayıt arşivlenir ve sır `extend` çağrılana kadar açılamaz. Kaydı bulunmayan kimlik
+   * sonuçta yer almaz. Defter kapanışı ~5 sn sayılır; sonuç gün hassasiyetindedir.
+   */
+  async expiries(policyIds: string[]): Promise<Record<string, number>> {
+    if (policyIds.length === 0) return {};
+    const contract = new Address(this.cfg.engineId).toScAddress();
+    const keys = policyIds.map((id) =>
+      xdr.LedgerKey.contractData(
+        new xdr.LedgerKeyContractData({
+          contract,
+          key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Policy"), bytesVal(unhex(id))]),
+          durability: xdr.ContractDataDurability.persistent,
+        }),
+      ),
+    );
+    const byKey = new Map(keys.map((k, i) => [k.toXDR("base64"), policyIds[i]!]));
+    const res = await this.rpc.getLedgerEntries(...keys);
+    const out: Record<string, number> = {};
+    for (const e of res.entries) {
+      const id = byKey.get(e.key.toXDR("base64"));
+      if (id && e.liveUntilLedgerSeq) out[id] = Date.now() + (e.liveUntilLedgerSeq - res.latestLedger) * 5000;
+    }
+    return out;
+  }
+
   buildRequestTx(caller: string, policyId: string, sessionPk: Uint8Array, clause: number): Promise<string> {
     return this.buildTx(
       caller,

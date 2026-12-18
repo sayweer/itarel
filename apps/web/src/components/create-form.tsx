@@ -319,6 +319,15 @@ export function CreateForm({ lang }: { lang: Lang }) {
         <div className="mt-7 flex flex-col gap-2 sm:flex-row">
           <input readOnly value={link} aria-label={t.viewLink} className="field font-mono text-sm" onFocus={(e) => e.currentTarget.select()} />
           <CopyButton text={link} label={t.copy} done={t.copied} />
+          {typeof navigator.share === "function" && (
+            <Button
+              variant="secondary"
+              // Paylaşım penceresini kapatmak hata sayılmaz.
+              onClick={() => void navigator.share({ title: note.trim() || "itarel", url: link }).catch(() => undefined)}
+            >
+              {t.share}
+            </Button>
+          )}
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
           <Link
