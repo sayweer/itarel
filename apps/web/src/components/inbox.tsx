@@ -82,9 +82,14 @@ export function useNewOpens(address: string | null, lang: Lang, enabled = true):
 
 function show(lang: Lang, n: number, open: () => void) {
   const t = dicts[lang];
-  const note = new Notification(t.notifyTitle, { body: t.notifyBody(n), tag: "itarel-opens" });
-  note.onclick = () => {
-    window.focus();
-    open();
-  };
+  // Android Chrome'da `new Notification` hata atar (service worker ister); yoklama durmasın.
+  try {
+    const note = new Notification(t.notifyTitle, { body: t.notifyBody(n), tag: "itarel-opens" });
+    note.onclick = () => {
+      window.focus();
+      open();
+    };
+  } catch {
+    // Bildirim gösterilemiyor; rozet yine güncellenir.
+  }
 }

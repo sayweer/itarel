@@ -81,7 +81,7 @@ export function LangSwitch({ lang, className = "bg-paper-3 text-ink-3 hover:text
       type="button"
       onClick={() => {
         const next = lang === "tr" ? "en" : "tr";
-        document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+        document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
         router.refresh();
       }}
       lang={lang === "tr" ? "en" : "tr"}

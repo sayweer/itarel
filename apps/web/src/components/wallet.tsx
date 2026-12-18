@@ -38,7 +38,9 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
       setAddress(a);
       if (a) track("wallet_connect");
       return a;
-    } catch {
+    } catch (e) {
+      // Pencereyi kapatmak da buraya düşer; gerçek hatalar en azından konsolda görünsün.
+      console.error("wallet connect", e);
       return null;
     } finally {
       setConnecting(false);

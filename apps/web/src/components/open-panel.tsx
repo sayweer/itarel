@@ -205,13 +205,14 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
   const t = dicts[lang];
   const { connect } = useWallet();
   const [state, setState] = useState<{ rule: CondStatus[][]; tokens: TokenMeta } | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
       const c = await client();
       const policy = await c.getPolicy(policyId);
-      if (!policy) return;
+      if (!policy) return void (alive && setFailed(true));
       const [rule, metas] = await Promise.all([
         c.explainRule(policy.rule, caller),
         Promise.all(tokensInRule(policy.rule).map(async (tok) => [tok, await c.tokenInfo(tok)] as const)),
@@ -219,7 +220,10 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
       const tokens: TokenMeta = {};
       for (const [tok, m] of metas) if (m) tokens[tok] = m;
       if (alive) setState({ rule, tokens });
-    })().catch((e) => console.error(e));
+    })().catch((e) => {
+      console.error(e);
+      if (alive) setFailed(true);
+    });
     return () => {
       alive = false;
     };
@@ -247,7 +251,8 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
     <div className="rise rounded-[20px] border border-rule bg-paper p-4 sm:p-5" aria-live="polite">
       <p className="text-sm text-ink-2">{t.whyWallet(shortAddr(caller))}</p>
       {!state ? (
-        <p className="mt-3 text-sm text-ink-3">{t.whyChecking}</p>
+        // Koşullar okunamadıysa "kontrol ediliyor" sonsuza dek kalmasın.
+        !failed && <p className="mt-3 text-sm text-ink-3">{t.whyChecking}</p>
       ) : (
         <div className="mt-3 space-y-2">
           {state.rule.map((clause, i) => (

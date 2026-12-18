@@ -10,3 +10,8 @@ allowBuilds:
   bufferutil: false
   secp256k1: false
   utf-8-validate: false
+
+# Cüzdan kitinin dolaylı bağımlılıklarındaki bilinen açıklar; aynı ana sürümde yamalı olanlar.
+overrides:
+  "zod@>=4.0.0 <4.6.6": "^4.6.6"
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"

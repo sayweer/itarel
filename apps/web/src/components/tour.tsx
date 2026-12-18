@@ -21,7 +21,7 @@ const GROUNDS = ["orange", "cream", "navy", "black"] as const;
 const LAST = GROUNDS.length - 1;
 
 const markSeen = () => {
-  document.cookie = `${TOUR_COOKIE}=done; path=/; max-age=31536000; samesite=lax`;
+  document.cookie = `${TOUR_COOKIE}=done; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
 };
 
 export function Tour({ lang }: { lang: Lang }) {
