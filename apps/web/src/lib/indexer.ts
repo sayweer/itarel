@@ -38,6 +38,8 @@ const PAGE = 500;
 /** Olay yoksa RPC istek başına sınırlı bir aralık tarar; ilk senkron birkaç tur sürebilir. */
 const MAX_PAGES = 16;
 const INBOX_KEEP = 200;
+/** Bir senkronun en uzun süresi: isteği bekleten çağrı fonksiyon süresini aşmasın. */
+const MAX_SYNC_MS = 12_000;
 
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -60,73 +62,95 @@ function parse(e: rpc.Api.EventResponse): Ev | null {
 }
 
 /**
+ * Bir sayfanın yazımları, yalnızca imleç hâlâ okunduğu yerdeyse uygulanır. Böylece aynı
+ * sayfa iki kez işlenemez: kilit süresi dolup ikinci bir senkron başlasa da, istemci yanıtı
+ * kaybolan bir isteği yeniden gönderse de sayaçlar bir kez artar.
+ */
+const APPLY = `
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+for i = 2, #ARGV do redis.call(unpack(cjson.decode(ARGV[i]))) end
+return 1`;
+
+type Cmd = (string | number)[];
+const DAY_TTL_S = 90 * 86_400;
+
+/**
  * Son kalınan yerden yeni olayları okur ve dizine işler. Kilit aynı zamanda frendir:
  * en fazla SYNC_EVERY_S saniyede bir çalışır; o arada gelen istekler mevcut dizini okur.
- * Her sayfa tek bir MULTI ile yazılır, imleç de içinde: yarıda kalan senkron çift saymaz.
  */
 export async function syncEvents(): Promise<void> {
   if (!store || !itarelConfig.engineId) return;
   if ((await store.set(K.lock, 1, { nx: true, ex: SYNC_EVERY_S })) !== "OK") return;
   const server = reader().rpc;
   const filters = [{ type: "contract" as const, contractIds: [itarelConfig.engineId] }];
+  const started = Date.now();
   let cursor = await store.get<string>(K.cursor);
 
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < MAX_PAGES && Date.now() - started < MAX_SYNC_MS; page++) {
     let res: rpc.Api.GetEventsResponse;
     try {
       res = cursor
         ? await server.getEvents({ filters, cursor, limit: PAGE })
         : await fromOldest(server);
     } catch (e) {
-      // İmleç RPC'nin penceresinden düştüyse (7 günden uzun ziyaretsiz kalındıysa) baştan.
       if (!cursor) throw e;
-      console.warn("indexer: imleç geçersiz, pencerenin başından devam", e);
+      // Yalnızca imleç gerçekten RPC penceresinden düştüyse (7 günden uzun ziyaretsiz
+      // kalındıysa) baştan başla. Geçici bir RPC hatasında baştan başlamak, pencere
+      // içindeki her olayı yeniden sayardı.
+      const { oldestLedger } = await server.getHealth();
+      if (ledgerOf(cursor) >= oldestLedger) throw e;
+      console.warn("indexer: imleç pencerenin dışında, pencerenin başından devam");
+      await store.del(K.cursor);
       cursor = null;
       continue;
     }
     const events = res.events.map(parse).filter((e): e is Ev => e !== null);
     const caughtUp = res.events.length < PAGE && ledgerOf(res.cursor) >= res.latestLedger;
-    if (events.length === 0) {
-      await store.set(K.cursor, res.cursor);
-      cursor = res.cursor;
-      if (caughtUp) break;
-      continue;
-    }
-    const { creators, backfill } = await creatorsOf(events);
+    const { creators, backfill } = events.length ? await creatorsOf(events) : { creators: new Map(), backfill: [] };
 
-    const tx = store.multi();
+    const cmds: Cmd[] = [];
     // Pencereden önce oluşmuş ama şimdi açılan politikalar da yazarın listesine girsin.
     for (const p of backfill) {
-      tx.hset(K.link(p.id), { creator: p.creator, at: p.createdAt * 1000, note: p.note });
-      tx.zadd(K.links(p.creator), { score: p.createdAt * 1000, member: p.id });
+      cmds.push(["HSET", K.link(p.id), "creator", p.creator, "at", p.createdAt * 1000, "note", p.note]);
+      cmds.push(["ZADD", K.links(p.creator), p.createdAt * 1000, p.id]);
     }
+    const days = new Set<string>();
     for (const e of events) {
       const d = utcDay(e.at);
       if (e.kind === "created") {
-        tx.hset(K.link(e.id), { creator: e.who, at: e.at });
-        tx.zadd(K.links(e.who), { score: e.at, member: e.id });
-        tx.pfadd(K.creators, e.who);
-        tx.pfadd(K.activeOn(d), e.who);
-        tx.hincrby(K.day(d), "created", 1);
-        tx.hincrby(K.total, "created", 1);
+        days.add(d);
+        cmds.push(["HSET", K.link(e.id), "creator", e.who, "at", e.at]);
+        cmds.push(["ZADD", K.links(e.who), e.at, e.id]);
+        cmds.push(["PFADD", K.creators, e.who]);
+        cmds.push(["PFADD", K.activeOn(d), e.who]);
+        cmds.push(["HINCRBY", K.day(d), "created", 1]);
+        cmds.push(["HINCRBY", K.total, "created", 1]);
       } else if (e.kind === "opened") {
         const creator = creators.get(e.id);
         // Yazar her zaman açabilir; kendi açışı ne sayılır ne bildirilir.
         if (!creator || creator === e.who) continue;
-        tx.zadd(K.openers(e.id), { score: e.at, member: e.who });
-        tx.hset(K.link(e.id), { lastOpen: e.at });
-        tx.zadd(K.inbox(creator), { score: e.at, member: `${e.id}|${e.who}` });
-        tx.zremrangebyrank(K.inbox(creator), 0, -(INBOX_KEEP + 1));
-        tx.pfadd(K.openersAll, e.who);
-        tx.pfadd(K.activeOn(d), e.who);
-        tx.hincrby(K.day(d), "opened", 1);
-        tx.hincrby(K.total, "opened", 1);
+        days.add(d);
+        cmds.push(["ZADD", K.openers(e.id), e.at, e.who]);
+        cmds.push(["HSET", K.link(e.id), "lastOpen", e.at]);
+        cmds.push(["ZADD", K.inbox(creator), e.at, `${e.id}|${e.who}`]);
+        cmds.push(["ZREMRANGEBYRANK", K.inbox(creator), 0, -(INBOX_KEEP + 1)]);
+        cmds.push(["PFADD", K.openersAll, e.who]);
+        cmds.push(["PFADD", K.activeOn(d), e.who]);
+        cmds.push(["HINCRBY", K.day(d), "opened", 1]);
+        cmds.push(["HINCRBY", K.total, "opened", 1]);
       } else {
-        tx.hset(K.link(e.id), { removed: 1 });
+        cmds.push(["HSET", K.link(e.id), "removed", 1]);
       }
     }
-    tx.set(K.cursor, res.cursor);
-    await tx.exec();
+    // Günlük anahtarlar yalnızca son 14 gün için okunur; sonsuza dek birikmesin.
+    for (const d of days) {
+      cmds.push(["EXPIRE", K.day(d), DAY_TTL_S]);
+      cmds.push(["EXPIRE", K.activeOn(d), DAY_TTL_S]);
+    }
+    cmds.push(["SET", K.cursor, res.cursor]);
+    const applied = await store.eval(APPLY, [K.cursor], [cursor ?? "", ...cmds.map((c) => JSON.stringify(c.map(String)))]);
+    // Başka bir senkron bu sayfayı çoktan işlemiş: gerisini ona bırak.
+    if (applied !== 1) return;
     cursor = res.cursor;
     if (caughtUp) break;
   }

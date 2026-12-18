@@ -9,5 +9,6 @@ import { Redis } from "@upstash/redis";
  */
 export const store: Redis | null =
   process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
-    ? Redis.fromEnv({ automaticDeserialization: false })
+    ? // Varsayılan beş yeniden deneme, Redis yanıt vermediğinde isteği saniyelerce bekletir.
+      Redis.fromEnv({ automaticDeserialization: false, retry: { retries: 1, backoff: () => 150 } })
     : null;

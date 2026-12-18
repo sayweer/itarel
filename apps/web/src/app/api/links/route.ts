@@ -21,10 +21,15 @@ export async function GET(request: Request) {
   await syncEvents().catch((e) => console.error("indexer", e));
 
   const since = url.searchParams.get("since");
-  if (since !== null) {
-    const ms = Number(since);
-    if (!Number.isFinite(ms) || ms < 0) return Response.json({ error: "bad_since" }, { status: 400, headers });
-    return Response.json({ enabled: true, count: await newOpens(owner, ms) }, { headers });
+  try {
+    if (since !== null) {
+      const ms = Number(since);
+      if (!Number.isFinite(ms) || ms < 0) return Response.json({ error: "bad_since" }, { status: 400, headers });
+      return Response.json({ enabled: true, count: await newOpens(owner, ms) }, { headers });
+    }
+    return Response.json({ enabled: true, ...(await linksOf(owner)) }, { headers });
+  } catch (e) {
+    console.error("links", e);
+    return Response.json({ error: "unavailable" }, { status: 503, headers });
   }
-  return Response.json({ enabled: true, ...(await linksOf(owner)) }, { headers });
 }
