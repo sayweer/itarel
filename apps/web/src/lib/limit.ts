@@ -1,4 +1,5 @@
 import "server-only";
+import { store } from "./store";
 
 /**
  * Bellek içi kayan pencere sınırlayıcı. Vercel'de her sunucu örneği ayrı sayar ve
@@ -22,6 +23,47 @@ export function limiter(perWindow: number, windowMs: number) {
     }
     return false;
   };
+}
+
+const COUNT = `
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return n`;
+
+/**
+ * Sponsorun parasını koruyan sınırlar için: Redis bağlıysa sayaç bütün sunucu örneklerinde
+ * ortaktır ve yeniden başlatmada sıfırlanmaz (sabit pencere). Redis yoksa ya da yanıt
+ * vermiyorsa bellek içi sınırlayıcıya düşer.
+ */
+export function sharedLimiter(name: string, perWindow: number, windowMs: number) {
+  const local = limiter(perWindow, windowMs);
+  return async (key: string): Promise<boolean> => {
+    if (!store) return local(key);
+    try {
+      const bucket = `rl:${name}:${key}:${Math.floor(Date.now() / windowMs)}`;
+      const n = await store.eval(COUNT, [bucket], [String(Math.ceil(windowMs / 1000))]);
+      return Number(n) > perWindow;
+    } catch (e) {
+      console.error("limit", e);
+      return local(key);
+    }
+  };
+}
+
+/**
+ * JSON gövdeyi boyut sınırıyla okur; sınırı aşan ya da bozuk gövde için null. Başlık yalan
+ * söyleyebilir, o yüzden okunan metnin uzunluğu da denetlenir.
+ */
+export async function jsonBody<T>(request: Request, maxBytes = 20_000): Promise<T | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return null;
+  const text = await request.text().catch(() => "");
+  if (!text || text.length > maxBytes) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    return v && typeof v === "object" ? (v as T) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

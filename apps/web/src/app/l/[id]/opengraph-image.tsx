@@ -88,6 +88,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     ),
     {
       ...size,
+      // Her istek bir zincir okuması ve PNG çizimi; paylaşım botları kısa süre önbellekten alsın.
+      headers: { "cache-control": "public, max-age=300, s-maxage=300" },
       fonts: [
         { name: "Serif", data: await serif, style: "normal", weight: 400 },
         { name: "Mono", data: await mono, style: "normal", weight: 400 },

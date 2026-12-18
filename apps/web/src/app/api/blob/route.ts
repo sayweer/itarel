@@ -6,7 +6,7 @@ import { del } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { sha256, verifyUploadChallenge } from "@itarel/sdk";
 import { blobBaseUrl, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
-import { clientIp, limiter } from "@/lib/limit";
+import { clientIp, jsonBody, limiter } from "@/lib/limit";
 import { reader } from "@/lib/server";
 
 export const maxDuration = 60;
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return Response.json({ error: "blob_disabled" }, { status: 503 });
   }
-  const body = (await request.json().catch(() => null)) as HandleUploadBody | null;
+  const body = await jsonBody<HandleUploadBody>(request);
   if (!body) return Response.json({ error: "bad_json" }, { status: 400 });
   // Yükleme bitti bildirimi Vercel'den gelir (imzası handleUpload'da doğrulanır); istemci sınırına takılmasın.
   if (body.type !== "blob.upload-completed" && perIp(clientIp(request))) {

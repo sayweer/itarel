@@ -12,7 +12,7 @@ import {
   type SponsoredRequest,
 } from "@itarel/sdk";
 import { itarelConfig } from "@/lib/config";
-import { clientIp, envInt, limiter } from "@/lib/limit";
+import { clientIp, envInt, jsonBody, limiter, sharedLimiter } from "@/lib/limit";
 import { reader } from "@/lib/server";
 
 export const maxDuration = 60;
@@ -20,10 +20,10 @@ export const maxDuration = 60;
 const secret = process.env.ITAREL_SPONSOR_SECRET;
 const maxFee = envInt("ITAREL_SPONSOR_MAX_FEE", 1_000_000);
 const perIp = limiter(20, 60_000);
-const perSource = limiter(10, 60 * 60_000);
+const perSource = sharedLimiter("relay", 10, 60 * 60_000);
 // Toplam harcama freni: simülasyon yalnızca başarısız ve şişirilmiş işlemi eler.
-const daily = limiter(envInt("ITAREL_RELAY_DAILY", 2000), 24 * 60 * 60_000);
-const limited = (who: string) => perSource(who) || daily("all");
+const daily = sharedLimiter("relay-day", envInt("ITAREL_RELAY_DAILY", 2000), 24 * 60 * 60_000);
+const limited = async (who: string) => (await perSource(who)) || (await daily("all"));
 
 export async function GET() {
   // Adres gizli değil: istemci yetki girdisini bu kaynağa göre simüle eder.
@@ -35,8 +35,12 @@ export async function GET() {
  * istekler sıraya alınır; başka örnekle çakışma aşağıda sonuç beklenerek yakalanır.
  */
 let queue: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+/** Her istek sırayı bir ledger kapanışı kadar tutar; daha uzun kuyruk fonksiyon süresini aşar. */
+const MAX_WAITING = 6;
 function exclusive<T>(run: () => Promise<T>): Promise<T> {
-  const next = queue.then(run, run);
+  waiting++;
+  const next = queue.then(run, run).finally(() => waiting--);
   queue = next.catch(() => undefined);
   return next;
 }
@@ -58,16 +62,28 @@ async function sendSponsored(
   req: SponsoredRequest,
 ): Promise<Response> {
   const deadline = Date.now() + 40_000;
+  let lastHash: string | null = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     // Simülasyon yetki imzasını doğrular; kota ancak ondan sonra düşülür.
-    const tx = await buildSponsoredRequest(rpc, policy, key, req);
-    if (attempt === 0 && limited(req.caller)) return json({ error: "rate_limited" }, 429);
+    let tx: Awaited<ReturnType<typeof buildSponsoredRequest>>;
+    try {
+      tx = await buildSponsoredRequest(rpc, policy, key, req);
+    } catch (e) {
+      // Önceki deneme RPC'ye geç yansıyıp gerçekleşmiş olabilir: o zaman yetki imzası
+      // tüketilmiştir ve yeniden kurulum reddedilir. Hata demeden önce ona bak.
+      if (lastHash && e instanceof RelayRejected && (await rpc.getTransaction(lastHash)).status === "SUCCESS") {
+        return json({ hash: lastHash });
+      }
+      throw e;
+    }
+    if (attempt === 0 && (await limited(req.caller))) return json({ error: "rate_limited" }, 429);
     const sent = await rpc.sendTransaction(tx);
     if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
       // Sıra numarası az önce kullanılmış ya da ağ yoğun: kısa bekleyip yeniden kur.
       await sleep(1000 + Math.random() * 1500);
       continue;
     }
+    lastHash = sent.hash;
     while (Date.now() < deadline) {
       await sleep(1000);
       const got = await rpc.getTransaction(sent.hash);
@@ -91,10 +107,8 @@ export async function POST(request: Request) {
   if (!secret) return json({ error: "sponsor_disabled" }, 503);
   if (perIp(clientIp(request))) return json({ error: "rate_limited" }, 429);
 
-  const body = (await request.json().catch(() => null)) as ({ xdr?: unknown } & Partial<SponsoredRequest>) | null;
-  if (!body || typeof body !== "object" || JSON.stringify(body).length > 20_000) {
-    return json({ error: "bad_request" }, 400);
-  }
+  const body = await jsonBody<{ xdr?: unknown } & Partial<SponsoredRequest>>(request);
+  if (!body) return json({ error: "bad_request" }, 400);
   const policy = {
     engineId: itarelConfig.engineId,
     networkPassphrase: itarelConfig.networkPassphrase,
@@ -110,7 +124,7 @@ export async function POST(request: Request) {
       // gönderilen çöp istek o adresin kotasını tüketemez.
       const inner = validateRequestTx(body.xdr, policy);
       await vetBySimulation(rpc, inner);
-      if (limited(inner.source)) return json({ error: "rate_limited" }, 429);
+      if (await limited(inner.source)) return json({ error: "rate_limited" }, 429);
       const sent = await rpc.sendTransaction(sponsor(inner, key, policy.networkPassphrase));
       if (sent.status === "TRY_AGAIN_LATER") return json({ error: "sponsor_busy" }, 503);
       if (sent.status === "ERROR") return json({ error: "tx_rejected" }, 422);
@@ -122,6 +136,7 @@ export async function POST(request: Request) {
         typeof req.sessionPk !== "string" || typeof req.clause !== "number") {
       return json({ error: "bad_request" }, 400);
     }
+    if (waiting >= MAX_WAITING) return json({ error: "sponsor_busy" }, 503);
     return await exclusive(() => sendSponsored(rpc, policy, key, req));
   } catch (e) {
     if (e instanceof RelayRejected) return json({ error: e.message }, 400);

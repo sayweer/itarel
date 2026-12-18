@@ -6,7 +6,7 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { buildActivationTx } from "@itarel/sdk";
 import { isPolicyId, itarelConfig } from "@/lib/config";
-import { clientIp, envInt, limiter } from "@/lib/limit";
+import { clientIp, envInt, jsonBody, limiter, sharedLimiter } from "@/lib/limit";
 import { reader } from "@/lib/server";
 
 export const maxDuration = 30;
@@ -15,13 +15,13 @@ const secret = process.env.ITAREL_SPONSOR_SECRET;
 const probe = limiter(30, 60_000);
 // Sponsorun sıra numarası açma istekleriyle paylaşılır; çakışan etkinleştirme yeniden
 // denenebilsin diye birkaç hak bırakılır. Asıl fren günlük tavandır.
-const perIp = limiter(6, 60 * 60_000);
-const daily = limiter(envInt("ITAREL_ACTIVATE_DAILY", 200), 24 * 60 * 60_000);
+const perIp = sharedLimiter("activate", 6, 60 * 60_000);
+const daily = sharedLimiter("activate-day", envInt("ITAREL_ACTIVATE_DAILY", 200), 24 * 60 * 60_000);
 
 export async function POST(request: Request) {
   if (!secret) return Response.json({ error: "sponsor_disabled" }, { status: 503 });
   if (probe(clientIp(request))) return Response.json({ error: "rate_limited" }, { status: 429 });
-  const body = (await request.json().catch(() => null)) as { address?: unknown; policy?: unknown } | null;
+  const body = await jsonBody<{ address?: unknown; policy?: unknown }>(request, 1000);
   const address = body?.address;
   const policyId = body?.policy;
   if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) {
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   if ((await r.pickClause(policy, address).catch(() => null)) === null) {
     return Response.json({ error: "not_allowed" }, { status: 403 });
   }
-  if (perIp(clientIp(request)) || daily("all")) {
+  if ((await perIp(clientIp(request))) || (await daily("all"))) {
     return Response.json({ error: "rate_limited" }, { status: 429 });
   }
 
