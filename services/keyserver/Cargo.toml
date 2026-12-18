@@ -19,4 +19,5 @@ stellar-xdr = { version = "30", default-features = false, features = ["std", "ba
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal"] }
 tower-http = { version = "0.7.1", features = ["cors", "trace"] }
 tracing = "0.1.44"
+zeroize = "1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

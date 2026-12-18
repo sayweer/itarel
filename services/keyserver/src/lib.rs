@@ -8,6 +8,7 @@ pub mod chain;
 use anyhow::{bail, Context, Result};
 use itarel_crypto::server::MasterKey;
 use std::sync::Arc;
+use zeroize::Zeroize;
 
 fn env(name: &str) -> Result<String> {
     std::env::var(name).with_context(|| format!("{name} tanımlı değil"))
@@ -15,17 +16,24 @@ fn env(name: &str) -> Result<String> {
 
 /// `ITAREL_MSK` (hex) ya da `ITAREL_MSK_FILE` içindeki ana anahtar.
 pub fn load_msk() -> Result<MasterKey> {
-    let hex_str = match std::env::var("ITAREL_MSK") {
+    let mut hex_str = match std::env::var("ITAREL_MSK") {
         Ok(v) => v,
         Err(_) => {
             std::fs::read_to_string(env("ITAREL_MSK_FILE")?).context("ITAREL_MSK_FILE okunamadı")?
         }
     };
-    let bytes: [u8; 32] = hex::decode(hex_str.trim())
+    let decoded = hex::decode(hex_str.trim());
+    hex_str.zeroize();
+    let mut bytes: [u8; 32] = decoded
         .context("msk hex değil")?
         .try_into()
-        .map_err(|_| anyhow::anyhow!("msk 32 bayt olmalı"))?;
-    Ok(MasterKey::from_bytes(&bytes)?)
+        .map_err(|mut v: Vec<u8>| {
+            v.zeroize();
+            anyhow::anyhow!("msk 32 bayt olmalı")
+        })?;
+    let msk = MasterKey::from_bytes(&bytes);
+    bytes.zeroize();
+    Ok(msk?)
 }
 
 /// Sunucu durumunu ortam değişkenlerinden kurar (bkz. `main.rs` başlığı).

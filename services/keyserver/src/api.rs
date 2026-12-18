@@ -1,5 +1,5 @@
 use crate::chain::{self, Rpc, Verdict};
-use axum::extract::{ConnectInfo, State as AxState};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, State as AxState};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -57,6 +57,8 @@ pub fn router(state: Arc<State>) -> Router {
         .route("/health", get(|| async { "ok" }))
         .route("/v1/info", get(info))
         .route("/v1/key", post(key))
+        // İstek gövdesi birkaç yüz bayttır; varsayılan 2 MB sınırı gereksiz.
+        .layer(DefaultBodyLimit::max(4096))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }

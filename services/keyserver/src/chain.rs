@@ -138,6 +138,7 @@ impl Rpc {
     pub fn new(url: String) -> Self {
         let http = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("http istemcisi");
         Self { http, url }
@@ -172,10 +173,13 @@ impl Rpc {
             .post(&self.url)
             .json(&body)
             .send()
-            .await?
-            .error_for_status()?
+            .await
+            .and_then(|r| r.error_for_status())
+            // Ücretli RPC'ler anahtarı URL'de taşır; hata metnine girmesin.
+            .map_err(|e| e.without_url())?
             .json()
-            .await?;
+            .await
+            .map_err(|e| e.without_url())?;
         if let Some(e) = resp.error {
             bail!("RPC hatası: {e}");
         }
