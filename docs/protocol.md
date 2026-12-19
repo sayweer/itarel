@@ -91,7 +91,7 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
   - An upload token is issued only after the policy exists on chain, at most at the recorded size, and only to the creator. The creator proves this by signing a short-lived transaction that can never be submitted: its sequence number is 1, and it carries a `manageData("itarel-upload", policy id)` operation.
   - After the upload, when the storage provider reports the upload as complete, the server re-hashes the blob and deletes it if the digest does not match (the reader's own digest check is the guarantee; this only keeps junk out of storage). Readers check the digest too.
 - `remove` wipes the header, content, rule and note from the policy entry and makes `grant` return nothing, including for grants issued earlier. Ledger history is not erased: earlier values remain readable from archives.
-- `remove` in the web app: it then tries to delete the blob, after confirming the removal on chain.
+- After a removal is confirmed on chain, the web app tries to delete the blob.
 
 ## Trust model
 

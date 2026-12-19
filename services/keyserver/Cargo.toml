@@ -17,7 +17,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 stellar-xdr = { version = "30", default-features = false, features = ["std", "base64"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal"] }
-tower-http = { version = "0.7.1", features = ["cors", "trace"] }
+tower-http = { version = "0.7.1", features = ["cors", "timeout", "trace"] }
 tracing = "0.1.44"
 zeroize = "1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

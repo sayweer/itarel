@@ -14,6 +14,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
+use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 
 pub struct State {
     msk: MasterKey,
@@ -52,6 +53,8 @@ impl State {
     }
 }
 
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
 pub fn router(state: Arc<State>) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
@@ -59,6 +62,13 @@ pub fn router(state: Arc<State>) -> Router {
         .route("/v1/key", post(key))
         // İstek gövdesi birkaç yüz bayttır; varsayılan 2 MB sınırı gereksiz.
         .layer(DefaultBodyLimit::max(4096))
+        // Gövdesini ağır ağır gönderen ya da yanıtı asılı kalan istek bağlantıyı sonsuza
+        // dek tutmasın. RPC çağrısının kendi sınırı 10 sn'dir.
+        .layer(RequestBodyTimeoutLayer::new(REQUEST_TIMEOUT))
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::GATEWAY_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
