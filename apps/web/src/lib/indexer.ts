@@ -182,7 +182,9 @@ async function creatorsOf(events: Ev[]): Promise<{ creators: Map<string, string>
     unknown.map(async (id, i) => {
       const c = known[i];
       if (c) return void creators.set(id, c);
-      const p = await reader().getPolicy(id).catch(() => null);
+      // RPC hatası yutulmaz: yutulursa bu açılış hiç sayılmadan imleç ilerler. Hata
+      // senkronu durdurur, sayfa bir sonraki turda yeniden işlenir.
+      const p = await reader().getPolicy(id);
       if (!p) return;
       creators.set(id, p.creator);
       backfill.push(p);

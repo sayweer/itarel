@@ -24,6 +24,8 @@ const perSource = sharedLimiter("relay", 10, 60 * 60_000);
 // Toplam harcama freni: simülasyon yalnızca başarısız ve şişirilmiş işlemi eler.
 const daily = sharedLimiter("relay-day", envInt("ITAREL_RELAY_DAILY", 2000), 24 * 60 * 60_000);
 const limited = async (who: string) => (await perSource(who)) || (await daily("all"));
+/** Hak düşüldü ama sponsor hiçbir şey gönderemedi: okuyucunun hakkı yanmasın. */
+const refund = (who: string) => Promise.all([perSource.refund(who), daily.refund("all")]);
 
 export async function GET() {
   // Adres gizli değil: istemci yetki girdisini bu kaynağa göre simüle eder.
@@ -100,6 +102,7 @@ async function sendSponsored(
     }
     if (Date.now() >= deadline) return json({ hash: sent.hash });
   }
+  if (!lastHash) await refund(req.caller);
   return json({ error: "sponsor_busy" }, 503);
 }
 
@@ -126,8 +129,10 @@ export async function POST(request: Request) {
       await vetBySimulation(rpc, inner);
       if (await limited(inner.source)) return json({ error: "rate_limited" }, 429);
       const sent = await rpc.sendTransaction(sponsor(inner, key, policy.networkPassphrase));
-      if (sent.status === "TRY_AGAIN_LATER") return json({ error: "sponsor_busy" }, 503);
-      if (sent.status === "ERROR") return json({ error: "tx_rejected" }, 422);
+      if (sent.status === "TRY_AGAIN_LATER" || sent.status === "ERROR") {
+        await refund(inner.source);
+        return sent.status === "ERROR" ? json({ error: "tx_rejected" }, 422) : json({ error: "sponsor_busy" }, 503);
+      }
       return json({ hash: sent.hash });
     }
 

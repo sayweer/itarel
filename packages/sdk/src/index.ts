@@ -727,7 +727,10 @@ export class Itarel {
     return Promise.all(rule.map((clause) => Promise.all(clause.map(one))));
   }
 
-  /** Politika türünü okumadan token adını ve ondalık sayısını getirir (yoksa null). */
+  /**
+   * Token adını ve ondalık sayısını getirir. Adres bir token değilse null; ağ hatası ise
+   * fırlatır (çağıran "geçersiz token" ile "ulaşılamadı"yı ayırabilsin).
+   */
   async tokenInfo(token: string): Promise<{ symbol: string; decimals: number } | null> {
     // Yerel varlığın SAC'ı kendine "native" der. Adres karşılaştırılır, sembol değil:
     // başka bir token kendine "native" diyerek XLM gibi görünemesin.
@@ -740,8 +743,10 @@ export class Itarel {
       const symbol = String(scValToNative(sym)).replace(/[^\x21-\x7e]/g, "").slice(0, 12);
       if (!Number.isInteger(decimals) || decimals < 0 || decimals > 38 || !symbol) return null;
       return { symbol, decimals };
-    } catch {
-      return null;
+    } catch (e) {
+      // Simülasyon hatası: sözleşme yok ya da token arayüzünü sunmuyor.
+      if (e instanceof ItarelError) return null;
+      throw e;
     }
   }
 }

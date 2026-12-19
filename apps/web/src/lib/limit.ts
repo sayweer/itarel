@@ -34,20 +34,27 @@ return n`;
  * Sponsorun parasını koruyan sınırlar için: Redis bağlıysa sayaç bütün sunucu örneklerinde
  * ortaktır ve yeniden başlatmada sıfırlanmaz (sabit pencere). Redis yoksa ya da yanıt
  * vermiyorsa bellek içi sınırlayıcıya düşer.
+ *
+ * `refund`, sayılan ama karşılığı harcanmayan bir hakkı geri verir (ör. ağ işlemi kabul
+ * etmedi). Yalnızca Redis sayacında çalışır; bellek içi yedekte hak geri verilmez.
  */
 export function sharedLimiter(name: string, perWindow: number, windowMs: number) {
   const local = limiter(perWindow, windowMs);
-  return async (key: string): Promise<boolean> => {
+  const bucket = (key: string) => `rl:${name}:${key}:${Math.floor(Date.now() / windowMs)}`;
+  const hit = async (key: string): Promise<boolean> => {
     if (!store) return local(key);
     try {
-      const bucket = `rl:${name}:${key}:${Math.floor(Date.now() / windowMs)}`;
-      const n = await store.eval(COUNT, [bucket], [String(Math.ceil(windowMs / 1000))]);
+      const n = await store.eval(COUNT, [bucket(key)], [String(Math.ceil(windowMs / 1000))]);
       return Number(n) > perWindow;
     } catch (e) {
       console.error("limit", e);
       return local(key);
     }
   };
+  hit.refund = async (key: string): Promise<void> => {
+    await store?.decr(bucket(key)).catch((e) => console.error("limit", e));
+  };
+  return hit;
 }
 
 /**
