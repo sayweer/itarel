@@ -92,6 +92,14 @@ pub struct Updated {
     pub active: bool,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OperatorChanged {
+    #[topic]
+    pub id: u32,
+    pub operator: Address,
+}
+
 #[contract]
 pub struct Registry;
 
@@ -117,6 +125,8 @@ fn load(env: &Env, id: u32) -> Result<Server, Error> {
 }
 
 /// `https://` zorunlu; yerel geliştirme için yalnızca localhost'a `http://` izni.
+/// Adres boşluk, denetim karakteri, `@` (gömülü kimlik bilgisi) ya da `\` içeremez ve
+/// şemadan sonra bir harf ya da rakamla başlayan bir sunucu adı gelmelidir.
 fn check_url(url: &String) -> Result<(), Error> {
     let n = url.len();
     if !(MIN_URL..=MAX_URL).contains(&n) {
@@ -129,7 +139,13 @@ fn check_url(url: &String) -> Result<(), Error> {
     let local = |prefix: &[u8]| {
         s.starts_with(prefix) && matches!(s.get(prefix.len()), None | Some(b':') | Some(b'/'))
     };
-    let ok = s.starts_with(b"https://") || local(b"http://localhost") || local(b"http://127.0.0.1");
+    let clean = s
+        .iter()
+        .all(|c| c.is_ascii_graphic() && !matches!(c, b'@' | b'\\'));
+    let https = s
+        .strip_prefix(b"https://")
+        .is_some_and(|rest| rest.first().is_some_and(u8::is_ascii_alphanumeric));
+    let ok = clean && (https || local(b"http://localhost") || local(b"http://127.0.0.1"));
     if !ok {
         return Err(Error::InvalidUrl);
     }
@@ -144,7 +160,7 @@ fn is_infinity(first_byte: u8) -> bool {
 #[contractimpl]
 impl Registry {
     pub fn version(_env: Env) -> u32 {
-        1
+        2
     }
 
     pub fn key_id(env: Env, mpk: BytesN<192>) -> BytesN<32> {
@@ -224,6 +240,20 @@ impl Registry {
         save(&env, &s);
         bump(&env, &DataKey::ByKey(s.key_id.clone()));
         Updated { id, url, active }.publish(&env);
+        Ok(())
+    }
+
+    /// Kaydı yeni bir operatör adresine devreder (anahtar değişimi ya da çalınan hesap
+    /// için). Hem eski hem yeni operatör imzalar: kayıt istemeyen birine yüklenemez.
+    /// Sunucunun `mpk`'si ve `key_id`'si değişmez; eski şifre metinleri açılmaya devam eder.
+    pub fn set_operator(env: Env, id: u32, operator: Address) -> Result<(), Error> {
+        let mut s = load(&env, id)?;
+        s.operator.require_auth();
+        operator.require_auth();
+        s.operator = operator.clone();
+        save(&env, &s);
+        bump(&env, &DataKey::ByKey(s.key_id.clone()));
+        OperatorChanged { id, operator }.publish(&env);
         Ok(())
     }
 

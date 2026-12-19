@@ -50,7 +50,6 @@ pub struct Policy {
     pub note: String,
     pub created_at: u64,
     pub removed: bool,
-    pub opens: u32,
 }
 
 /// Kısa ömürlü açılış izni. Anahtar sunucuları yalnızca bunu okur.
@@ -68,6 +67,9 @@ pub struct Grant {
 pub enum DataKey {
     Policy(BytesN<32>),
     Grant(BytesN<32>, Address),
+    /// Açılış sayacı (`u32`). Politikadan ayrı durur: her açılış yalnızca bu küçük
+    /// kaydı yazar, kuralı ve içeriği taşıyan büyük kaydı değil.
+    Opens(BytesN<32>),
 }
 
 #[contracterror]

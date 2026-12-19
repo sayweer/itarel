@@ -233,5 +233,35 @@ fn header_size_for_two_of_three() {
     let c = committee(3);
     let (header, _) = client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     assert_eq!(header.len(), Header::encoded_len(3));
-    assert_eq!(header.len(), 294);
+    assert_eq!(header.len(), 326);
+}
+
+/// Yazar bir payı bozarak farklı sunucu alt kümelerinin farklı anahtar kurmasını
+/// sağlamaya çalışır. Bozuk payı kullanan alt küme taahhütte, kullanmayan alt küme
+/// başlığa bağlı mühürde durur: hiçbir okuyucu ikinci bir içerik göremez.
+#[test]
+fn inconsistent_shares_cannot_open_to_a_second_plaintext() {
+    let c = committee(3);
+    let (header, sealed) =
+        client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
+    let mut h = Header::decode(&header).unwrap();
+    h.enc_shares[2][0] ^= 1;
+    let forged = h.encode();
+    assert_eq!(
+        client::decrypt(&forged, &sealed, &id(7), &fetch_shares(&c, &[0, 2], &id(7))),
+        Err(Error::CommitMismatch)
+    );
+    assert_eq!(
+        client::decrypt(&forged, &sealed, &id(7), &fetch_shares(&c, &[0, 1], &id(7))),
+        Err(Error::DecryptFailed)
+    );
+}
+
+#[test]
+fn old_header_version_is_refused() {
+    let c = committee(3);
+    let (mut header, _) =
+        client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
+    header[3] = b'1';
+    assert_eq!(Header::decode(&header), Err(Error::InvalidHeader));
 }

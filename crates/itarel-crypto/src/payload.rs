@@ -2,20 +2,27 @@
 //!
 //! Düz metin (şifrelenmeden önce):
 //! ```text
-//! ver:u8=1 ‖ kind:u8 ‖ name_len:u16 BE ‖ name ‖ mime_len:u16 BE ‖ mime ‖ data
+//! ver:u8=2 ‖ kind:u8 ‖ name_len:u16 BE ‖ name ‖ mime_len:u16 BE ‖ mime
+//!   ‖ data_len:u32 BE ‖ data ‖ dolgu (sıfır baytlar)
 //! ```
-//! Dosya adı ve türü de şifreli kısımdadır; zincirde yalnızca boyut görünür.
+//! Dosya adı ve türü de şifreli kısımdadır; zincirde yalnızca boyut görünür. Metin,
+//! toplam uzunluk 64'ün katı olacak şekilde doldurulur: zincirdeki boyut mesajın tam
+//! uzunluğunu değil yalnızca 64 baytlık dilimini ele verir. Dosyalar doldurulmaz.
 //!
-//! Mühürlü biçim: `nonce:12 ‖ AES-GCM(dek, nonce, aad = kimlik, düz metin)`.
-//! Kimlik AAD olduğundan şifre metni başka bir politikaya taşınamaz.
+//! Mühürlü biçim: `nonce:12 ‖ AES-GCM(dek, nonce, aad, düz metin)`,
+//! `aad = kimlik ‖ sha256(başlık)`. Şifre metni başka bir politikaya da başka bir
+//! başlığa da taşınamaz.
 
 use crate::consts::{DEK_LEN, NONCE_LEN};
-use crate::{Error, Identity};
+use crate::consts::IDENTITY_LEN;
+use crate::{sha256, Error, Identity};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use rand_core::{CryptoRng, RngCore};
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
+/// Metin içeriği bu kadar baytın katına doldurulur.
+const TEXT_BLOCK: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -48,20 +55,28 @@ impl Content {
         if name.len() > u16::MAX as usize || mime.len() > u16::MAX as usize {
             return Err(Error::InvalidPayload);
         }
-        let mut out = Vec::with_capacity(6 + name.len() + mime.len() + self.data.len());
+        let data_len = u32::try_from(self.data.len()).map_err(|_| Error::InvalidPayload)?;
+        let len = 10 + name.len() + mime.len() + self.data.len();
+        let padded = match self.kind {
+            Kind::Text => len.div_ceil(TEXT_BLOCK) * TEXT_BLOCK,
+            Kind::File => len,
+        };
+        let mut out = Vec::with_capacity(padded);
         out.push(VERSION);
         out.push(self.kind as u8);
         out.extend_from_slice(&(name.len() as u16).to_be_bytes());
         out.extend_from_slice(name);
         out.extend_from_slice(&(mime.len() as u16).to_be_bytes());
         out.extend_from_slice(mime);
+        out.extend_from_slice(&data_len.to_be_bytes());
         out.extend_from_slice(&self.data);
+        out.resize(padded, 0);
         Ok(out)
     }
 
     pub fn decode(b: &[u8]) -> Result<Self, Error> {
         let err = Error::InvalidPayload;
-        if b.len() < 6 || b[0] != VERSION {
+        if b.len() < 10 || b[0] != VERSION {
             return Err(err);
         }
         let kind = match b[1] {
@@ -86,18 +101,35 @@ impl Content {
         };
         let name = field(&mut pos)?;
         let mime = field(&mut pos)?;
+        let rest = &b[pos..];
+        if rest.len() < 4 {
+            return Err(err);
+        }
+        let data_len = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
+        let (data, pad) = rest[4..].split_at_checked(data_len).ok_or(Error::InvalidPayload)?;
+        if pad.iter().any(|&x| x != 0) {
+            return Err(err);
+        }
         Ok(Self {
             kind,
             name,
             mime,
-            data: b[pos..].to_vec(),
+            data: data.to_vec(),
         })
     }
 }
 
+/// AES-GCM ek verisi: `kimlik ‖ sha256(başlık)`.
+pub fn aad(identity: &Identity, header: &[u8]) -> [u8; IDENTITY_LEN + 32] {
+    let mut out = [0u8; IDENTITY_LEN + 32];
+    out[..IDENTITY_LEN].copy_from_slice(identity.as_bytes());
+    out[IDENTITY_LEN..].copy_from_slice(&sha256(&[header]));
+    out
+}
+
 pub fn seal<R: RngCore + CryptoRng>(
     dek: &[u8; DEK_LEN],
-    identity: &Identity,
+    aad: &[u8],
     plaintext: &[u8],
     rng: &mut R,
 ) -> Result<Vec<u8>, Error> {
@@ -109,7 +141,7 @@ pub fn seal<R: RngCore + CryptoRng>(
             &Nonce::from(nonce),
             Payload {
                 msg: plaintext,
-                aad: identity.as_bytes(),
+                aad,
             },
         )
         .map_err(|_| Error::DecryptFailed)?;
@@ -119,7 +151,7 @@ pub fn seal<R: RngCore + CryptoRng>(
     Ok(out)
 }
 
-pub fn open(dek: &[u8; DEK_LEN], identity: &Identity, sealed: &[u8]) -> Result<Vec<u8>, Error> {
+pub fn open(dek: &[u8; DEK_LEN], aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, Error> {
     if sealed.len() < NONCE_LEN + 16 {
         return Err(Error::DecryptFailed);
     }
@@ -130,7 +162,7 @@ pub fn open(dek: &[u8; DEK_LEN], identity: &Identity, sealed: &[u8]) -> Result<V
             &Nonce::from(nonce),
             Payload {
                 msg: ct,
-                aad: identity.as_bytes(),
+                aad,
             },
         )
         .map_err(|_| Error::DecryptFailed)
@@ -155,6 +187,30 @@ mod tests {
     }
 
     #[test]
+    fn text_is_padded_to_blocks_and_files_are_not() {
+        for n in [0, 1, 17, 63, 64, 65, 500] {
+            let t = Content::text(&"a".repeat(n));
+            let enc = t.encode().unwrap();
+            assert_eq!(enc.len() % TEXT_BLOCK, 0, "n={n}");
+            assert_eq!(Content::decode(&enc).unwrap(), t);
+        }
+        // Aynı dilime düşen iki mesaj aynı uzunlukta görünür.
+        let len = |n: usize| Content::text(&"a".repeat(n)).encode().unwrap().len();
+        assert_eq!(len(1), len(20));
+        let f = Content {
+            kind: Kind::File,
+            name: "a".into(),
+            mime: "b".into(),
+            data: vec![0; 3],
+        };
+        assert_eq!(f.encode().unwrap().len(), 10 + 1 + 1 + 3);
+        // Sıfır olmayan dolgu reddedilir.
+        let mut bad = Content::text("x").encode().unwrap();
+        *bad.last_mut().unwrap() = 1;
+        assert!(Content::decode(&bad).is_err());
+    }
+
+    #[test]
     fn content_rejects_truncated() {
         let enc = Content::text("x").encode().unwrap();
         assert!(Content::decode(&enc[..4]).is_err());
@@ -167,10 +223,12 @@ mod tests {
     fn seal_open() {
         let id = Identity::new(&[1; 32], &[2; 32], &[3; 32]);
         let other = Identity::new(&[1; 32], &[2; 32], &[4; 32]);
+        let a = aad(&id, b"baslik");
         let dek = [5u8; DEK_LEN];
-        let sealed = seal(&dek, &id, b"sir", &mut OsRng).unwrap();
-        assert_eq!(open(&dek, &id, &sealed).unwrap(), b"sir");
-        assert!(open(&[6u8; DEK_LEN], &id, &sealed).is_err());
-        assert!(open(&dek, &other, &sealed).is_err());
+        let sealed = seal(&dek, &a, b"sir", &mut OsRng).unwrap();
+        assert_eq!(open(&dek, &a, &sealed).unwrap(), b"sir");
+        assert!(open(&[6u8; DEK_LEN], &a, &sealed).is_err());
+        assert!(open(&dek, &aad(&other, b"baslik"), &sealed).is_err());
+        assert!(open(&dek, &aad(&id, b"baska baslik"), &sealed).is_err());
     }
 }

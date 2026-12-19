@@ -29,6 +29,7 @@ export interface PolicyView {
   note: string;
   createdAt: number;
   removed: boolean;
+  /** Sayılan açılışlar (yazarın kendi açışları hariç); zincirde ayrı bir kayıtta durur. */
   opens: number;
 }
 
@@ -93,7 +94,7 @@ function condFromNative(v: NativeVariant): Cond {
 
 const bytes = (b: unknown) => Uint8Array.from(b as Uint8Array);
 
-export function policyFromScVal(id: string, v: xdr.ScVal): PolicyView {
+export function policyFromScVal(id: string, v: xdr.ScVal, opens: number): PolicyView {
   const n = scValToNative(v) as {
     creator: string;
     rule: NativeVariant[][];
@@ -102,7 +103,6 @@ export function policyFromScVal(id: string, v: xdr.ScVal): PolicyView {
     note: string;
     created_at: bigint;
     removed: boolean;
-    opens: number;
   };
   const [ckind, cval] = n.content;
   const content: ContentRef =
@@ -123,6 +123,6 @@ export function policyFromScVal(id: string, v: xdr.ScVal): PolicyView {
     note: typeof n.note === "string" ? n.note : new TextDecoder().decode(n.note as Uint8Array),
     createdAt: Number(n.created_at),
     removed: n.removed,
-    opens: Number(n.opens),
+    opens,
   };
 }

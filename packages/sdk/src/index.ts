@@ -203,14 +203,34 @@ export class Itarel {
     }
   }
 
+  private dataKey(variant: string, policyId: string): xdr.LedgerKey {
+    return xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(this.cfg.engineId).toScAddress(),
+        key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(variant), bytesVal(unhex(policyId))]),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    );
+  }
+
+  /**
+   * Politikayı ve açılış sayacını tek çağrıda, doğrudan defter kayıtlarından okur
+   * (simülasyon yok). Kayıt yoksa ya da ömrü dolmuşsa (arşive düşmüşse) null.
+   */
   async getPolicy(policyId: string): Promise<PolicyView | null> {
-    try {
-      const v = await this.simulate(this.engine, "get", [bytesVal(unhex(policyId))]);
-      return policyFromScVal(policyId, v);
-    } catch (e) {
-      if (e instanceof ItarelError && /Error\(Contract, #1\)/.test(e.message)) return null;
-      throw e;
+    const pKey = this.dataKey("Policy", policyId);
+    const res = await this.rpc.getLedgerEntries(pKey, this.dataKey("Opens", policyId));
+    const want = pKey.toXDR("base64");
+    let policy: xdr.ScVal | null = null;
+    let opens = 0;
+    for (const e of res.entries) {
+      if (e.liveUntilLedgerSeq !== undefined && e.liveUntilLedgerSeq < res.latestLedger) continue;
+      if (e.val.type !== "contractData") continue;
+      const val = e.val.contractData.val;
+      if (e.key.toXDR("base64") === want) policy = val;
+      else opens = Number(scValToNative(val));
     }
+    return policy ? policyFromScVal(policyId, policy, opens) : null;
   }
 
   /** Çağıranın sağladığı ilk cümlecik (yazar için 0). Hiçbiri sağlanmıyorsa null. */
@@ -223,7 +243,9 @@ export class Itarel {
         new Address(caller).toScVal(),
         xdr.ScVal.scvU32(i),
       ]).catch((e) => {
-        if (e instanceof ItarelError) return null;
+        // Yalnızca sözleşmenin kendi yanıtı "sağlanmadı" sayılır; başka bir simülasyon
+        // hatası (kaynak sınırı, arşivlenmiş kayıt) "bu cüzdan açamaz" diye gösterilmez.
+        if (e instanceof ItarelError && /Error\(Contract, #\d+\)/.test(e.message)) return null;
         throw e;
       });
       if (v && scValToNative(v) === true) return i;
@@ -306,21 +328,12 @@ export class Itarel {
 
   /**
    * Politika kayıtlarının zincirde yaklaşık ne zamana kadar yaşayacağı (ms). Süre dolunca
-   * kayıt arşivlenir ve sır `extend` çağrılana kadar açılamaz. Kaydı bulunmayan kimlik
+   * kayıt arşivlenir ve link açılamaz olur; `extend` süre dolmadan çağrılmalıdır. Kaydı bulunmayan kimlik
    * sonuçta yer almaz. Defter kapanışı ~5 sn sayılır; sonuç gün hassasiyetindedir.
    */
   async expiries(policyIds: string[]): Promise<Record<string, number>> {
     if (policyIds.length === 0) return {};
-    const contract = new Address(this.cfg.engineId).toScAddress();
-    const keys = policyIds.map((id) =>
-      xdr.LedgerKey.contractData(
-        new xdr.LedgerKeyContractData({
-          contract,
-          key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Policy"), bytesVal(unhex(id))]),
-          durability: xdr.ContractDataDurability.persistent,
-        }),
-      ),
-    );
+    const keys = policyIds.map((id) => this.dataKey("Policy", id));
     const byKey = new Map(keys.map((k, i) => [k.toXDR("base64"), policyIds[i]!]));
     const res = await this.rpc.getLedgerEntries(...keys);
     const out: Record<string, number> = {};
@@ -686,7 +699,9 @@ export class Itarel {
     const who = new Address(caller).toScVal();
     const call = async (contract: string, method: string, args: xdr.ScVal[]) =>
       scValToNative(await this.simulate(new Contract(contract), method, args)) as unknown;
-    const now = Date.now() / 1000;
+    // Sözleşme zamanı defterden okur; tarayıcı saati yanlışsa açıklama da yanlış olurdu.
+    const closed = Number((await this.rpc.getLatestLedger()).closeTime);
+    const now = Number.isFinite(closed) && closed > 0 ? closed : Date.now() / 1000;
     const one = async (cond: Cond): Promise<CondStatus> => {
       switch (cond.type) {
         case "timeAfter":

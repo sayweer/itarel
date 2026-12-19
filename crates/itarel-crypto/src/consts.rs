@@ -12,7 +12,9 @@ pub const IDENTITY_LEN: usize = 16 + 32 + 32 + 32;
 
 pub const KDF_DOMAIN: &[u8] = b"itarel/kdf/v1";
 pub const KEY_ID_DOMAIN: &[u8] = b"itarel/keyid/v1";
-pub const HEADER_MAGIC: &[u8; 4] = b"ITR1";
+/// DEK taahhüdünün alan ayırıcısı (başlık v2).
+pub const COMMIT_DOMAIN: &[u8] = b"itarel/commit/v2";
+pub const HEADER_MAGIC: &[u8; 4] = b"ITR2";
 
 pub const G1_COMPRESSED: usize = 48;
 pub const G1_UNCOMPRESSED: usize = 96;

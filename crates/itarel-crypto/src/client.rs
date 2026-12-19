@@ -3,7 +3,9 @@
 //!
 //! Burada uzun ömürlü bir sır tutulmaz. Oturum anahtarı tek kullanımlıktır.
 
-use crate::consts::{DEK_LEN, DST_ID, G1_COMPRESSED, G2_COMPRESSED, G2_UNCOMPRESSED, KDF_DOMAIN};
+use crate::consts::{
+    COMMIT_DOMAIN, DEK_LEN, DST_ID, G1_COMPRESSED, G2_COMPRESSED, G2_UNCOMPRESSED, KDF_DOMAIN,
+};
 use crate::header::Header;
 use crate::payload::{self, Content};
 use crate::{key_id, sha256, shamir, Error, Identity};
@@ -75,6 +77,11 @@ fn share_key(
     k
 }
 
+/// DEK'in başlığa yazılan taahhüdü. DEK 256 bit rastgele olduğundan özet onu ele vermez.
+fn commit(dek: &[u8; DEK_LEN], id: &Identity) -> [u8; 32] {
+    sha256(&[COMMIT_DOMAIN, dek, id.as_bytes()])
+}
+
 fn xor32(a: &[u8; 32], b: &[u8; 32]) -> [u8; 32] {
     let mut out = [0u8; 32];
     for i in 0..32 {
@@ -130,6 +137,7 @@ pub fn new_envelope<R: RngCore + CryptoRng>(
             key_ids,
             u,
             enc_shares,
+            commit: commit(&dek, id),
         },
         dek,
     ))
@@ -145,10 +153,11 @@ pub fn encrypt<R: RngCore + CryptoRng>(
 ) -> Result<(Vec<u8>, Vec<u8>), Error> {
     let mut plain = content.encode()?;
     let (header, mut dek) = new_envelope(rng, mpks, threshold, id)?;
-    let sealed = payload::seal(&dek, id, &plain, rng);
+    let header = header.encode();
+    let sealed = payload::seal(&dek, &payload::aad(id, &header), &plain, rng);
     plain.zeroize();
     dek.zeroize();
-    Ok((header.encode(), sealed?))
+    Ok((header, sealed?))
 }
 
 /// Tek kullanımlık oturum anahtarı. Açık kısmı `request` işlemiyle zincire
@@ -264,7 +273,14 @@ pub fn recover_dek(
     }
     let dek = shamir::combine(&plain_shares);
     plain_shares.zeroize();
-    dek
+    let mut dek = dek?;
+    // Sabit zamanlı karşılaştırma gerekmez: taahhüt herkese açık, DEK ise bu noktada
+    // zaten çağıranın elinde.
+    if commit(&dek, id) != header.commit {
+        dek.zeroize();
+        return Err(Error::CommitMismatch);
+    }
+    Ok(dek)
 }
 
 /// Başlık ve mühürlü içerikten düz içeriği çözer.
@@ -274,9 +290,9 @@ pub fn decrypt(
     id: &Identity,
     shares: &[KeyShare],
 ) -> Result<Content, Error> {
-    let header = Header::decode(header)?;
-    let mut dek = recover_dek(&header, id, shares)?;
-    let plain = payload::open(&dek, id, sealed);
+    let parsed = Header::decode(header)?;
+    let mut dek = recover_dek(&parsed, id, shares)?;
+    let plain = payload::open(&dek, &payload::aad(id, header), sealed);
     dek.zeroize();
     let mut plain = plain?;
     let content = Content::decode(&plain);

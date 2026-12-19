@@ -1,8 +1,13 @@
 //! Şifreli başlık: zincire yazılan anahtar materyali.
 //!
 //! ```text
-//! "ITR1" ‖ t:u8 ‖ n:u8 ‖ key_id[n]:32 ‖ U:96 (sıkıştırılmış G2) ‖ enc_share[n]:32
+//! "ITR2" ‖ t:u8 ‖ n:u8 ‖ key_id[n]:32 ‖ U:96 (sıkıştırılmış G2) ‖ enc_share[n]:32 ‖ commit:32
 //! ```
+//!
+//! `commit = sha256("itarel/commit/v2" ‖ DEK ‖ kimlik)`. Yazar payları birbiriyle tutarsız
+//! kurarsa farklı sunucu alt kümeleri farklı DEK verir; AES-GCM anahtara bağlayıcı
+//! olmadığından aynı şifre metni iki anahtarla iki ayrı içeriğe açılabilir. Taahhüt bunu
+//! kapatır: her okuyucu ya aynı DEK'i kurar ya da hiç açamaz.
 //!
 //! `key_id`, payın hangi sunucuya (hangi `mpk`'ye) ait olduğunu söyler.
 //! Sunucuların adresleri zincirdeki Registry'den `key_id` ile bulunur.
@@ -16,6 +21,7 @@ pub struct Header {
     pub key_ids: Vec<[u8; 32]>,
     pub u: [u8; G2_COMPRESSED],
     pub enc_shares: Vec<[u8; 32]>,
+    pub commit: [u8; 32],
 }
 
 impl Header {
@@ -24,7 +30,7 @@ impl Header {
     }
 
     pub fn encoded_len(n: usize) -> usize {
-        4 + 1 + 1 + n * 32 + G2_COMPRESSED + n * 32
+        4 + 1 + 1 + n * 32 + G2_COMPRESSED + n * 32 + 32
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -40,6 +46,7 @@ impl Header {
         for s in &self.enc_shares {
             out.extend_from_slice(s);
         }
+        out.extend_from_slice(&self.commit);
         out
     }
 
@@ -72,11 +79,13 @@ impl Header {
         u.copy_from_slice(&b[pos..pos + G2_COMPRESSED]);
         pos += G2_COMPRESSED;
         let enc_shares = (0..n).map(|_| take32(&mut pos)).collect();
+        let commit = take32(&mut pos);
         Ok(Self {
             threshold: t as u8,
             key_ids,
             u,
             enc_shares,
+            commit,
         })
     }
 }
@@ -91,6 +100,7 @@ mod tests {
             key_ids: (0..n).map(|i| [i as u8 + 1; 32]).collect(),
             u: [9; G2_COMPRESSED],
             enc_shares: (0..n).map(|i| [i as u8 + 100; 32]).collect(),
+            commit: [42; 32],
         }
     }
 

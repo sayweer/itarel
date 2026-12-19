@@ -105,6 +105,11 @@ fn url_rules() {
         "http://evil.example",
         "ftp://x.example",
         "https:/",
+        "https://",
+        "https:///path",
+        "https://user@ks.example",
+        "https://ks.example/a b",
+        "https://.example",
         "",
         "http://localhost.evil.example",
         "http://127.0.0.1.evil.example",
@@ -161,4 +166,42 @@ fn update_requires_operator() {
     reg.register(&op, &url(&env, "https://a.example"), &k.mpk, &k.pop);
     env.set_auths(&[]);
     reg.update(&0, &url(&env, "https://b.example"), &true);
+}
+
+#[test]
+fn operator_can_hand_the_record_over() {
+    let (env, reg) = setup();
+    let op = Address::generate(&env);
+    let next = Address::generate(&env);
+    let k = keys(&env, &op);
+    reg.register(&op, &url(&env, "https://a.example"), &k.mpk, &k.pop);
+    reg.set_operator(&0, &next);
+    let s = reg.get(&0);
+    assert_eq!(s.operator, next);
+    assert_eq!(s.key_id.to_array(), itarel_crypto::key_id(&k.mpk.to_array()));
+    assert_eq!(reg.try_set_operator(&9, &next), Err(Ok(Error::NotFound)));
+}
+
+#[test]
+#[should_panic]
+fn handing_over_requires_the_current_operator() {
+    let env = Env::default();
+    let id = env.register(Registry, ());
+    let reg = RegistryClient::new(&env, &id);
+    let op = Address::generate(&env);
+    let k = keys(&env, &op);
+    env.mock_all_auths();
+    reg.register(&op, &url(&env, "https://a.example"), &k.mpk, &k.pop);
+    let thief = Address::generate(&env);
+    // Yalnızca yeni adres imzalıyor; eski operatörün imzası yok.
+    env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+        address: &thief,
+        invoke: &soroban_sdk::testutils::MockAuthInvoke {
+            contract: &id,
+            fn_name: "set_operator",
+            args: soroban_sdk::vec![&env, soroban_sdk::IntoVal::into_val(&0u32, &env), soroban_sdk::IntoVal::into_val(&thief, &env)],
+            sub_invokes: &[],
+        },
+    }]);
+    reg.set_operator(&0, &thief);
 }

@@ -152,6 +152,6 @@ invoke "$ENGINE" itarel-deployer remove --id "$POLICY" >/dev/null
 CODE=$(fetch 1 "$READER")
 [[ "$CODE" == 410 ]] && ok "sunucu reddetti ($CODE)" || fail "beklenen 410, gelen $CODE"
 
-OPENS=$(invoke "$ENGINE" itarel-deployer get --id "$POLICY" | jq .opens)
+OPENS=$(invoke "$ENGINE" itarel-deployer opens --id "$POLICY")
 printf '\n\033[32;1mTüm adımlar geçti.\033[0m açılış sayacı: %s\n' "$OPENS"
 echo "ENGINE=$ENGINE REGISTRY=$REGISTRY"

@@ -1,6 +1,8 @@
-# itarel protocol, v1
+# itarel protocol, v2
 
 This document describes what the code does today, so the formats can be checked and reimplemented. If any constant changes, existing ciphertexts can no longer be opened, so a change means a new protocol version.
+
+Version 2 changed the header (`ITR2`, with a key commitment), the sealing AAD (now also bound to the header), the plaintext layout (explicit length, padded text) and the Engine (open counter in its own entry, `grant` refuses removed policies, `remove` also wipes the rule and note). Version 1 headers are refused; they were only ever used on testnet.
 
 ## Notation
 
@@ -18,6 +20,8 @@ This document describes what the code does today, so the formats can be checked 
 - `key_id = sha256("itarel/keyid/v1" ‖ mpk)`.
 - Proof of possession: `pop = msk·H_pop(mpk ‖ xdr(operator))`, where `H_pop` is hash-to-curve with DST `ITAREL-V1-POP-BLS12381G1_XMD:SHA-256_SSWU_RO_`.
 - The Registry accepts a server only if `e(pop, g2) = e(H_pop(mpk ‖ xdr(operator)), mpk)` holds, checked with `pairing_check` on chain. This stops someone registering a key they do not control, and because the proof names the operator address, a copied proof is useless to anyone else. Rogue-key attacks do not apply here, because keys are never aggregated.
+- A server URL must be `https://` followed by a host (plain `http://` only for `localhost` and `127.0.0.1`), with no whitespace, `@` or backslash. Clients check the URL again before using it.
+- `set_operator` hands a record to a new operator address; both the old and the new operator sign. The key and `key_id` never change.
 
 ## Identity
 
@@ -33,19 +37,22 @@ The contract computes the policy id when the policy is created, and clients comp
 With `n ≤ 8` servers and threshold `t`:
 
 1. Pick a random 32-byte DEK and seal the content.
-   - `sealed = nonce12 ‖ AES-256-GCM(DEK, nonce, plaintext, aad = identity)`
-   - `plaintext = 0x01 ‖ kind(0 text, 1 file) ‖ u16 len ‖ name ‖ u16 len ‖ mime ‖ data`, where lengths are big-endian and name/mime are UTF-8.
+   - `sealed = nonce12 ‖ AES-256-GCM(DEK, nonce, plaintext, aad = identity ‖ sha256(header))`. The header does not depend on the sealed content, so it is built first (steps 2 to 5).
+   - `plaintext = 0x02 ‖ kind(0 text, 1 file) ‖ u16 len ‖ name ‖ u16 len ‖ mime ‖ u32 len ‖ data ‖ zero padding`, where lengths are big-endian and name/mime are UTF-8. Text is padded so the plaintext length is a multiple of 64 bytes: the size visible on chain reveals a 64-byte bucket, not the exact message length. Files are not padded. A decoder rejects non-zero padding.
 2. Split the DEK with Shamir `t`-of-`n` over GF(256). Share `i` gets x coordinate `i+1`.
 3. Pick a random scalar `r`. Set `U = r·g2`, compressed to 96 bytes.
 4. For each server `i`:
    - `k_i = sha256("itarel/kdf/v1" ‖ GT(e(r·H(identity), mpk_i)) ‖ U ‖ mpk_i ‖ identity ‖ [i])`
    - `enc_share_i = share_i XOR k_i`
+5. `commit = sha256("itarel/commit/v2" ‖ DEK ‖ identity)`.
 
 ```
-header = "ITR1" ‖ t ‖ n ‖ key_id[0..n] (32 each) ‖ U (96) ‖ enc_share[0..n] (32 each)
+header = "ITR2" ‖ t ‖ n ‖ key_id[0..n] (32 each) ‖ U (96) ‖ enc_share[0..n] (32 each) ‖ commit (32)
 ```
 
-For 2-of-3 the header is 294 bytes.
+For 2-of-3 the header is 326 bytes.
+
+Why the commitment: AES-GCM is not key-committing, and nothing forces a creator to put all shares on one polynomial. Without it, a creator could craft shares so that different server subsets yield different DEKs, and a ciphertext that decrypts to a different plaintext under each. With it, every reader either recovers the one committed DEK or fails.
 
 `GT(·)` is the arkworks `PairingOutput::serialize_compressed` encoding of the Fq12 element: 576 bytes, coefficients in arkworks tower order, with each Fp in **little-endian**. This differs from the big-endian point encoding. Only clients hash it, so an implementation must reproduce exactly this layout.
 
@@ -55,11 +62,13 @@ For 2-of-3 the header is 294 bytes.
 2. The reader calls `Engine.request(policy, caller, S, clause)`.
    - The contract checks `caller.require_auth()` and evaluates rule clause `clause` for the caller. The creator always passes.
    - It then writes `Grant{session_pk: S, expires_ledger: now + 120}` into temporary storage under the key `(policy, caller)`.
+   - If the caller is not the creator and had no live grant, it increments the open counter (a separate `Opens(policy)` entry, so an open never rewrites the policy) and emits `Opened`. The number of `Opened` events equals the counter.
+   - `request` does not extend any entry's lifetime. Only `create` and `extend` do, for the policy and its counter together; whoever calls them pays the rent. A policy that is not extended within about 180 days is archived and can no longer be opened.
 3. The reader sends `POST /v1/key {engine, policy, caller}` to each server.
    - The server fetches the Policy and the Grant with one `getLedgerEntries` call. It refuses if the grant is missing, expired or removed. It does no simulation and keeps no state.
    - The server returns its share of the identity key `usk = msk·H(identity)`, ElGamal-encrypted to the session key in G1: `c1 = k·g1`, `c2 = usk + k·S`.
 4. The client recovers `usk = c2 − s·c1` and checks `e(usk, g2) = e(H(identity), mpk)` for each reply as soon as it arrives. Replies that fail the check, or whose `key_id` differs from the one in the header, are discarded. The client asks every committee server at once and decrypts once `t` valid shares are in, so one bad server cannot block opening.
-5. With `t` valid shares: `k_i` from `e(usk_i, U) = e(r·H(id), mpk_i)`, then each share, then the DEK, then the content.
+5. With `t` valid shares: `k_i` from `e(usk_i, U) = e(r·H(id), mpk_i)`, then each share, then the DEK. The client rejects a header whose `U` is the point at infinity, and rejects the DEK unless it matches `commit`. Then the content.
 
 The grant is bound to `S`, so a third party who replays the HTTP request gets ciphertext it cannot decrypt.
 
@@ -81,7 +90,8 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
 - Anything larger is stored as `Content::Blob{sha256, size}`. The bytes live at `b/<policy id>` in the web deployment's blob store.
   - An upload token is issued only after the policy exists on chain, at most at the recorded size, and only to the creator. The creator proves this by signing a short-lived transaction that can never be submitted: its sequence number is 1, and it carries a `manageData("itarel-upload", policy id)` operation.
   - After the upload, when the storage provider reports the upload as complete, the server re-hashes the blob and deletes it if the digest does not match (the reader's own digest check is the guarantee; this only keeps junk out of storage). Readers check the digest too.
-- `remove` wipes the header and content from storage. The web app then tries to delete the blob, after confirming the removal on chain.
+- `remove` wipes the header, content, rule and note from the policy entry and makes `grant` return nothing, including for grants issued earlier. Ledger history is not erased: earlier values remain readable from archives.
+- `remove` in the web app: it then tries to delete the blob, after confirming the removal on chain.
 
 ## Trust model
 
@@ -91,4 +101,6 @@ The parties are the client, the chain and any `t` of `n` key servers.
 - `t` colluding servers can derive the key for any identity, so they can read everything encrypted to them. Choosing the committee is therefore a trust decision.
 - The key servers trust the chain (through their RPC) to report grants faithfully. A server whose RPC lies can be tricked into releasing its share.
 - Openers can copy the plaintext, and removal cannot revoke what was already read.
+- The threshold is the creator's choice. The web app always uses a majority of the committee; a creator who picks `t = 1` through the SDK lets any single server read the content.
+- The on-chain size of a text reveals its length to within 64 bytes; a file's size is exact.
 - None of this has been audited.

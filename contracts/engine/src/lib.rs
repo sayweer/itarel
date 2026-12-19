@@ -5,6 +5,7 @@
 //!   kısa ömürlü bir `Grant` yazar. Anahtar sunucuları yalnızca Grant'i okur,
 //!   kuralı kendileri değerlendirmez: kuralı konsensüs zorlar.
 //! - `remove`: yazar sırrı kaldırır; sunucular artık anahtar vermez.
+//! - `extend`: herkes bir kaydın ömrünü uzatabilir.
 //!
 //! Sözleşme yükseltilemez, yöneticisi yoktur ve para tutmaz.
 
@@ -76,9 +77,11 @@ fn store(env: &Env, id: &BytesN<32>, p: &Policy) {
 /// (`scripts/keepalive.sh`).
 fn renew(env: &Env, id: &BytesN<32>) {
     let max = env.storage().max_ttl();
-    env.storage()
-        .persistent()
-        .extend_ttl(&DataKey::Policy(id.clone()), max, max);
+    let store = env.storage().persistent();
+    store.extend_ttl(&DataKey::Policy(id.clone()), max, max);
+    // Sayaç politikayla birlikte yaşar: yoksa arşive düşer ve bir sonraki açılış
+    // onu geri yüklemek zorunda kalır.
+    store.extend_ttl(&DataKey::Opens(id.clone()), max, max);
 }
 
 fn validate_content(header: &Bytes, content: &Content, note: &String) -> Result<(), Error> {
@@ -96,7 +99,7 @@ fn validate_content(header: &Bytes, content: &Content, note: &String) -> Result<
 #[contractimpl]
 impl Engine {
     pub fn version(_env: Env) -> u32 {
-        1
+        2
     }
 
     /// Politika kimliği: `sha256("itarel/policy/v1" ‖ xdr(creator) ‖ salt)`.
@@ -133,9 +136,11 @@ impl Engine {
             note,
             created_at: env.ledger().timestamp(),
             removed: false,
-            opens: 0,
         };
         store(&env, &id, &p);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Opens(id.clone()), &0u32);
         renew(&env, &id);
         Created {
             id: id.clone(),
@@ -146,7 +151,9 @@ impl Engine {
     }
 
     /// Kuralı değerlendirir ve sağlanıyorsa Grant yazar. Yazar her zaman açabilir.
-    /// Aynı okuyucunun geçerli bir Grant'i varken yeniden istemesi sayacı artırmaz.
+    /// Aynı okuyucunun geçerli bir Grant'i varken yeniden istemesi sayılmaz; yazarın
+    /// kendi açışı da sayılmaz. `Opened` olayı yalnızca sayılan açılışlarda yayımlanır,
+    /// yani olay sayısı sayaçla aynıdır.
     pub fn request(
         env: Env,
         id: BytesN<32>,
@@ -155,7 +162,7 @@ impl Engine {
         clause: u32,
     ) -> Result<Grant, Error> {
         caller.require_auth();
-        let mut p = load(&env, &id)?;
+        let p = load(&env, &id)?;
         if p.removed {
             return Err(Error::Removed);
         }
@@ -177,10 +184,13 @@ impl Engine {
         temp.extend_ttl(&gkey, GRANT_LEDGERS, GRANT_LEDGERS);
 
         if fresh && caller != p.creator {
-            p.opens = p.opens.saturating_add(1);
-            store(&env, &id, &p);
+            let okey = DataKey::Opens(id.clone());
+            let n: u32 = env.storage().persistent().get(&okey).unwrap_or(0);
+            env.storage()
+                .persistent()
+                .set(&okey, &n.saturating_add(1));
+            Opened { id, caller }.publish(&env);
         }
-        Opened { id, caller }.publish(&env);
         Ok(grant)
     }
 
@@ -194,19 +204,33 @@ impl Engine {
         Ok(caller == p.creator || rule::clause_holds(&env, &caller, &p.rule, clause)?)
     }
 
+    /// Geçerli izin. Kaldırılmış ya da olmayan bir politika için izin yoktur: `remove`
+    /// daha önce verilmiş izinleri de geçersiz kılar.
     pub fn grant(env: Env, id: BytesN<32>, caller: Address) -> Option<Grant> {
+        if load(&env, &id).map_or(true, |p| p.removed) {
+            return None;
+        }
         env.storage()
             .temporary()
             .get::<_, Grant>(&DataKey::Grant(id, caller))
             .filter(|g| g.expires_ledger >= env.ledger().sequence())
     }
 
+    /// Kaç ayrı açılış sayıldı (yazarın kendi açışları hariç).
+    pub fn opens(env: Env, id: BytesN<32>) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Opens(id))
+            .unwrap_or(0)
+    }
+
     pub fn get(env: Env, id: BytesN<32>) -> Result<Policy, Error> {
         load(&env, &id)
     }
 
-    /// Yazar sırrı kaldırır: şifreli içerik ve başlık silinir, kayıt kimlik
-    /// tekrar kullanılamasın diye "kaldırıldı" olarak kalır.
+    /// Yazar sırrı kaldırır: şifreli içerik, başlık, kural ve not kayıttan silinir; kayıt,
+    /// kimlik tekrar kullanılamasın diye "kaldırıldı" olarak kalır. Zincirin geçmişi
+    /// silinmez: eski değerler arşiv düğümlerinde okunabilir.
     pub fn remove(env: Env, id: BytesN<32>) -> Result<(), Error> {
         let mut p = load(&env, &id)?;
         p.creator.require_auth();
@@ -216,6 +240,8 @@ impl Engine {
         p.removed = true;
         p.header = Bytes::new(&env);
         p.content = Content::Inline(Bytes::new(&env));
+        p.rule = Vec::new(&env);
+        p.note = String::from_str(&env, "");
         store(&env, &id, &p);
         Removed { id }.publish(&env);
         Ok(())

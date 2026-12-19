@@ -14,6 +14,8 @@ pub enum Error {
     InvalidShareIndex,
     #[error("sunucu anahtarı doğrulanamadı")]
     InvalidKeyShare,
+    #[error("kurulan anahtar başlıktaki taahhütle uyuşmuyor")]
+    CommitMismatch,
     #[error("şifre çözme başarısız")]
     DecryptFailed,
     #[error("geçersiz içerik biçimi")]

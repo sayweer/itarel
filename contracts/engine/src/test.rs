@@ -117,7 +117,7 @@ fn create_stores_policy_and_rejects_duplicates() {
     assert_eq!(p.creator, s.creator);
     assert_eq!(p.created_at, 1_000_000);
     assert!(!p.removed);
-    assert_eq!(p.opens, 0);
+    assert_eq!(s.engine.opens(&id), 0);
     let dup = s.engine.try_create(
         &s.creator,
         &salt(&s.env, 1),
@@ -318,7 +318,7 @@ fn creator_can_always_open() {
     let e = &s.env;
     let id = s.create(one(e, Cond::AnyOf(vec![e, Address::generate(e)])));
     assert_eq!(s.try_open(&id, &s.creator, 0), Ok(()));
-    assert_eq!(s.engine.get(&id).opens, 0);
+    assert_eq!(s.engine.opens(&id), 0);
 }
 
 #[test]
@@ -332,21 +332,21 @@ fn grant_lifecycle_and_counter() {
     let g = s.engine.request(&id, &reader, &spk(e), &0);
     assert_eq!(g.expires_ledger, 100 + GRANT_LEDGERS);
     assert_eq!(s.engine.grant(&id, &reader), Some(g));
-    assert_eq!(s.engine.get(&id).opens, 1);
+    assert_eq!(s.engine.opens(&id), 1);
 
     // Geçerli Grant varken tekrar istemek sayacı artırmaz, oturum anahtarını yeniler.
     let spk2 = BytesN::from_array(e, &[4u8; 48]);
     s.engine.request(&id, &reader, &spk2, &0);
-    assert_eq!(s.engine.get(&id).opens, 1);
+    assert_eq!(s.engine.opens(&id), 1);
     assert_eq!(s.engine.grant(&id, &reader).unwrap().session_pk, spk2);
 
     e.ledger().set_sequence_number(100 + GRANT_LEDGERS + 1);
     assert_eq!(s.engine.grant(&id, &reader), None);
     s.engine.request(&id, &reader, &spk(e), &0);
-    assert_eq!(s.engine.get(&id).opens, 2);
+    assert_eq!(s.engine.opens(&id), 2);
 
     s.engine.request(&id, &Address::generate(e), &spk(e), &0);
-    assert_eq!(s.engine.get(&id).opens, 3);
+    assert_eq!(s.engine.opens(&id), 3);
 }
 
 #[test]
@@ -355,11 +355,17 @@ fn remove_wipes_and_blocks() {
     let e = &s.env;
     let reader = Address::generate(e);
     let id = s.create(one(e, Cond::TimeAfter(0)));
+    // Kaldırmadan önce alınmış izin de kaldırmayla birlikte düşer.
+    s.engine.request(&id, &reader, &spk(e), &0);
+    assert!(s.engine.grant(&id, &reader).is_some());
     s.engine.remove(&id);
+    assert_eq!(s.engine.grant(&id, &reader), None);
     let p = s.engine.get(&id);
     assert!(p.removed);
     assert!(p.header.is_empty());
     assert_eq!(p.content, Content::Inline(Bytes::new(e)));
+    assert!(p.rule.is_empty());
+    assert_eq!(p.note.len(), 0);
     assert_eq!(s.try_open(&id, &reader, 0), Err(Error::Removed));
     assert!(!s.engine.check(&id, &reader, &0));
     assert_eq!(s.engine.try_remove(&id), Err(Ok(Error::Removed)));
@@ -373,7 +379,7 @@ fn check_is_read_only() {
     let id = s.create(one(e, Cond::TimeAfter(0)));
     assert!(s.engine.check(&id, &reader, &0));
     assert_eq!(s.engine.grant(&id, &reader), None);
-    assert_eq!(s.engine.get(&id).opens, 0);
+    assert_eq!(s.engine.opens(&id), 0);
 }
 
 #[test]
@@ -460,11 +466,14 @@ fn only_create_and_extend_pay_rent() {
     let reader = Address::generate(&s.env);
     let id = s.create(one(&s.env, Cond::AnyOf(vec![&s.env, reader.clone()])));
     let key = crate::DataKey::Policy(id.clone());
-    let ttl = || {
+    let okey = crate::DataKey::Opens(id.clone());
+    let ttl_of = |k: &crate::DataKey| {
         s.env.as_contract(&s.engine.address, || {
-            s.env.storage().persistent().get_ttl(&key)
+            s.env.storage().persistent().get_ttl(k)
         })
     };
+    let ttl = || ttl_of(&key);
+    assert_eq!(ttl_of(&okey), ttl());
     let max = s
         .env
         .as_contract(&s.engine.address, || s.env.storage().max_ttl());
@@ -475,8 +484,31 @@ fn only_create_and_extend_pay_rent() {
     let before = ttl();
     s.engine.request(&id, &reader, &spk(&s.env), &0);
     assert_eq!(ttl(), before);
-    assert_eq!(s.engine.get(&id).opens, 1);
+    assert_eq!(s.engine.opens(&id), 1);
 
     s.engine.extend(&id);
     assert_eq!(ttl(), max);
+    assert_eq!(ttl_of(&okey), max);
+}
+
+/// Açılış yalnızca küçük sayaç kaydını yazar; politika kaydı değişmez. Olay sayısı
+/// sayaçla aynıdır: yazarın açışı ve geçerli izinle yinelenen istek olay üretmez.
+#[test]
+fn open_leaves_policy_untouched_and_events_match_counter() {
+    use soroban_sdk::testutils::Events as _;
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create(one(e, Cond::TimeAfter(0)));
+    let before = s.engine.get(&id);
+
+    s.engine.request(&id, &reader, &spk(e), &0);
+    assert_eq!(e.events().all().events().len(), 1);
+    s.engine.request(&id, &reader, &spk(e), &0);
+    assert_eq!(e.events().all().events().len(), 0);
+    s.engine.request(&id, &s.creator, &spk(e), &0);
+    assert_eq!(e.events().all().events().len(), 0);
+
+    assert_eq!(s.engine.get(&id), before);
+    assert_eq!(s.engine.opens(&id), 1);
 }
