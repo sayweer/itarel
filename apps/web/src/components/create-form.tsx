@@ -305,7 +305,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
         className="ground ground-orange rise relative mx-auto max-w-3xl scroll-mt-28 overflow-hidden rounded-[28px] p-7 sm:p-10"
       >
         <Stamp
-          rim="SEALED ON STELLAR · SOROBAN · "
+          rim={t.stampSealed}
           center="itarel"
           tone="ok"
           className="stamp-slam pointer-events-none absolute -top-3 -right-3 size-28 opacity-80 sm:size-32"
@@ -357,7 +357,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
     <button
       type="button"
       role="tab"
+      data-kind={k}
       aria-selected={kind === k}
+      tabIndex={kind === k ? 0 : -1}
       onClick={() => setKind(k)}
       className={`rounded-full px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.06em] transition-colors duration-150 ${
         kind === k ? "bg-ink font-semibold text-paper" : "text-ink-3 hover:text-ink"
@@ -382,7 +384,20 @@ export function CreateForm({ lang }: { lang: Lang }) {
           <legend className="eyebrow">
             <span className="text-seal-text">01</span> · {t.formWhat}
           </legend>
-          <div role="tablist" className="flex rounded-full bg-paper-3 p-1">
+          <div
+            role="tablist"
+            aria-label={t.formWhat}
+            className="flex rounded-full bg-paper-3 p-1"
+            // İki sekme: oklar öbürüne geçer, Home ilkine, End sonuncuya; seçim odakla birlikte taşınır.
+            onKeyDown={(e) => {
+              const next =
+                e.key === "Home" ? "text" : e.key === "End" ? "file" : e.key === "ArrowLeft" || e.key === "ArrowRight" ? (kind === "text" ? "file" : "text") : null;
+              if (!next) return;
+              e.preventDefault();
+              setKind(next);
+              e.currentTarget.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
+            }}
+          >
             {tab("text", t.tabText)}
             {tab("file", t.tabFile)}
           </div>
@@ -562,6 +577,8 @@ function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text"
     }
   };
   const lines = clauses.map((c) => c.map(describe).filter((x): x is string => x !== null)).filter((c) => c.length > 0);
+  // SDK'daki varsayılan kurul ile aynı hesap: sabit kurul varsa o, yoksa ilk üç sunucu; eşik çoğunluk.
+  const servers = itarelConfig.committee?.length || 3;
   const kindLabel = kind === "file" ? (file ? t.kindFile(formatBytes(file.size, lang)) : t.tabFile) : t.kindText;
   return (
     <aside aria-label={t.previewLabel} className="lg:sticky lg:top-28">
@@ -605,7 +622,7 @@ function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text"
             <span aria-hidden className="inline-flex h-11 items-center rounded-full bg-seal px-6 font-bold text-seal-ink opacity-90">
               {t.open}
             </span>
-            <span className="text-sm text-ink-3">{t.trust(2, 3)}</span>
+            <span className="text-sm text-ink-3">{t.trust(Math.floor(servers / 2) + 1, servers)}</span>
           </div>
         </div>
       </div>

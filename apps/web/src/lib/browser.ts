@@ -99,6 +99,28 @@ async function devKeypair() {
   return Keypair.fromSecret(secret);
 }
 
+/**
+ * Kullanıcı cüzdan eklentisinde başka hesaba geçtiyse yeni adresi döndürür (kayıtlı adresi
+ * de günceller); değişmediyse ya da sorulamıyorsa null. Yalnızca izin penceresi açmadan
+ * yanıt veren cüzdanlara sorulur; ötekilerde `getAddress` kullanıcıyı yeniden bağlanmaya
+ * zorlar. Kit bu sayfada henüz kurulmadıysa (imza atılmadıysa) yalnızca bunun için yüklenmez.
+ */
+export async function switchedAddress(): Promise<string | null> {
+  const saved = savedAddress();
+  if (!saved || !kitP) return null;
+  try {
+    const m = (await kitP).selectedModule;
+    if (!["varial", "cactuslink"].includes(m.productId)) return null;
+    const ask = m.getAddress as (p?: { skipRequestAccess?: boolean }) => Promise<{ address: string }>;
+    const { address } = await ask.call(m, { skipRequestAccess: true });
+    if (!address || address === saved) return null;
+    localStorage.setItem(ADDR_KEY, address);
+    return address;
+  } catch {
+    return null;
+  }
+}
+
 export function savedAddress(): string | null {
   try {
     return localStorage.getItem(ADDR_KEY);
@@ -358,8 +380,10 @@ export function errorKey(e: unknown): ErrorKey {
   // Cüzdan kiti: -4 kullanıcı reddi, -3 cüzdan seçili değil / desteklemiyor, -1 pencere kapandı.
   // WalletConnect oturumu cüzdandan kapatıldıysa ya da süresi dolduysa yeniden bağlanmak gerekir.
   if (/no walletconnect session|walletconnect modules? has not been started/i.test(msg)) return "wallet_unavailable";
-  if (code === -4 || code === -1 || /reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
+  // Kit bilinmeyen hatalara da -1 verir; "vazgeçildi" demek için ileti de tutmalı.
+  if (code === -4 || /reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
   if (code === -3 || /not connected|set the wallet first|doesn't support the network/i.test(msg)) return "wallet_unavailable";
+  if (/upload_quota/.test(msg)) return "rate_limited";
   if (/^blob \d+|^challenge_|BlobError|upload_refused/.test(msg) || name === "BlobError") return "blob_failed";
   if (name === "TypeError" || name === "TimeoutError" || /failed to fetch|load failed|networkerror/i.test(msg)) return "network";
   return "unknown";

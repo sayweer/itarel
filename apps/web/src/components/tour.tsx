@@ -32,6 +32,7 @@ export function Tour({ lang }: { lang: Lang }) {
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
 
   const go = useCallback(
     (n: number) => {
@@ -48,6 +49,15 @@ export function Tour({ lang }: { lang: Lang }) {
   }, [lang]);
 
   useEffect(() => track("tour_view"), []);
+
+  // Bölüm değişince odaktaki düğme sayfadan kalkmış olabilir (son bölümde "İleri", ilkinde "Geri",
+  // "Atla"). Odak boşta kaldıysa yeni bölümün başlığına taşınır; duran düğmedeki odak yerinde kalır.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    if (document.activeElement === document.body) stage.current?.querySelector<HTMLElement>("h1, h2")?.focus();
+  }, [step]);
 
   // Kapıya varan turu görmüş sayılır.
   useEffect(() => {
@@ -120,7 +130,7 @@ export function Tour({ lang }: { lang: Lang }) {
       </header>
 
       <main className="mx-auto flex w-full max-w-[1440px] flex-1 items-center px-5 pt-4 pb-10 md:px-20">
-        <div key={step} className="tour-in w-full" style={{ "--dir": dir } as CSSProperties}>
+        <div ref={stage} key={step} className="tour-in w-full" style={{ "--dir": dir } as CSSProperties}>
           {chapter}
         </div>
       </main>
@@ -175,7 +185,7 @@ function Hook({ lang }: { lang: Lang }) {
   return (
     <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-16">
       <div className="order-2 lg:order-1">
-        <h1 className="font-serif text-[clamp(3rem,7.4vw,6.75rem)] leading-[0.92] text-balance">{tt.hookTitle}</h1>
+        <h1 tabIndex={-1} className="font-serif text-[clamp(3rem,7.4vw,6.75rem)] leading-[0.92] text-balance">{tt.hookTitle}</h1>
         <p className="mt-7 max-w-[44ch] text-[clamp(1.0625rem,1.5vw,1.3125rem)] leading-[1.55]">{tt.hookBody}</p>
       </div>
       <div className="order-1 flex justify-center lg:order-2">
@@ -189,7 +199,7 @@ function Split({ title, body, demo }: { title: string; body: string; demo: React
   return (
     <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
       <div>
-        <h2 className="font-serif text-[clamp(2.5rem,5.4vw,4.75rem)] leading-[0.95] text-balance">{title}</h2>
+        <h2 tabIndex={-1} className="font-serif text-[clamp(2.5rem,5.4vw,4.75rem)] leading-[0.95] text-balance">{title}</h2>
         <p className="mt-6 max-w-[46ch] text-[clamp(1.0625rem,1.4vw,1.25rem)] leading-[1.55] text-ink-2">{body}</p>
       </div>
       <div className="tour-in-late flex justify-center lg:justify-end">{demo}</div>
@@ -203,7 +213,7 @@ function Gate({ lang, onEnter, connecting, connected }: { lang: Lang; onEnter: (
     <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
       <div>
         <Guardian className="h-auto w-24 sm:w-28" />
-        <h2 className="mt-8 font-serif text-[clamp(2.5rem,5.4vw,4.75rem)] leading-[0.95] text-balance">{tt.gateTitle}</h2>
+        <h2 tabIndex={-1} className="mt-8 font-serif text-[clamp(2.5rem,5.4vw,4.75rem)] leading-[0.95] text-balance">{tt.gateTitle}</h2>
         <p className="mt-6 max-w-[44ch] text-[clamp(1.0625rem,1.4vw,1.25rem)] leading-[1.55] text-ink-2">{tt.gateBody}</p>
         <div className="mt-9 flex flex-wrap items-center gap-3">
           <Button variant="primary" onClick={onEnter} busy={connecting} className="h-14 px-8 text-[1.0625rem]">

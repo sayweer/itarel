@@ -215,7 +215,7 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
       if (!policy) return void (alive && setFailed(true));
       const [rule, metas] = await Promise.all([
         c.explainRule(policy.rule, caller),
-        Promise.all(tokensInRule(policy.rule).map(async (tok) => [tok, await c.tokenInfo(tok)] as const)),
+        Promise.all(tokensInRule(policy.rule).map(async (tok) => [tok, await c.tokenInfo(tok).catch(() => null)] as const)),
       ]);
       const tokens: TokenMeta = {};
       for (const [tok, m] of metas) if (m) tokens[tok] = m;
@@ -331,7 +331,7 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
           <CopyButton text={text} label={t.copy} done={t.copied} />
         </div>
         <Stamp
-          rim="OPENED · RULE MET · ITAREL · "
+          rim={t.stampOpened}
           center="✓"
           className="stamp-slam pointer-events-none absolute right-3 bottom-3 size-20 opacity-50"
         />

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
 import { siteUrl } from "@/lib/config";
+import { LANG_COOKIE } from "@/lib/i18n";
 import "./globals.css";
 
 const sans = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin", "latin-ext"], display: "swap" });
@@ -17,12 +18,21 @@ export const viewport: Viewport = {
   themeColor: "#0e0e10",
 };
 
+// Kök düzen önbellekten sunulur; çerezi burada okumak her sayfayı dinamik yapardı. Bu yüzden
+// `lang`, ilk boyamadan önce satır içi betikle konur: `pickLang` ile aynı sıra (çerez, yoksa
+// tarayıcı dili). Dil değişince Header ve Tour günceller.
+const setLang = `document.documentElement.lang=(document.cookie.match(/(?:^|; )${LANG_COOKIE}=(tr|en)(?:;|$)/)||[])[1]||(/^tr(-|$)/i.test(navigator.language)?"tr":"en")`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${sans.variable} ${mono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: setLang }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

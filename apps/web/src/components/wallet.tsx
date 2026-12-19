@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { connectWallet, disconnectWallet, onTapRequest, savedAddress, type TapRequest } from "@/lib/browser";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { connectWallet, disconnectWallet, onTapRequest, savedAddress, switchedAddress, type TapRequest } from "@/lib/browser";
 import { track } from "@/lib/track";
 import { dicts, type Lang } from "@/lib/i18n";
 import { Button } from "./ui";
@@ -22,6 +22,7 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
   const [ready, setReady] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [tap, setTap] = useState<TapRequest | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     // Yerel depodan geri yükleme yalnızca istemcide; ilk çizim sunucuyla aynı kalsın.
@@ -31,16 +32,42 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
     return onTapRequest(setTap);
   }, []);
 
+  // Sekmeye dönüldüğünde cüzdandaki etkin hesap değişmiş mi diye bakılır.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      void switchedAddress().then((a) => a && setAddress(a));
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
+  // Bağlantı hatası birkaç saniye görünür, sonra kendiliğinden kalkar.
+  useEffect(() => {
+    if (!failed) return;
+    const timer = setTimeout(() => setFailed(false), 8000);
+    return () => clearTimeout(timer);
+  }, [failed]);
+
   const connect = useCallback(async () => {
     setConnecting(true);
+    setFailed(false);
     try {
       const a = await connectWallet();
       setAddress(a);
       if (a) track("wallet_connect");
       return a;
     } catch (e) {
-      // Pencereyi kapatmak da buraya düşer; gerçek hatalar en azından konsolda görünsün.
-      console.error("wallet connect", e);
+      // Cüzdan seçme penceresini kapatmak da buraya düşer (kit: "The user closed the modal.");
+      // o bir hata değildir. Kit bilinmeyen hatalara da -1 kodu verdiği için ileti ayırt eder.
+      if (!/closed the modal/i.test(String((e as { message?: unknown })?.message))) {
+        console.error("wallet connect", e);
+        setFailed(true);
+      }
       return null;
     } finally {
       setConnecting(false);
@@ -56,6 +83,22 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
     <Ctx.Provider value={{ address, ready, connecting, connect, disconnect }}>
       {children}
       {tap && <TapSheet lang={lang} req={tap} />}
+      {failed && (
+        <div
+          role="alert"
+          className="rise fixed top-[92px] right-5 z-40 flex max-w-[min(24rem,calc(100vw-2.5rem))] items-start gap-2 rounded-2xl border border-danger/50 bg-paper-2 py-2 pr-2 pl-4 text-sm text-danger md:right-20"
+        >
+          <p className="py-1.5">{dicts[lang].connectFailed}</p>
+          <button
+            type="button"
+            onClick={() => setFailed(false)}
+            aria-label={dicts[lang].dismiss}
+            className="grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-danger-soft"
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </Ctx.Provider>
   );
 }
@@ -63,15 +106,43 @@ export function WalletProvider({ lang, children }: { lang: Lang; children: React
 /** Web cüzdanının imza penceresi engellenmesin diye taze bir dokunuş ister. */
 function TapSheet({ lang, req }: { lang: Lang; req: TapRequest }) {
   const t = dicts[lang];
+  const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && req.cancel();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return req.cancel();
+      if (e.key !== "Tab") return;
+      // Odak tuzağı: Tab sayfaya kaçmaz, ilk ve son düğme arasında döner.
+      const items = sheet.current?.querySelectorAll<HTMLElement>("button:not(:disabled)");
+      const first = items?.[0];
+      const last = items?.[items.length - 1];
+      if (!first || !last) return;
+      const at = document.activeElement;
+      if (!sheet.current?.contains(at)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey ? at === first : at === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [req]);
 
+  // Kapanınca odak, açılmadan önce neredeyse oraya döner. İlk çizimde okunur: etki
+  // çalıştığında odak çoktan sayfadaki düğmeye (autoFocus) geçmiştir.
+  const [before] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
+      if (before instanceof HTMLElement) before.focus();
+    },
+    [before],
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center">
       <div
+        ref={sheet}
         role="dialog"
         aria-modal="true"
         aria-labelledby="tap-title"

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { shortAddr } from "@/lib/format";
-import { dicts, LANG_COOKIE, type Lang } from "@/lib/i18n";
+import { dicts, LANG_COOKIE, TOUR_COOKIE, type Lang } from "@/lib/i18n";
 import { Lockup } from "./brand";
 import { useNewOpens } from "./inbox";
 import { Spinner } from "./ui";
@@ -76,6 +76,14 @@ export function Header({ lang }: { lang: Lang }) {
 /** Dil düğmesi: çerezi yazar, sunucu bileşenlerini yeni dille yeniden çizer. */
 export function LangSwitch({ lang, className = "bg-paper-3 text-ink-3 hover:text-ink" }: { lang: Lang; className?: string }) {
   const router = useRouter();
+  // Safari, tarayıcıdan yazılan çerezleri 7 günde siler. Her ziyarette yeniden yazılır:
+  // süre "son ziyaretten" sayılır, dil ve tur tercihi düzenli gelen kullanıcıda kalır.
+  useEffect(() => {
+    for (const name of [LANG_COOKIE, TOUR_COOKIE]) {
+      const v = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+      if (v) document.cookie = `${v}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+    }
+  }, []);
   return (
     <button
       type="button"
