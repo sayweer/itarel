@@ -253,20 +253,21 @@ export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { s
   x.textAlign = "left";
 }
 
-/** Meydandaki silüetin bakiye etiketi. `tone`: bekliyor, içeri alındı, geri çevrildi; `mine` ziyaretçinin kendisi. */
-export function paintTag(x: X, W: number, H: number, f: Fonts, balance: number, tone: "idle" | "yes" | "no", mine = false) {
+/** Meydandaki silüetin etiketi. `tone`: bekliyor, içeri alındı, geri çevrildi; `mine` ziyaretçinin kendisi. */
+export function paintTag(x: X, W: number, H: number, f: Fonts, label: string, tone: "idle" | "yes" | "no", mine = false) {
   x.clearRect(0, 0, W, H);
-  x.fillStyle = tone === "yes" ? C.sun : tone === "no" ? "#26262b" : mine ? C.lilac : "#ffffff";
+  x.fillStyle = tone === "yes" ? C.sun : tone === "no" ? "#26262b" : mine ? C.lilac : "#faf6ef";
   pill(x, 6, 6, W - 12, H - 12);
   x.fill();
   x.lineWidth = 4;
-  x.strokeStyle = tone === "no" ? "rgba(255, 143, 184, 0.35)" : "rgba(14, 14, 16, 0.18)";
+  x.strokeStyle = tone === "no" ? "rgba(255, 143, 184, 0.42)" : "rgba(14, 14, 16, 0.22)";
   x.stroke();
   x.fillStyle = tone === "no" ? C.pink : C.black;
-  x.font = `700 ${H * 0.48}px ${f.mono}`;
+  const size = label.length > 8 ? H * 0.34 : label.length > 5 ? H * 0.39 : H * 0.46;
+  x.font = `700 ${size}px ${f.mono}`;
   x.textAlign = "center";
   x.textBaseline = "middle";
-  x.fillText(`${tone === "yes" ? "✓ " : tone === "no" ? "✕ " : ""}${balance}`, W / 2, H / 2 + 2);
+  x.fillText(`${tone === "yes" ? "✓ " : tone === "no" ? "✕ " : ""}${label}`, W / 2, H / 2 + 2);
   x.textAlign = "left";
 }
 

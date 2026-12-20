@@ -1,24 +1,50 @@
 import { useSyncExternalStore } from "react";
 
 /*
-  Ziyaretçinin turda verdiği kararlar. Sayfa tek bir olayı anlatır (cumartesi konseri, kulis daveti) ve
-  sonucu ziyaretçi belirler: kapının kuralını ve kendi cüzdanını açılışta seçer; ilerideki sahneler
-  (dizüstündeki kural, telefondaki sonuç, metinler) buraya bakar. Hem üç boyutlu film hem de üstündeki
-  bileşenler aynı kaydı okur; bu dosya three.js'i içeri almaz.
+  Ziyaretçinin turda verdiği kararlar. Açılışta dört farklı kural senaryosu canlı oynanabilir:
+  - holders: XLM bakiyesi eşiği
+  - wallets: VIP izinli cüzdan listesi
+  - capsule: zaman kilidi (19:00 kilitli / 20:00 açık)
+  - role:    rol / üyelik (kulis / ekip)
+  Hem üç boyutlu film hem de üstündeki bileşenler aynı kaydı okur; bu dosya three.js'i içeri almaz.
 */
 export const RULES = [10, 100, 200] as const;
 export const WALLETS = [12, 100, 250] as const;
+export const SCENARIOS = ["holders", "wallets", "capsule", "role"] as const;
+export const ROLES = ["backstage", "crew"] as const;
+
+export type Scenario = (typeof SCENARIOS)[number];
+export type RoleKind = (typeof ROLES)[number];
+
+export const SCENARIO_ACCENT: Record<Scenario, string> = {
+  holders: "#d53e0f",
+  wallets: "#9a80ff",
+  capsule: "#e5a91a",
+  role: "#3559e0",
+};
 
 export interface Story {
-  /** Kapının kuralı: en az bu kadar XLM. */
+  scenario: Scenario;
+  /** Kapının kuralı (holders): en az bu kadar XLM. */
   min: number;
+  /** Zaman kilidi (capsule): false = 19:00 kilitli, true = 20:00 açık. */
+  unlocked: boolean;
+  /** Rol kuralı (role): gereken rol. */
+  reqRole: RoleKind;
   /** Ziyaretçinin seçtiği cüzdanın bakiyesi; henüz seçmediyse null. */
   bal: number | null;
   /** Telefondaki deneme: bekliyor · fedai bakıyor · sonuç belli. */
   attempt: "idle" | "checking" | "done";
 }
 
-let story: Story = { min: 100, bal: null, attempt: "idle" };
+let story: Story = {
+  scenario: "holders",
+  min: 100,
+  unlocked: false,
+  reqRole: "backstage",
+  bal: null,
+  attempt: "idle",
+};
 const subs = new Set<() => void>();
 const set = (patch: Partial<Story>) => {
   story = { ...story, ...patch };
@@ -36,7 +62,10 @@ const fresh = (patch: Partial<Story>) => {
   clearTimeout(timer);
   set({ ...patch, attempt: "idle" });
 };
+export const setScenario = (scenario: Scenario) => fresh({ scenario });
 export const setRule = (min: number) => fresh({ min });
+export const setUnlocked = (unlocked: boolean) => fresh({ unlocked });
+export const setReqRole = (reqRole: RoleKind) => fresh({ reqRole });
 export const setWallet = (bal: number) => fresh({ bal });
 export const resetAttempt = () => {
   if (story.attempt !== "idle") fresh({});
@@ -52,7 +81,14 @@ const subscribe = (fn: () => void) => {
   subs.add(fn);
   return () => void subs.delete(fn);
 };
-const initial: Story = { min: 100, bal: null, attempt: "idle" };
+const initial: Story = {
+  scenario: "holders",
+  min: 100,
+  unlocked: false,
+  reqRole: "backstage",
+  bal: null,
+  attempt: "idle",
+};
 export const useStory = () => useSyncExternalStore(subscribe, getStory, () => initial);
 
 /** Filmin sayfaya bildirdiği ekran ölçüleri (CSS pikseli, görünüm alanına göre): telefondaki davetiye

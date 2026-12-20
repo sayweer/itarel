@@ -5,7 +5,6 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { clamp01, DEV, lerp, smooth } from "./beats";
-import { CHECK } from "./crowd";
 import { buildDesk } from "./desk";
 import { buildDoor, type Guest } from "./door";
 import type { Copy, Fonts } from "./paint";
@@ -24,6 +23,7 @@ import { filmRects, tryOpen } from "./story";
 export interface FilmOptions {
   copy: Copy;
   fonts: Fonts;
+  lang: "tr" | "en";
   onGuest: (g: Guest) => void;
 }
 
@@ -60,7 +60,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   scene.environmentIntensity = 0.52;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 90);
 
-  // Zemin: açılışta güneşli traverten avlu, kaydırınca temiz mat koyu sahne (nokta ızgarası yok).
+  // Zemin: açılışta güneşli traverten iki avlulu sınır meydanı (dairesel taş oyma + duvar gölgesi), kaydırınca koyu sahne.
   const floorMat = new THREE.ShaderMaterial({
     uniforms: {
       uPool: { value: new THREE.Vector3() },
@@ -70,60 +70,66 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       uBg: { value: curFloorBg.clone() },
       uRes: { value: new THREE.Vector2(1, 1) },
       uSide: { value: 0 },
-      uHole: { value: new THREE.Vector3() },
-      uHeat: { value: 0 },
     },
     vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform float uTheme; uniform vec3 uBg; uniform vec2 uRes; uniform float uSide; uniform vec3 uHole; uniform float uHeat; varying vec3 vW;
+      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform float uTheme; uniform vec3 uBg; uniform vec2 uRes; uniform float uSide; varying vec3 vW;
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
         return fract(p.x * p.y);
       }
       void main(){
-        // Kapağın altındaki çukur: zemin orada delinir (x, z, yarı kenar).
-        vec2 hole = abs(vW.xz - uHole.xy);
-        if (max(hole.x, hole.y) < uHole.z) discard;
-
         float dist = length(vW.xz - cameraPosition.xz);
-        float far = exp(-dist * mix(0.055, 0.026, uTheme));
+        float far = exp(-dist * mix(0.055, 0.022, uTheme));
 
-        // Güneşli avlu: geniş traverten döşemeler, ince harç çizgileri, sıcak gün ışığı geçişi.
-        float tileSize = 1.65;
+        // Güneşli traverten avlular: sol bekleme meydanı + sağ iç avlu + dairesel taş oyma.
+        float tileSize = 1.5;
         vec2 tileUv = vW.xz / tileSize;
         vec2 tileId = floor(tileUv);
         vec2 tileF = abs(fract(tileUv) - 0.5);
         float edge = max(tileF.x, tileF.y);
         float fw = max(fwidth(edge), 0.002);
-        float grout = smoothstep(0.492 - fw * 1.2, 0.498 + fw * 0.4, edge);
-        float tileVar = (hash21(tileId) - 0.5) * 0.05;
-        vec3 slabLight = uBg * (1.0 + tileVar);
-        vec3 sunWash = vec3(1.0, 0.96, 0.89);
-        float sunPool = exp(-length(vW.xz - vec2(-0.5, 0.2)) * 0.14);
-        vec3 dayCol = mix(slabLight, slabLight * sunWash * 1.02, sunPool * 0.45);
-        // Yumuşak harç çizgileri uzakta sönerek ufukta kaybolur.
-        float seamFade = smoothstep(32.0, 10.0, dist) * smoothstep(-4.0, 4.0, vW.z + 4.0);
-        vec3 groutCol = uBg * vec3(0.89, 0.86, 0.81);
-        dayCol = mix(dayCol, groutCol, grout * 0.55 * seamFade);
+        float grout = smoothstep(0.491 - fw * 1.2, 0.498 + fw * 0.4, edge);
+        float tileVar = (hash21(tileId) - 0.5) * 0.055;
+        vec3 slab = uBg * (1.0 + tileVar);
 
-        // Kapıdan sola sızan sıcak altın ışık ve açık çukurun ateşi.
+        // Sağ iç avluda hafif sıcak parlaklık; sol bekleme tarafında biraz daha tok taş tonu.
+        float sideMask = smoothstep(1.25, 2.05, vW.x);
+        vec3 dayCol = mix(slab * vec3(0.975, 0.96, 0.935), slab * vec3(1.02, 1.005, 0.985), sideMask);
+
+        // Sağ iç avluda referans fotoğraftaki gibi anıtsal dairesel taş halka oyması.
+        float rc = length(vW.xz - vec2(5.15, 0.0));
+        float rFw = max(fwidth(rc), 0.006);
+        float ring1 = smoothstep(3.62 - rFw, 3.62, rc) * (1.0 - smoothstep(3.72, 3.72 + rFw, rc));
+        float ring2 = smoothstep(4.12 - rFw, 4.12, rc) * (1.0 - smoothstep(4.20, 4.20 + rFw, rc));
+        float ringMask = max(ring1, ring2 * 0.7) * step(1.9, vW.x);
+        dayCol = mix(dayCol, uBg * vec3(0.84, 0.79, 0.72), ringMask * 0.85);
+
+        // Taş derzleri.
+        float seamFade = smoothstep(38.0, 12.0, dist);
+        vec3 groutCol = uBg * vec3(0.86, 0.82, 0.76);
+        dayCol = mix(dayCol, groutCol, grout * 0.62 * seamFade);
+
+        // Sınır duvarının ve V-huni duvarlarının yumuşak güneş gölgesi.
+        float wallShadow = exp(-max(0.0, vW.x - 1.85) * 2.2) * step(1.6, vW.x) * step(0.68, abs(vW.z));
+        float funZ = 0.68 + max(0.0, -1.15 - vW.x) * 0.67;
+        float corridorShadow = exp(-max(0.0, funZ - abs(vW.z)) * 3.0) * step(-4.2, vW.x) * step(vW.x, 1.4) * step(abs(vW.z), funZ);
+        dayCol *= 1.0 - (wallShadow * 0.09 + corridorShadow * 0.045);
+
+        // Kapıdan hafif sıcak yansıma.
         vec2 q = vW.xz - uPool.xz;
-        q.x *= q.x < 0.0 ? 0.46 : 1.35;
         float pool = exp(-length(q) * 0.52) * uGlow;
-        vec3 glowDay = vec3(0.96, 0.52, 0.22);
-        float emberDist = length(vW.xz - uHole.xy);
-        float ember = exp(-emberDist * 1.05) * uHeat;
-        dayCol = mix(dayCol, glowDay * 0.92, clamp(pool * 0.14, 0.0, 0.28));
-        dayCol += vec3(0.95, 0.34, 0.08) * ember * 0.42;
+        vec3 glowDay = vec3(0.95, 0.54, 0.24);
+        dayCol = mix(dayCol, glowDay * 0.9, clamp(pool * 0.08, 0.0, 0.18));
 
-        // Koyu sahne: temiz mat arduvaz zemin, çok hafif mimari ızgara.
+        // Koyu sahne (Act / Devices): temiz mat arduvaz zemin.
         vec2 dGrid = abs(fract(vW.xz / 1.4) - 0.5);
         float dEdge = max(dGrid.x, dGrid.y);
         float dFw = max(fwidth(dEdge), 0.002);
         float dLine = smoothstep(0.495 - dFw, 0.499 + dFw * 0.5, dEdge);
         vec3 glowDark = vec3(1.0, 0.36, 0.1);
-        vec3 darkCol = uBg + glowDark * (pool * 0.085 + ember * 0.45);
+        vec3 darkCol = uBg + glowDark * (pool * 0.085);
         float quiet = mix(1.0, smoothstep(0.18, 0.58, gl_FragCoord.x / uRes.x), uSide);
         darkCol = mix(darkCol, uBg + vec3(0.05, 0.05, 0.06), dLine * 0.45 * uDots * quiet * clamp(far * 1.3, 0.0, 1.0));
 
@@ -274,8 +280,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     return { on: r.bottom > 0 && r.top < vh, pin: clamp01(-r.top / Math.max(1, r.height - vh)), out: clamp01(-r.top / Math.max(1, r.height)), enter: clamp01((vh - r.top) / vh) };
   };
 
+  let curLang: "tr" | "en" = o.lang;
   const cur = { heroOut: 0, act: 0, dev: 0, hand: 0 };
-  const hole = floorMat.uniforms.uHole!.value as THREE.Vector3;
   const from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), ox: 0, oy: 0 };
   let first = true;
   let last = performance.now();
@@ -342,7 +348,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number } = deskShot;
     let glow = ds.lit * 0.5;
     if (hand < 1) {
-      const f = { t, dt, heroOut: cur.heroOut, theme: heroTheme, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
+      const f = { t, dt, heroOut: cur.heroOut, theme: heroTheme, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio(), lang: curLang };
       const doorShot = door.cam(f);
       // Devirde kamera iki poz arasında süzülür; fedai de aynı eğriyle indiği için kadrajın ortasında kalır.
       const e = smooth(0.06, 0.94, hand);
@@ -360,14 +366,10 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       // Meydan imleci ham konumundan okur; dokunmatikte yalnızca elde bir silüet varken.
       if (hero.on && pointer.inside && (!pointer.touch || grabbed !== -1)) f.ray = rayAt(pointer.cx, pointer.cy);
       const s = door.update(f);
-      hole.set(CHECK.x, CHECK.z, s.hole);
-      floorMat.uniforms.uHeat!.value = s.heat;
       glow = lerp(s.power, glow, e);
       floorMat.uniforms.uPool!.value.copy(door.pool).lerp(desk.pool, e);
     } else {
       floorMat.uniforms.uPool!.value.copy(desk.pool);
-      hole.z = 0;
-      floorMat.uniforms.uHeat!.value = 0;
     }
     // Açılışta kamera uzaktadır: sis geri çekilir, güneşli avlu genişçe ve net görünür.
     const high = 1 - smooth(0.1, 0.8, cur.heroOut);
@@ -388,8 +390,9 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
 
   return {
     setCopy: (copy: Copy) => desk.setCopy(copy),
-    /** Ziyaretçinin cüzdanını kapıya gönderir; açılış ekranda değilse ya da bir cüzdan yoldaysa bir şey yapmaz. */
-    knock: (bal: number) => door.knock(bal),
+    setLang: (lang: "tr" | "en") => { curLang = lang; },
+    /** Ziyaretçinin cüzdanını kapıya gönderir. */
+    knock: (choice: number | string) => door.knock(choice),
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
