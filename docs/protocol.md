@@ -102,5 +102,5 @@ The parties are the client, the chain and any `t` of `n` key servers.
 - The key servers trust the chain (through their RPC) to report grants faithfully. A server whose RPC lies can be tricked into releasing its share.
 - Openers can copy the plaintext, and removal cannot revoke what was already read.
 - The threshold is the creator's choice. The web app always uses a majority of the committee; a creator who picks `t = 1` through the SDK lets any single server read the content.
-- The on-chain size of a text reveals its length to within 64 bytes; a file's size is exact.
+- The chain reveals the exact size of the sealed payload. For text, padding limits the length information to a 64-byte range. For files, the unpadded payload includes the file data, filename, MIME type and format overhead.
 - None of this has been audited.

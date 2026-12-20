@@ -96,7 +96,7 @@ The testnet demo runs its three servers as Vercel Rust functions (`services/keys
 - **The rule is checked when the grant is written.** Key servers only read the grant, which lasts about 10 minutes, so a reader who sells their tokens right after a grant can still finish opening.
 - **A balance rule proves possession at one moment.** The same tokens can be passed from wallet to wallet (or borrowed) to open a link from each of them, and a frozen trustline still counts as a balance. Add an "authorized" condition if that matters.
 - **Links expire unless extended.** A policy lives about 180 days on chain (the network maximum). Anyone can call `extend` on the Engine to renew it; opening does not renew it, so a reader or the sponsor never pays a link's rent. The contracts themselves must be kept alive by their operator with `scripts/keepalive.sh`.
-- **What is public.** The rule (including every address in a wallet list), the creator, the content size and the address of every wallet that opens a link are on chain. Only the content is encrypted.
+- **What is public.** The note, the rule (including every address in a wallet list), the creator's address and the address of every wallet that opens a link are on chain. The encrypted payload size is also visible. Text and its metadata are padded together to a multiple of 64 bytes, so this size reveals only a range for the message length. Files have no padding.
 - **Removing deletes the copy on chain only.** `remove` wipes the header and ciphertext from contract storage, but past ledger history still contains them, and whoever opened the content already has it.
 
 ## License
