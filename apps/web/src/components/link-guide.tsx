@@ -1,86 +1,87 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
-import { GuideSketch } from "./guide-sketch";
+import { PassPrinter, type PrintState } from "./pass-printer";
 import styles from "./link-guide.module.css";
 
 const copy = {
   tr: {
-    title: "Kilitlemeden", end: "önce",
-    example: "Örnek", reset: "Başa dön",
-    steps: [
-      {
-        question: "Linki alan ne görür?",
-        action: "Yetkili cüzdanla aç",
-        before: "Not açık. Kapı kodu gizli.",
-        after: "Kuralı karşılayan cüzdan kodu okudu.",
-      },
-      {
-        question: "Token el değiştirirse?",
-        action: "100 XLM’i diğer cüzdana taşı",
-        before: "A cüzdanı açabilir. B’de yeterli XLM yok.",
-        after: "Artık B açabilir. A tekrar açamaz.",
-      },
-      {
-        question: "Linki kaldırınca kopyalar silinir mi?",
-        action: "Örnek linki kaldır",
-        before: "Alıcı mesajı açtı ve bir kopyasını aldı.",
-        after: "Link kapandı. Alıcıdaki kopya duruyor.",
-      },
-      {
-        question: "Link ne kadar yaşar?",
-        action: "Sürenin sonuna git",
-        before: "Link aktif. Kuralı karşılayanlar açabilir.",
-        after: "Süre doldu. Yeniden açmak için süreyi uzat.",
-      },
-    ],
+    title: "Kilitlemeden", end: "önce", demo: "Kulis demosu", reset: "Sıfırla",
+    tabs: ["Erişim", "Bakiye", "Kopya", "Süre"],
+    questions: ["Kodu kim görebilir?", "Tokenlar el değiştirirse?", "Kopya da silinir mi?", "Link ne kadar yaşar?"],
+    prompt: "En az 100 XLM gerekiyor. Bir cüzdanla dene.",
+    low: (name: string, gap: number) => `${name} cüzdanında ${gap} XLM eksik. Kod gizli kaldı.`,
+    open: (name: string) => `${name} bileti açtı. Kapı kodu 4471.`,
+    copied: "Kopyan hazır. Linki kaldırmayı dene.",
+    removed: "Link kaldırıldı. Yeni açılışlar durdu.",
+    expired: "Süre doldu. Yeni açılışlar durdu.",
+    kept: "Kopyan sende.",
+    transfer: "200 XLM’i iki cüzdana dağıt",
+    save: "Bileti kopyala", remove: "Demo linkini kaldır", restore: "Kaldırmayı geri al",
+    needsOpen: "Kopya almak için önce bileti aç.",
+    time: "Zamanı değiştir", month: (n: number) => n ? `${n}. ay` : "Bugün",
+    try: "ile dene", next: "Sonraki", restart: "Tekrar dene",
+    live: "Demo linki aktif.", link: "Linke dön",
   },
   en: {
-    title: "Before you", end: "lock",
-    example: "Example", reset: "Reset",
-    steps: [
-      {
-        question: "What can a visitor see?",
-        action: "Open with an eligible wallet",
-        before: "The note is public. The door code is hidden.",
-        after: "The eligible wallet revealed the code.",
-      },
-      {
-        question: "What if the tokens move?",
-        action: "Move 100 XLM to the other wallet",
-        before: "A can open it. B has too little XLM.",
-        after: "Now B can open it. A cannot reopen it.",
-      },
-      {
-        question: "Does removing a link erase copies?",
-        action: "Remove the sample link",
-        before: "The reader opened the message and saved a copy.",
-        after: "The link is gone. The reader still has a copy.",
-      },
-      {
-        question: "How long does a link last?",
-        action: "Jump to expiry",
-        before: "The link is active for eligible wallets.",
-        after: "The link expired. Extend it to allow new opens.",
-      },
-    ],
+    title: "Before you", end: "lock", demo: "Backstage demo", reset: "Reset",
+    tabs: ["Access", "Balance", "Copy", "Time"],
+    questions: ["Who can see the code?", "What if the tokens move?", "Does the copy vanish too?", "How long does a link last?"],
+    prompt: "It takes 100 XLM to open. Try a wallet.",
+    low: (name: string, gap: number) => `Wallet ${name} is ${gap} XLM short. The code stays hidden.`,
+    open: (name: string) => `${name} opened the pass. Door code 4471.`,
+    copied: "Copy saved. Try removing the link.",
+    removed: "Link removed. No new opens.",
+    expired: "Link expired. No new opens.",
+    kept: "You still have the copy.",
+    transfer: "Split 200 XLM between wallets",
+    save: "Copy ticket", remove: "Remove demo link", restore: "Undo removal",
+    needsOpen: "Open the ticket first to make a copy.",
+    time: "Move through time", month: (n: number) => n ? `Month ${n}` : "Today",
+    try: "Try", next: "Next", restart: "Try again",
+    live: "The demo link is active.", link: "Back to editor",
   },
 };
 
-// Bu örnekler gerçek dosya, cüzdan veya form verisine erişmez.
+// Kullanıcının cüzdanı ve formundan bağımsız, tek bir örnek davet.
+const initial = { a: 120, visitor: null as "A" | "B" | null, month: 0, removed: false, saved: false, print: 0 };
+
 export function LinkGuide({ lang }: { lang: Lang }) {
   const t = dicts[lang];
   const c = copy[lang];
   const answers = [t.know5, t.know4, t.know3, t.know6];
-  const [current, setCurrent] = useState(0);
-  const [changed, setChanged] = useState(false);
+  const [step, setStep] = useState(0);
+  const [demo, setDemo] = useState(initial);
   const id = useId();
-  const example = useRef<HTMLDivElement>(null);
+  const { a, visitor, month, removed, saved } = demo;
+  const balance = { A: a, B: 200 - a };
+  const state: PrintState = removed ? "removed" : month >= 6 ? "expired"
+    : !visitor ? "ready" : balance[visitor] >= 100 ? "open" : "denied";
+  const blocked = removed || month >= 6;
+
+  function reset() {
+    setStep(0);
+    setDemo({ ...initial, print: demo.print + 1 });
+  }
+  function save() {
+    if (state === "open" && !saved) {
+      setDemo({ ...demo, saved: true });
+      setStep(2);
+    }
+  }
+  function feedback() {
+    if (blocked) return [removed ? c.removed : c.expired, saved && c.kept].filter(Boolean).join(" ");
+    if (step === 3) return c.live;
+    if (step === 2 && saved) return c.copied;
+    if (state === "denied" && visitor) return c.low(visitor, 100 - balance[visitor]);
+    if (state === "open" && visitor) return c.open(visitor);
+    return step === 2 ? c.needsOpen : c.prompt;
+  }
 
   return (
-    <section id="trust" className={styles.guide} aria-labelledby={id}>
+    <section id="trust" className={styles.guide} data-step={step} aria-labelledby={id}>
       <div className={styles.intro}>
         <h2 id={id}>
           {c.title} <span>{c.end}
@@ -91,60 +92,80 @@ export function LinkGuide({ lang }: { lang: Lang }) {
         </h2>
         <Link href="/?tour=1">{t.tour.gateReplay} ↗</Link>
       </div>
-      <div className={styles.steps}>
-        {c.steps.map((step, index) => {
-          const selected = current === index;
-          const key = `${id}-q${index}`;
-          return (
-            <div key={key} className={styles.step} data-step={index}>
-              <div className={styles.entry} data-active={selected}>
-                <h3>
-                  <button type="button" id={key} aria-pressed={selected} aria-describedby={`${key}-answer`}
-                    onClick={(event) => {
-                      if (selected) return;
-                      setChanged(false);
-                      setCurrent(index);
-                      // Dar ekranda çizim satır değiştirir. Soruyla örneği birlikte görünür tut.
-                      const button = event.currentTarget;
-                      requestAnimationFrame(() => {
-                        const board = example.current;
-                        if (!board || !window.matchMedia("(max-width: 1023px)").matches) return;
-                        if (button.getBoundingClientRect().top < 88 || board.getBoundingClientRect().bottom > window.innerHeight) {
-                          button.scrollIntoView({ block: "start" });
-                        }
-                      });
-                    }}
-                  >
-                    <span aria-hidden>0{index + 1}</span>
-                    {step.question}
-                    <svg viewBox="0 0 24 24" aria-hidden><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
-                  </button>
-                </h3>
-                <p id={`${key}-answer`}>{answers[index]}</p>
-              </div>
-              {selected && (
-                <div ref={example} className={styles.board} role="group" aria-labelledby={key} data-changed={changed}>
-                  <div className={styles.counter}>
-                    {c.example} 0{index + 1} / 04
-                    <span aria-hidden>{c.steps.map((_, i) => <i key={i} data-on={i === index} />)}</span>
-                  </div>
-                  <GuideSketch step={index} lang={lang} changed={changed} />
-                  <p role="status">{changed ? step.after : step.before}</p>
-                  <button type="button" onClick={() => setChanged(!changed)}>
-                    {changed ? c.reset : step.action}
-                    <svg viewBox="0 0 24 24" aria-hidden>
-                      <path d={changed ? "M3 11a9 9 0 1 1 2 7M3 4v7h7" : "M3 12h17m-7-7 7 7-7 7"} />
-                    </svg>
-                  </button>
+      <div className={styles.exhibit}>
+        <div className={styles.stage}>
+          <PassPrinter lang={lang} state={state} copy={saved} print={demo.print} onCopy={save} />
+          <span className={styles.demo}>{c.demo}</span>
+          <button type="button" className={styles.reset} onClick={reset} aria-label={c.reset} title={c.reset}>
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" /></svg>
+          </button>
+        </div>
+        <div className={styles.panel}>
+          <div role="group" aria-label={c.demo} className={styles.tabs}>
+            {c.tabs.map((label, i) => (
+              <button type="button" key={i} aria-pressed={step === i} onClick={() => setStep(i)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div key={step} className={styles.text}>
+            <h3>{c.questions[step]}</h3>
+            <p>{answers[step]}</p>
+          </div>
+          <div className={styles.controls}>
+            {step === 1 && (
+              <label className={styles.range}>
+                {c.transfer}
+                <input type="range" min="0" max="200" step="5" value={a} disabled={blocked}
+                  aria-valuetext={`A: ${a} XLM, B: ${200 - a} XLM`}
+                  onChange={(e) => setDemo({ ...demo, a: e.target.valueAsNumber, visitor: null })} />
+              </label>
+            )}
+            {step === 3 ? (
+              <label className={styles.range}>
+                <span>{c.time}<strong>{c.month(month)}</strong></span>
+                <input type="range" min="0" max="7" value={month} aria-valuetext={c.month(month)}
+                  onChange={(e) => setDemo({ ...demo, month: e.target.valueAsNumber, visitor: null })} />
+              </label>
+            ) : (
+              (step !== 2 || (!saved && !blocked && state !== "open")) && (
+                <div className={styles.wallets}>
+                  {(["A", "B"] as const).map((name) => (
+                    <button key={name} type="button" disabled={blocked}
+                      aria-pressed={visitor === name}
+                      onClick={() => setDemo({ ...demo, visitor: name, print: demo.print + 1 })}>
+                      <span>{name}</span>
+                      <span>{balance[name]} XLM<small>{lang === "tr" ? `${name} ${c.try}` : `${c.try} ${name}`} ↗</small></span>
+                    </button>
+                  ))}
                 </div>
-              )}
-            </div>
-          );
-        })}
+              )
+            )}
+            {step === 2 && !removed && state === "open" && !saved && (
+              <button type="button" className={styles.save} onClick={save}>{c.save} ⧉</button>
+            )}
+            {removed ? (
+              <button type="button" className={styles.undo} onClick={() => setDemo({ ...demo, removed: false, visitor: null })}>{c.restore} ↶</button>
+            ) : month >= 6 && step !== 3 ? (
+              <button type="button" className={styles.undo} onClick={() => setStep(3)}>{c.time} →</button>
+            ) : step === 2 && (
+              <button type="button" className={styles.undo} onClick={() => setDemo({ ...demo, removed: true, visitor: null })}>{c.remove}</button>
+            )}
+            <p role="status" className={styles.status}>{feedback()}</p>
+          </div>
+          <div className={styles.navigation}>
+            <span aria-hidden>0{step + 1} / 04</span>
+            <button type="button" onClick={step === 3 ? reset : () => setStep(step + 1)}>
+              {step === 3 ? c.restart : c.next}
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
+            </button>
+          </div>
+        </div>
       </div>
       <div className={styles.notice}>
         <strong><span aria-hidden>!</span> Testnet beta</strong>
         <p>{t.know1} {t.know2}</p>
+        <a href="#lock">{c.link} ↑</a>
       </div>
     </section>
   );
