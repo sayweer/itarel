@@ -146,7 +146,7 @@ export function Act({ lang }: { lang: Lang }) {
   const noise = Math.max(0, 100 - Math.round(pct * 1.1));
 
   return (
-    <section ref={root} className="relative h-[280svh]">
+    <section ref={root} data-chapter className="relative h-[280svh]">
       <div className="sticky top-0 flex h-svh items-center overflow-hidden">
         <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />
         <dl aria-hidden className="absolute top-6 right-5 grid grid-cols-[auto_auto] gap-x-3 font-mono text-[12.5px] text-ink-3 md:right-20">

@@ -408,6 +408,75 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   opacity: 1;
 }
 
+/*
+  İki ekran sahnesi (components/devices.tsx). Dizüstü üç boyutlu bir kutudur: gövde yere yatar, kapak
+  arka kenarından menteşelidir; derinlik sarmalayıcıdaki `perspective`ten gelir. `--o` 0 iken kapak gövdenin üstüne kapalıdır (-180°), 1 iken açıktır;
+  kamera da kapak açıldıkça biraz alçalır. Cihazın içindeki her ölçü `em`dir, `em` de genişliğe bağlıdır.
+*/
+.dev-lap-wrap {
+  perspective: 1300px;
+  perspective-origin: 50% 10%;
+  transform: translate(-50%, -54%) translateX(calc(var(--ph) * -17%));
+}
+.lap {
+  --lw: min(80vw, 44svh, 560px);
+  width: var(--lw);
+  font-size: calc(var(--lw) / 40);
+  transform-style: preserve-3d;
+  transform: rotateX(calc(66deg - var(--o) * 14deg));
+}
+.lap-lid {
+  position: relative;
+  height: calc(var(--lw) * 0.64);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  transform: translateZ(1px) rotateX(calc(-180deg + var(--o) * 108deg));
+}
+.lap-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 1.3em 1.3em 0.4em 0.4em;
+  backface-visibility: hidden;
+}
+.lap-back {
+  transform: rotateX(180deg);
+}
+/* Ekran, kapak yarıdan fazla açılınca yanar. */
+.lap-glow {
+  opacity: calc((var(--o) - 0.5) * 2.4);
+}
+.lap-base {
+  height: calc(var(--lw) * 0.66);
+  border-radius: 0.4em 0.4em 1.6em 1.6em;
+  box-shadow: 0 2.2em 3em rgb(0 0 0 / 0.45);
+}
+.dev-phone {
+  --pw: min(42vw, 30svh, 230px);
+  right: 3%;
+  width: var(--pw);
+  font-size: calc(var(--pw) / 15);
+  opacity: calc(var(--ph) * 4);
+  transform: translateY(calc((1 - var(--ph)) * 110%)) rotate(calc((1 - var(--ph)) * 12deg));
+}
+@media (min-width: 1024px) {
+  .lap {
+    --lw: min(46vw, 62svh, 700px);
+  }
+  .dev-phone {
+    --pw: min(19vw, 36svh, 270px);
+  }
+}
+@media (max-width: 1023px) {
+  .dev-lap-wrap {
+    opacity: calc(1 - var(--ph) * 0.7);
+    transform: translate(-50%, -54%) translateY(calc(var(--ph) * -10%)) scale(calc(1 - var(--ph) * 0.18));
+  }
+  .dev-phone {
+    right: calc(50% - var(--pw) / 2);
+  }
+}
+
 /* Yolculuk sahnesi (components/journey.tsx): zemin bölümle birlikte renk değiştirir. */
 .journey-stage {
   transition:

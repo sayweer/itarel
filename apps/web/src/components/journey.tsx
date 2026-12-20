@@ -20,7 +20,7 @@ const GROUNDS = [
 const LAST = GROUNDS.length - 1;
 
 /** Şifreli metin: her harf yerine sabit bir onaltılık rakam. Uzunluk aynı kalır, satır kırılımı oynamaz. */
-const toCipher = (s: string) =>
+export const toCipher = (s: string) =>
   Array.from(s, (c, i) => (c === " " ? " " : "0123456789abcdef"[(c.charCodeAt(0) * 31 + i * 17) % 16])).join("");
 
 function Decipher({ text, open }: { text: string; open: boolean }) {
@@ -93,12 +93,12 @@ export function Journey({ lang }: { lang: Lang }) {
   const move = "transition-[opacity,transform,background-color,color] duration-500 ease-out-expo";
 
   return (
-    <section ref={root} id="how" className="relative h-[520svh]" aria-label={tl.storyTitle}>
+    <section ref={root} id="how" data-chapter className="relative h-[520svh]" aria-label={tl.storyTitle}>
       <div className="journey-stage sticky top-0 flex h-svh flex-col overflow-hidden" style={{ backgroundColor: g.bg, color: g.ink }}>
-        <div className="mx-auto grid w-full max-w-[1440px] flex-1 items-center gap-6 px-5 pt-6 pb-4 md:px-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
+        <div className="mx-auto grid w-full max-w-[1440px] flex-1 items-center gap-6 px-5 pt-6 pb-24 md:px-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16">
           {/* Anlatım: beş metin üst üste durur, etkin olan görünür. */}
           <div>
-            <p className="text-[15px] font-extrabold">{tl.storyTitle}</p>
+            <p className="hidden text-[15px] font-extrabold sm:block">{tl.storyTitle}</p>
             <div className="relative mt-3 min-h-[15.5rem] sm:min-h-[25rem]">
               {tl.story.map((c, i) => (
                 <div
@@ -115,7 +115,7 @@ export function Journey({ lang }: { lang: Lang }) {
                 </div>
               ))}
             </div>
-            <ol className="mt-2 flex gap-1.5 sm:mt-4">
+            <ol className="mt-4 hidden gap-1.5 sm:flex">
               {tl.story.map((c, i) => (
                 <li key={c.k}>
                   <button type="button" onClick={() => jump(i)} aria-label={`${tl.stepOf(i + 1, GROUNDS.length)}: ${c.k}`} aria-current={i === step ? "step" : undefined} className="grid h-8 place-items-center">
@@ -186,7 +186,7 @@ export function Journey({ lang }: { lang: Lang }) {
                 );
               })}
             </div>
-            <p className={`hand mt-2 text-center text-[1.375rem] ${move} ${show(step >= 1)}`}>
+            <p className={`hand mt-2 hidden text-center text-[1.375rem] sm:block ${move} ${show(step >= 1)}`}>
               {t.tour.openShares}: {open ? "2/3" : "0/3"}
             </p>
           </div>

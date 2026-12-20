@@ -7,17 +7,23 @@ import { dicts, TOUR_COOKIE, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
 import { Act } from "./act";
 import { Lockup, LogoMark } from "./brand";
+import { ChapterDock } from "./chapter-dock";
+import { CipherField } from "./cipher-field";
+import { Devices } from "./devices";
 import { DoorScene } from "./door-scene";
 import { Guardian } from "./guardian";
 import { LangSwitch } from "./header";
 import { Journey } from "./journey";
+import { Terminal } from "./terminal";
 import { Spinner } from "./ui";
 import { useWallet } from "./wallet";
 
 /*
-  Ana sayfa. Koyu zemin, üstünde markanın turuncusu ve canlı ikincil renkler (leylak, güneş, mavi,
-  pembe). Sıra: kapı sahneli kahraman, ekrana sabitlenen yolculuk (components/journey.tsx), resimli
-  kullanım kartları, parola karşılaştırması, mimari, kapı. Görünür olan her `[data-rv]` öğesi `.on`
+  Ana sayfa, aynı zamanda ilk gelenin gördüğü tur. Koyu zemin, üstünde markanın turuncusu ve canlı
+  ikincil renkler (leylak, güneş, mavi, pembe). Sekiz bölüm, her biri `data-chapter` taşır: kapı sahneli
+  kahraman, aydınlanan metin (act.tsx), sırrın yolculuğu (journey.tsx), deneme terminali (terminal.tsx),
+  iki ekran (devices.tsx), şifre alanı ve kullanım kartları, karşılaştırma ve mimari, kapı. Alttaki
+  çubuk (chapter-dock.tsx) tur boyunca durur; ziyaretçi istediği an çalışma alanına geçer. Görünür olan her `[data-rv]` öğesi `.on`
   alır (globals.css `.rv`). Çalışma alanına geçen ziyaretçi bir daha `/`de karşılanmaz (src/proxy.ts);
   `/?tour=1` yeniden açar.
 */
@@ -150,7 +156,7 @@ export function Landing({ lang }: { lang: Lang }) {
         </div>
       </header>
 
-      <section className={`${wrap} grid items-center gap-14 pt-8 pb-20 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:pt-14 lg:pb-28`}>
+      <section data-chapter className={`${wrap} grid items-center gap-14 pt-8 pb-20 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16 lg:pt-14 lg:pb-28`}>
         <div>
           <h1 className="rise max-w-[9ch] font-serif text-[clamp(3.25rem,7vw,6.25rem)] sm:max-w-[13ch] leading-[0.9] tracking-[-0.055em] text-balance">{tt.hookTitle}</h1>
           <p className="rise mt-7 max-w-[46ch] text-[clamp(1.0625rem,1.4vw,1.25rem)] leading-[1.55] text-ink-2 [animation-delay:80ms]">{tt.hookBody}</p>
@@ -182,7 +188,22 @@ export function Landing({ lang }: { lang: Lang }) {
       {/* ───── Yolculuk ───── */}
       <Journey lang={lang} />
 
-      {/* ───── Akan satırlar: ne kilitlenir, kime açılır ───── */}
+      {/* ───── Deneme terminali ───── */}
+      <Terminal lang={lang} />
+
+      {/* ───── İki ekran: dizüstü açılır, telefon yükselir ───── */}
+      <Devices lang={lang} />
+
+      {/* ───── Ne kilitlerdin: şifre alanı, akan satırlar, kartlar ───── */}
+      <div data-chapter>
+      <CipherField message={tt.sample} className="flex min-h-[78svh] items-center border-t-2 border-rule-strong">
+        <div className={`${wrap} pointer-events-none relative py-16`}>
+          <h2 className="display max-w-[12ch]">
+            <span className="bg-black box-decoration-clone px-[0.18em] py-[0.04em]">{tt.usesTitle}</span>
+          </h2>
+          <p className="mt-6 w-fit rounded-full bg-sun px-4 py-2 font-mono text-[13px] font-bold text-black">{tl.fieldHint}</p>
+        </div>
+      </CipherField>
       <div className="border-y-2 border-rule-strong" aria-hidden>
         {tl.lines.map(([what, who], i) => (
           <div key={what} className="line-row overflow-hidden border-b-2 border-rule-strong py-3 last:border-b-0 sm:py-5" style={{ "--dur": `${34 + ((i * 7) % 19)}s`, "--dir": i % 2 ? "reverse" : "normal" } as CSSProperties}>
@@ -199,10 +220,8 @@ export function Landing({ lang }: { lang: Lang }) {
         ))}
       </div>
 
-      {/* ───── Ne kilitlerdin ───── */}
-      <section className={`${wrap} py-20 sm:py-28`}>
-        <h2 data-rv className="rv display">{tt.usesTitle}</h2>
-        <ul className="mt-12 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <section className={`${wrap} py-16 sm:py-24`}>
+        <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {tt.uses.map(([rule, what], i) => {
             const a = USE_ART[i % USE_ART.length]!;
             return (
@@ -225,9 +244,10 @@ export function Landing({ lang }: { lang: Lang }) {
           })}
         </ul>
       </section>
+      </div>
 
       {/* ───── Parola ile karşılaştırma ───── */}
-      <section className={`${wrap} pb-20 sm:pb-28`}>
+      <section data-chapter className={`${wrap} pb-20 sm:pb-28`}>
         <h2 data-rv className="rv display max-w-[15ch]">{tl.vsTitle}</h2>
         <div className="mt-12 grid gap-5 lg:grid-cols-2">
           <div data-rv className="rv rounded-[28px] border-2 border-dashed border-rule-strong p-7 sm:p-9">
@@ -277,7 +297,7 @@ export function Landing({ lang }: { lang: Lang }) {
       </section>
 
       {/* ───── Kapı ───── */}
-      <section className={`${wrap} pb-20`}>
+      <section data-chapter className={`${wrap} pb-20`}>
         <div data-rv="gate" className="rv ground ground-orange relative overflow-hidden rounded-[36px] p-7 sm:p-12">
           <div className="grid gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16">
             <div>
@@ -311,13 +331,15 @@ export function Landing({ lang }: { lang: Lang }) {
       </section>
 
       <footer className="border-t-2 border-rule">
-        <div className={`${wrap} flex flex-wrap items-center gap-x-8 gap-y-4 py-8 text-[14px] font-bold`}>
+        <div className={`${wrap} flex flex-wrap items-center gap-x-8 gap-y-4 pt-8 pb-28 text-[14px] font-bold`}>
           <Lockup className="h-8 w-auto" />
           <span className="ml-auto text-ink-3">Stellar testnet</span>
           <Link href="/stats" className="link-u">{t.navStats}</Link>
           <p className="w-full text-[13px] font-medium text-ink-3">{tl.footNote}</p>
         </div>
       </footer>
+
+      <ChapterDock lang={lang} address={address} connecting={connecting} onEnter={() => void enter()} onLeave={markSeen} />
     </div>
   );
 }
