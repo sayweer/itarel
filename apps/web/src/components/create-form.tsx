@@ -6,11 +6,10 @@ import type { BlobRefInfo, Cond, Rule } from "@itarel/sdk";
 import { Asset, StrKey } from "@stellar/stellar-sdk";
 import { client, errorKey, signTx, signUploadChallenge, uploadBlob } from "@/lib/browser";
 import { blobEnabled, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
-import { formatBytes, parseAmount } from "@/lib/format";
+import { formatBytes, parseAmount, shortAddr } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
-import { LogoMark } from "./brand";
-import { Guardian } from "./guardian";
+import { LinkTicket } from "./link-ticket";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import styles from "./composer.module.css";
 import { useWallet } from "./wallet";
@@ -54,13 +53,14 @@ function localInput(ms: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+const XLM = Asset.native().contractId(itarelConfig.networkPassphrase);
 const WEEK = 7 * 24 * 60 * 60_000;
 
 /** Hazır kurallar: boş bir formdan çok, düzenlenecek bir başlangıç verir. */
 const TEMPLATES: Record<Template, () => Draft[][]> = {
   wallets: () => [[draft("anyOf")]],
   holders: () => [
-    [{ ...draft("balance"), token: Asset.native().contractId(itarelConfig.networkPassphrase), min: "100" }],
+    [{ ...draft("balance"), token: XLM, min: "100" }],
   ],
   capsule: () => [[{ ...draft("timeAfter"), date: localInput(Date.now() + WEEK) }]],
   expiring: () => [[draft("anyOf"), { ...draft("timeBefore"), date: localInput(Date.now() + WEEK) }]],
@@ -569,7 +569,14 @@ export function CreateForm({ lang }: { lang: Lang }) {
         </fieldset>
       </div>
       <div className={styles.review} id="preview">
-        <Preview lang={lang} kind={kind} file={file} note={note} clauses={clauses} />
+        <LinkTicket
+          lang={lang}
+          kind={kind}
+          note={note}
+          hasContent={kind === "text" ? !!text.trim() : !!file?.size}
+          rules={clauses.map((clause) => clause.map((d) => describe(d, lang)))}
+          tone={preset ?? "custom"}
+        />
         <Button type="submit" variant="primary" busy={busy} className="mt-6 h-14 w-full text-base">
           {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : t.connect}
           {!busy && <span aria-hidden>↗</span>}
@@ -581,82 +588,33 @@ export function CreateForm({ lang }: { lang: Lang }) {
   );
 }
 
-/** Okuyucunun link sayfasında göreceği kart, yazdıkça güncellenir. Kural metni taslaktan özetlenir. */
-function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text" | "file"; file: File | null; note: string; clauses: Draft[][] }) {
+function describe(d: Draft, lang: Lang): string {
   const t = dicts[lang];
-  const short = (s: string) => (s.trim().length > 12 ? `${s.trim().slice(0, 4)}…${s.trim().slice(-4)}` : s.trim());
-  const describe = (d: Draft): string | null => {
-    const label = t.condTypes[d.type];
-    switch (d.type) {
-      case "anyOf": {
-        const list = d.addresses.split(/[\s,]+/).filter(Boolean);
-        return list.length ? `${label}: ${short(list[0]!)}${list.length > 1 ? ` +${list.length - 1}` : ""}` : null;
-      }
-      case "balance":
-        return d.token.trim() ? `${label}: ${d.min.trim() || "?"} · ${short(d.token)}` : null;
-      case "authorized":
-        return d.token.trim() ? `${label}: ${short(d.token)}` : null;
-      case "role":
-        return d.role.trim() ? `${label}: ${d.role.trim()} · ${short(d.contract)}` : null;
-      case "timeAfter":
-      case "timeBefore": {
-        const ms = Date.parse(d.date);
-        return Number.isNaN(ms) ? null : `${label}: ${new Date(ms).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })}`;
-      }
+  const tr = lang === "tr";
+  const label = t.condTypes[d.type];
+  const token = d.token.trim();
+  switch (d.type) {
+    case "anyOf": {
+      const list = [...new Set(d.addresses.split(/[\s,]+/).filter(Boolean))];
+      if (!list.length) return tr ? "Seçeceğin cüzdanlar" : "Wallets you select";
+      return list.length === 1 ? shortAddr(list[0]!) : tr ? `Seçilen ${list.length} cüzdan` : `${list.length} selected wallets`;
     }
-  };
-  const lines = clauses.map((c) => c.map(describe).filter((x): x is string => x !== null)).filter((c) => c.length > 0);
-  // SDK'daki varsayılan kurul ile aynı hesap: sabit kurul varsa o, yoksa ilk üç sunucu; eşik çoğunluk.
-  const servers = itarelConfig.committee?.length || 3;
-  const kindLabel = kind === "file" ? (file ? t.kindFile(formatBytes(file.size, lang)) : t.tabFile) : t.kindText;
-  return (
-    <aside aria-label={t.previewLabel}>
-      <p className="eyebrow mb-3 px-1">{t.previewLabel}</p>
-      <div className="overflow-hidden rounded-[28px] border border-rule bg-paper-2">
-        <div className="ground ground-orange relative overflow-hidden px-7 pt-7 pb-9">
-          <div className="relative z-10 pr-20">
-            <p className="eyebrow flex items-center gap-2">
-              <LogoMark className="h-5 w-auto" />
-              {t.lockedLabel}
-            </p>
-            <h3 className={`mt-4 font-serif text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.02] break-words ${note.trim() ? "" : "opacity-80"}`}>
-              {note.trim() || t.previewNote}
-            </h3>
-            <p className="mt-3 font-mono text-xs">{kindLabel}</p>
-          </div>
-          <Guardian className="pointer-events-none absolute right-5 -bottom-9 h-auto w-24" />
-        </div>
-        <div className="p-7">
-          <p className="eyebrow">{t.opensFor}</p>
-          <div className="mt-3 space-y-2">
-            {lines.length === 0 ? (
-              <p className="rounded-[16px] border border-dashed border-rule-strong px-4 py-3 text-ink-3">{t.previewRule}</p>
-            ) : (
-              lines.map((c, i) => (
-                <div key={i}>
-                  {i > 0 && <p className="eyebrow my-2 text-center">{t.clauseOr}</p>}
-                  <p className="rounded-[16px] border border-rule bg-field px-4 py-3 font-semibold leading-snug break-words">
-                    {c.map((x, j) => (
-                      <span key={j}>
-                        {j > 0 && <span className="font-mono text-xs font-medium uppercase text-ink-3"> {t.condAnd} </span>}
-                        {x}
-                      </span>
-                    ))}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="mt-7 flex items-center gap-3">
-            <span aria-hidden className="inline-flex h-11 items-center rounded-full bg-seal px-6 font-bold text-seal-ink opacity-90">
-              {t.open}
-            </span>
-            <span className="text-sm text-ink-3">{t.trust(Math.floor(servers / 2) + 1, servers)}</span>
-          </div>
-        </div>
-      </div>
-    </aside>
-  );
+    case "balance":
+      if (!token || !d.min.trim()) return label;
+      return `${tr ? "En az" : "At least"} ${d.min.trim()} ${token === XLM ? "XLM" : shortAddr(token)}`;
+    case "authorized":
+      return token ? `${label} · ${shortAddr(token)}` : label;
+    case "role":
+      return d.role.trim() ? `${label} · ${d.role.trim()} · ${shortAddr(d.contract.trim())}` : label;
+    case "timeAfter":
+    case "timeBefore": {
+      const ms = Date.parse(d.date);
+      if (Number.isNaN(ms)) return label;
+      const date = new Date(ms).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+      if (tr) return `${date} ${d.type === "timeAfter" ? "sonrası" : "öncesi"}`;
+      return `${d.type === "timeAfter" ? "After" : "Before"} ${date}`;
+    }
+  }
 }
 
 function CondRow({

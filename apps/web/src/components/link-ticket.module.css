@@ -1,0 +1,136 @@
+.ticket {
+  --face: var(--orange);
+  --print: white;
+  --inset: clamp(1.25rem, 6cqi, 2rem);
+  container-type: inline-size;
+  perspective: 1200px;
+}
+.ticket[data-tone="holders"] { --face: var(--lilac); --print: var(--black); }
+.ticket[data-tone="capsule"] { --face: var(--sun); --print: var(--black); }
+.ticket[data-tone="expiring"] { --face: var(--pink); --print: var(--black); }
+.ticket[data-tone="custom"] { --face: var(--blue); }
+.turn {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 560ms cubic-bezier(.25,.68,.23,1);
+}
+.turn[data-back="true"] { transform: rotateY(180deg); }
+.front, .back {
+  grid-area: 1 / 1;
+  min-width: 0;
+  backface-visibility: hidden;
+  border-radius: 23px;
+  overflow: hidden;
+  color: var(--black);
+  background: var(--cream);
+}
+.front { display: flex; flex-direction: column; }
+.cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: clamp(13rem, 51cqi, 16rem);
+  padding: var(--inset);
+  color: var(--print);
+  background-color: var(--face);
+  background-image: radial-gradient(rgb(14 14 16 / .14) 1px, transparent 1.4px);
+  background-size: 12px 12px;
+  transition: background-color 320ms, color 240ms;
+}
+.cover::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -24% -34% -37% 36%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(ellipse at center, transparent 0 8px, rgb(255 255 255 / .2) 8px 9px);
+  rotate: -28deg;
+  transition: translate 480ms var(--ease-out-expo);
+}
+.sticker {
+  color: var(--black);
+  position: absolute;
+  width: 30%;
+  right: 7%;
+  top: 50%;
+  transform: translateY(-41%) rotate(12deg);
+  filter: drop-shadow(2px 5px 0 var(--black));
+  transition: transform 500ms var(--ease-out-expo);
+}
+.title {
+  font-size: clamp(1.8rem, 9cqi, 3rem);
+  font-weight: 800;
+  line-height: .98;
+  letter-spacing: -.05em;
+  overflow-wrap: anywhere;
+  max-width: 54%;
+  text-wrap: balance;
+  margin-block: auto 0;
+  padding-top: 1.6rem;
+}
+.title[data-long="true"] { font-size: 1.125rem; line-height: 1.2; letter-spacing: -.025em; }
+@container (width < 320px) {
+  .title { font-size: 8.5cqi; }
+  .sticker { top: 55%; }
+}
+.type, .small {
+  font: 600 clamp(.67rem, 2.8cqi, .78rem) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.type { display: flex; align-items: center; gap: .4rem; margin-top: 1.1rem; }
+.shackle { transform-origin: 6px 6px; transition: transform 350ms var(--ease-out-expo); }
+.shackle[data-closed="false"] { transform: rotate(-35deg); }
+.stub {
+  position: relative;
+  padding: var(--inset);
+  background: var(--cream);
+  border-top: 2px dashed #bcb4a6;
+}
+.stub::before, .stub::after {
+  content: "";
+  position: absolute;
+  background: var(--paper);
+  top: -13px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.stub::before { left: -12px; }
+.stub::after { right: -12px; }
+.stub .small { color: #655f57; }
+.rules {
+  font-weight: 800;
+  font-size: clamp(1.05rem, 4.6cqi, 1.35rem);
+  letter-spacing: -.03em;
+  line-height: 1.25;
+  margin-top: .4rem;
+  overflow-wrap: anywhere;
+}
+.barcode {
+  height: 1.6rem;
+  width: 42%;
+  background: repeating-linear-gradient(90deg,currentColor 0 2px, transparent 2px 4px,currentColor 4px 5px,transparent 5px 7px,currentColor 7px 11px,transparent 11px 13px,currentColor 13px 14px,transparent 14px 16px,currentColor 16px 19px,transparent 19px 23px);
+}
+.back {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.1rem;
+  padding: var(--inset);
+  font-size: .95rem;
+}
+.back h3 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.035em; margin-bottom: .25rem; }
+@keyframes settle {
+  from { opacity: .3; transform: translateY(6px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rules { animation: settle 320ms var(--ease-out-expo); }
+  .cover:hover .sticker { transform: translateY(-46%) rotate(-6deg) scale(1.04); }
+  .cover:hover::before { translate: -4% 3%; }
+}
