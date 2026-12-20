@@ -239,10 +239,10 @@
   .turn[data-back="false"] .back, .turn[data-back="true"] .front { position: absolute; inset: 0; }
   .cover { flex: none; width: 66%; min-height: 9rem; padding: 1rem; }
   .cover > svg { height: 1.25rem; }
-  .title { font-size: clamp(1.25rem, 5.9cqi, 2rem); padding-top: .9rem; max-width: 60%; }
+  .title { font-size: clamp(1rem, 5.65cqi, 2rem); padding-top: .9rem; max-width: 60%; }
   .title[data-long="true"] { font-size: .95rem; }
   .type { margin-top: .55rem; }
-  .sticker { top: 48%; width: 30%; }
+  .sticker { top: 48%; width: min(30%, 6.5rem); }
   .stub {
     flex: 1;
     min-width: 0;
@@ -262,6 +262,13 @@
   .barcode { width: 100%; height: 1.1rem; }
   .code span { display: none; }
   .back { padding: 1.25rem; }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .cover { min-height: 11rem; padding: 1.35rem; }
+  .sticker { right: 10%; }
+  .stub { padding: 1.25rem; }
+  .code { flex-direction: column; align-items: start; }
+  .code span { display: block; }
 }
 
 /* Uzun not ve birleşik kurallara dar bilet koçanı yerine tam satır ver. */
