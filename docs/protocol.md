@@ -38,7 +38,7 @@ With `n ≤ 8` servers and threshold `t`:
 
 1. Pick a random 32-byte DEK and seal the content.
    - `sealed = nonce12 ‖ AES-256-GCM(DEK, nonce, plaintext, aad = identity ‖ sha256(header))`. The header does not depend on the sealed content, so it is built first (steps 2 to 5).
-   - `plaintext = 0x02 ‖ kind(0 text, 1 file) ‖ u16 len ‖ name ‖ u16 len ‖ mime ‖ u32 len ‖ data ‖ zero padding`, where lengths are big-endian and name/mime are UTF-8. For text, round the total plaintext length up to the nearest multiple of [`TEXT_BLOCK`](../crates/itarel-crypto/src/payload.rs) bytes using zero padding. Files are not padded. A decoder rejects non-zero padding.
+   - `plaintext = 0x02 ‖ kind(0 text, 1 file) ‖ u16 len ‖ name ‖ u16 len ‖ mime ‖ u32 len ‖ data ‖ zero padding`, where lengths are big-endian and name/mime are UTF-8. Text is padded so the plaintext length is a multiple of 64 bytes: the size visible on chain reveals a 64-byte bucket, not the exact message length. Files are not padded. A decoder rejects non-zero padding.
 2. Split the DEK with Shamir `t`-of-`n` over GF(256). Share `i` gets x coordinate `i+1`.
 3. Pick a random scalar `r`. Set `U = r·g2`, compressed to 96 bytes.
 4. For each server `i`:
@@ -102,5 +102,5 @@ The parties are the client, the chain and any `t` of `n` key servers.
 - The key servers trust the chain (through their RPC) to report grants faithfully. A server whose RPC lies can be tricked into releasing its share.
 - Openers can copy the plaintext, and removal cannot revoke what was already read.
 - The threshold is the creator's choice. The web app always uses a majority of the committee; a creator who picks `t = 1` through the SDK lets any single server read the content.
-- The chain reveals the exact size of the sealed payload. For text, padding reveals only a range of possible message lengths. For files, the unpadded payload includes the file data, filename, MIME type and format overhead.
+- The chain reveals the exact size of the sealed payload. For text, padding limits the length information to a 64-byte range. For files, the unpadded payload includes the file data, filename, MIME type and format overhead.
 - None of this has been audited.
