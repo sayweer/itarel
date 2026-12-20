@@ -52,7 +52,7 @@
   transform-style: preserve-3d;
   transform-origin: 50% 0;
 }
-/* Biletin üstündeki kumaş ve metal klips. */
+/* Sabit dokuma askı, klipse ortadaki döner pimle bağlanır. */
 .hanger::before, .hanger::after {
   content: "";
   position: absolute;
@@ -61,7 +61,7 @@
   translate: -50%;
 }
 .hanger::before {
-  bottom: 100%;
+  bottom: calc(100% + 2.35rem);
   height: 8rem;
   width: 2.15rem;
   background: repeating-linear-gradient(118deg, #202026 0 1px, #101013 1px 3px);
@@ -69,18 +69,53 @@
   box-shadow: 0 5px 8px #08080a80;
 }
 .hanger::after {
+  bottom: calc(100% + 1.75rem);
+  width: .85rem;
+  height: .7rem;
+  background: linear-gradient(90deg, #525054, #faf5ea 38%, #555459 92%);
+}
+.clip {
+  position: absolute;
   top: -1.85rem;
-  transform: translateZ(12px);
+  left: 50%;
+  transform: translateX(-50%);
+  transform-style: preserve-3d;
   width: 2.85rem;
   height: 3.45rem;
-  border-radius: .48rem;
+  --depth: 4px;
+  --metal: linear-gradient(100deg, #747479, #fffef8 30%, #d2d0cf 52%, #92918e 80%, #e6e3e0);
+}
+.clip::before, .clip::after, .clip > span::before, .clip > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: .32rem;
   border: 1px solid #eeeae3;
+  backface-visibility: hidden;
+  box-shadow: 0 4px 3px #13111788, inset 0 -3px 1px #68676a;
+}
+.clip::before {
+  transform: translateZ(var(--depth));
   background:
     radial-gradient(circle at 50% 69%, #3b393b 1px, #9c9892 2px, #fffcf1 3px, #434348 5px, transparent 6px),
     linear-gradient(#e8e7e5, #818089 7%, #393738 14%, #faf5ea 19%, #716e6d 26%, transparent 27%),
-    linear-gradient(100deg, #747479, #fffef8 30%, #d2d0cf 52%, #92918e 80%, #e6e3e0);
-  box-shadow: 0 4px 3px #13111788, inset 0 -3px 1px #68676a;
+    var(--metal);
 }
+.clip::after {
+  transform: rotateY(180deg) translateZ(var(--depth));
+  background:
+    linear-gradient(#e4e3df, #696765 10%, transparent 11% 72%, #403f43 73%, #f2eee7 77%, #939295 93%),
+    repeating-linear-gradient(transparent 0 3px, #39373866 3px 4px) center 45% / 64% 40% no-repeat,
+    var(--metal);
+}
+.clip > span { position: absolute; inset: 0; transform-style: preserve-3d; }
+.clip > span::before, .clip > span::after {
+  width: calc(2 * var(--depth));
+  background: linear-gradient(#777, #eee 18%, #454344 25%, #999 90%);
+  box-shadow: none;
+}
+.clip > span::before { transform: translateX(-50%) rotateY(-90deg); }
+.clip > span::after { left: 100%; transform: translateX(-50%) rotateY(90deg); }
 .turn {
   display: grid;
   cursor: pointer;
@@ -233,7 +268,7 @@
 @media (max-width: 1023px) {
   .ticket { background: none; padding: 0; border-radius: 0; border: 0; }
   .toolbar { position: static; margin-bottom: .25rem; }
-  .hanger::before, .hanger::after { display: none; }
+  .hanger::before, .hanger::after, .clip { display: none; }
   .turn { box-shadow: none; }
   .front { flex-direction: row; border-radius: 18px; }
   .turn[data-back="false"] .back, .turn[data-back="true"] .front { position: absolute; inset: 0; }

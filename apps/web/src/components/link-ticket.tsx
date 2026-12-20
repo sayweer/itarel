@@ -53,6 +53,7 @@ export function LinkTicket({ lang, kind, note, rules, hasContent, tone }: Ticket
         }}
       >
         <div className={styles.turn} data-back={back} onClick={() => setBack(!back)}>
+          <span aria-hidden className={styles.clip}><span /></span>
           <div className={styles.front} aria-hidden={back}>
             <div className={styles.cover}>
               <Lockup className="h-7 w-auto" />
