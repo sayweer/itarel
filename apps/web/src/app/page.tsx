@@ -6,7 +6,7 @@ import { currentLang } from "@/lib/server";
 /** Ana sayfa (Landing Page): ürünü anlatan akış ve oynanabilir kapı sahnesi. Link oluşturma çalışma alanı `/app` altındadır. */
 export default function Page() {
   return (
-    <Suspense fallback={<div aria-hidden className="min-h-dvh bg-[#efe7da]" />}>
+    <Suspense fallback={<div aria-hidden className="min-h-dvh bg-[#e5ecea]" />}>
       <Home />
     </Suspense>
   );

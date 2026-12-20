@@ -287,7 +287,7 @@ function Tour({ lang }: { lang: Lang }) {
   return (
     <div ref={root}>
       {/* ───── Açılış: ortalı üst başlık ve kontroller, altta boydan boya yatay avlu sahnesi ───── */}
-      <div data-shot="hero" className={`ground-cream flex min-h-svh flex-col text-ink ${film ? "bg-transparent" : "bg-[#efe7da]"}`}>
+      <div data-shot="hero" className={`ground-cream flex min-h-svh flex-col text-ink ${film ? "bg-transparent" : "bg-[#e5ecea]"}`}>
         <header className={`${wrap} flex h-[68px] items-center gap-3 sm:h-[76px] sm:gap-5`}>
           <Link href="/" aria-label="itarel" className="rounded-md text-ink">
             <Lockup className="h-7 w-auto md:h-9" />

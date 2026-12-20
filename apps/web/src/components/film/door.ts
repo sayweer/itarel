@@ -8,11 +8,12 @@ import { paintRadial, type Fonts } from "./paint";
 import { getStory, SCENARIO_ACCENT } from "./story";
 
 /*
-  İki avlulu kireçtaşı sınır kapısı:
-  - Soldan sağa V-hunili taş duvarlar ve anıtsal bölme duvarı
-  - Geçişte metal tarayıcı kapı ve eşik şeridi
-  - Sağ iç avluda yansımalı süs havuzu
-  - Kapının yanında mızraklı tek itarel fedaisi:
+  İki avlulu anıtsal sınır suru ve açık geçiş eşiği:
+  - Solda tozlu, yıpranmış dış avlu ve kayaç sınır babaları; V-huni taş duvarlarla daralan tek sıra
+  - 3 katmanlı taş sur (koyu kaide, kumtaşı gövde, güneşli kireçtaşı taç) ve payandalar
+  - Metal kutu kapı yerine iki burç pilonu, tepelerinde kural renginde ışık kristalleri ve açık ışık eşiği
+  - Sağda ferah, mermer, çam/selvi ve zeytin bahçeli, turkuaz havuzlu, taş fenerli ve altın ışık zerreli iç avlu
+  - Sınırda mızraklı tek itarel fedaisi:
     şartı sağlamayan kaçak sağ avluya atılırsa mızrağıyla üzerine koşup yakalar!
 */
 const PARTS = MARK_PATH.split(/(?=M)/);
@@ -35,13 +36,13 @@ const ACT_YAW = Math.PI / 2 - ACT_ANGLE;
 const ORANGE = 0xd53e0f;
 const PALETTE = ["#f5f0e8", "#b8a4ff", "#ffc83d", "#ff8fb8", "#7c97ff"];
 
-const SKY_GROUND_DAY = new THREE.Color(0xd8c8b0);
+const SKY_GROUND_DAY = new THREE.Color(0xc2cdc6);
 const SKY_GROUND_DARK = new THREE.Color(0x1a0d07);
-const SKY_TOP_DAY = new THREE.Color(0xfffaf0);
+const SKY_TOP_DAY = new THREE.Color(0xf6faf8);
 const SKY_TOP_DARK = new THREE.Color(0xc9d2ff);
-const KEY_DAY = new THREE.Color(0xfff6e8);
+const KEY_DAY = new THREE.Color(0xfff7ea);
 const KEY_DARK = new THREE.Color(0xfff1e0);
-const RIM_DAY = new THREE.Color(0xc6d8ff);
+const RIM_DAY = new THREE.Color(0xb8d4cf);
 const RIM_DARK = new THREE.Color(0x9fb3ff);
 
 function radialTexture(color: string) {
@@ -50,29 +51,6 @@ function radialTexture(color: string) {
   paintRadial(c.getContext("2d")!, 128, color);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function hazardTexture() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 64;
-  const x = c.getContext("2d")!;
-  x.fillStyle = "#262523";
-  x.fillRect(0, 0, 256, 64);
-  x.fillStyle = "#d9a230";
-  for (let i = -64; i < 320; i += 32) {
-    x.beginPath();
-    x.moveTo(i, 64);
-    x.lineTo(i + 16, 64);
-    x.lineTo(i + 32, 0);
-    x.lineTo(i + 16, 0);
-    x.closePath();
-    x.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 
@@ -124,72 +102,209 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   const sky = new THREE.HemisphereLight(SKY_TOP_DAY.getHex(), SKY_GROUND_DAY.getHex(), 0.85);
   group.add(key, rim, doorLight, sky);
 
-  // ── Anıtsal İki Avlulu Kireçtaşı Mimari ──
+  // ── Anıtsal Sınır Suru, Açık Eşik Pilonları ve Sağ İç Avlu Vahası ──
   const archGroup = new THREE.Group();
-  const stoneMat = keep(new THREE.MeshStandardMaterial({ color: 0xded2be, roughness: 0.9, metalness: 0.02 }));
-  const capMat = keep(new THREE.MeshStandardMaterial({ color: 0xe9e0d0, roughness: 0.84, metalness: 0.01 }));
+  const plinthMat = keep(new THREE.MeshStandardMaterial({ color: 0x6f6458, roughness: 0.94, metalness: 0.02 }));
+  const stoneMat = keep(new THREE.MeshStandardMaterial({ color: 0xb6a48c, roughness: 0.88, metalness: 0.02 }));
+  const capMat = keep(new THREE.MeshStandardMaterial({ color: 0xd8ccb8, roughness: 0.8, metalness: 0.01 }));
+  const bollardMat = keep(new THREE.MeshStandardMaterial({ color: 0x5c5853, roughness: 0.95, metalness: 0.04 }));
+  const slateMat = keep(new THREE.MeshStandardMaterial({ color: 0x2d3036, roughness: 0.65, metalness: 0.25 }));
 
   const addWall = (x: number, z: number, len: number, thick: number, height: number, yaw = 0) => {
-    const w = new THREE.Mesh(keep(new THREE.BoxGeometry(len, height, thick)), stoneMat);
-    w.position.set(x, height / 2, z);
-    w.rotation.y = yaw;
-    const cap = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.04, 0.07, thick + 0.06)), capMat);
-    cap.position.set(x, height + 0.035, z);
-    cap.rotation.y = yaw;
-    archGroup.add(w, cap);
+    const wall = new THREE.Group();
+    wall.position.set(x, 0, z);
+    wall.rotation.y = yaw;
+
+    const plinthH = 0.16;
+    const plinth = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.06, plinthH, thick + 0.1)), plinthMat);
+    plinth.position.y = plinthH / 2;
+
+    const body = new THREE.Mesh(keep(new THREE.BoxGeometry(len, height, thick)), stoneMat);
+    body.position.y = height / 2;
+
+    const capH = 0.09;
+    const cap = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.08, capH, thick + 0.08)), capMat);
+    cap.position.y = height + capH / 2;
+
+    wall.add(plinth, body, cap);
+    archGroup.add(wall);
   };
 
-  // Ana sınır bölme duvarı (x = 1.65) — üstte başlığın arkasını temiz bırakmak için ölçülü uzunlukta
-  addWall(BORDER_X, -4.18, 0.48, 7.0, 0.78);
-  addWall(BORDER_X, 4.18, 0.48, 7.0, 0.78);
+  // Ana sınır suru (x = 1.65) — üstte başlığın arkasını ferah bırakmak için z = ±0.92 .. ±4.2 arasında
+  const surLen = 3.28;
+  addWall(BORDER_X, -2.56, 0.58, surLen, 0.96);
+  addWall(BORDER_X, 2.56, 0.58, surLen, 0.96);
 
-  // Tek sıra dar taş koridor duvarları (-1.15 -> 1.38)
+  // Sur boyunca oyma payandalar (z = ±2.1, ±3.6)
+  for (const bz of [-3.6, -2.1, 2.1, 3.6]) {
+    const bPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.94, 0.18, 0.44)), plinthMat);
+    bPlinth.position.set(BORDER_X, 0.09, bz);
+    const bBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.84, 1.0, 0.34)), stoneMat);
+    bBody.position.set(BORDER_X, 0.5, bz);
+    const bCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.92, 0.09, 0.42)), capMat);
+    bCap.position.set(BORDER_X, 1.045, bz);
+    archGroup.add(bPlinth, bBody, bCap);
+  }
+
+  // Tek sıra dar koridor duvarları (-1.15 -> 1.38)
   const corrLen = 2.54;
   const corrMidX = -1.15 + corrLen / 2;
-  addWall(corrMidX, -0.78, corrLen, 0.24, 0.72);
-  addWall(corrMidX, 0.78, corrLen, 0.24, 0.72);
+  addWall(corrMidX, -0.78, corrLen, 0.28, 0.78);
+  addWall(corrMidX, 0.78, corrLen, 0.28, 0.78);
 
   // Açılı V-huni duvarları (-4.40, ±2.86) -> (-1.15, ±0.78)
   const funDx = 3.25;
   const funDz = 2.08;
   const funLen = Math.hypot(funDx, funDz);
   const funYaw = Math.atan2(funDz, funDx);
-  addWall(-2.775, -1.82, funLen, 0.26, 0.72, -funYaw);
-  addWall(-2.775, 1.82, funLen, 0.26, 0.72, funYaw);
+  addWall(-2.775, -1.82, funLen, 0.3, 0.78, -funYaw);
+  addWall(-2.775, 1.82, funLen, 0.3, 0.78, funYaw);
 
-  // Sarı-siyah eşik uyarı şeridi
-  const hazardMat = keep(new THREE.MeshBasicMaterial({ map: keep(hazardTexture()) }));
-  const stripe = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.32, 0.18).rotateX(-Math.PI / 2).rotateY(Math.PI / 2)), hazardMat);
-  stripe.position.set(1.12, 0.015, 0);
-  archGroup.add(stripe);
+  // Sol dış avlu kontrastı: iki yıpranmış koyu taş sınır babası
+  const bollardBodyGeo = keep(new THREE.CylinderGeometry(0.14, 0.19, 0.54, 7));
+  const bollardCapGeo = keep(new THREE.CylinderGeometry(0.16, 0.14, 0.08, 7));
+  for (const bz of [-2.55, 2.55]) {
+    const b = new THREE.Mesh(bollardBodyGeo, bollardMat);
+    b.position.set(-3.9, 0.27, bz);
+    const bc = new THREE.Mesh(bollardCapGeo, plinthMat);
+    bc.position.set(-3.9, 0.58, bz);
+    archGroup.add(b, bc);
+  }
 
-  // Metal tarayıcı kapı (x = 1.65, z = 0)
-  const metalMat = keep(new THREE.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.4, metalness: 0.72 }));
-  const scannerPillarGeo = keep(new THREE.BoxGeometry(0.36, 1.88, 0.12));
-  const leftPillar = new THREE.Mesh(scannerPillarGeo, metalMat);
-  leftPillar.position.set(BORDER_X, 0.94, -0.62);
-  const rightPillar = new THREE.Mesh(scannerPillarGeo, metalMat);
-  rightPillar.position.set(BORDER_X, 0.94, 0.62);
-  const topBeam = new THREE.Mesh(keep(new THREE.BoxGeometry(0.42, 0.18, 1.4)), metalMat);
-  topBeam.position.set(BORDER_X, 1.94, 0);
-  const scannerLedMat = keep(
+  // Açık mimari geçiş pilonları (z = ±0.92) + tepelerinde yüzen kural kristalleri
+  const beaconMat = keep(
     new THREE.MeshStandardMaterial({
-      color: 0xe5a91a,
-      emissive: 0xe5a91a,
-      emissiveIntensity: 1.0,
-      roughness: 0.3,
+      color: SCENARIO_ACCENT.holders,
+      emissive: SCENARIO_ACCENT.holders,
+      emissiveIntensity: 1.25,
+      roughness: 0.22,
+      metalness: 0.15,
     }),
   );
-  const scannerLed = new THREE.Mesh(keep(new THREE.BoxGeometry(0.44, 0.055, 0.92)), scannerLedMat);
-  scannerLed.position.set(BORDER_X, 1.89, 0);
-  archGroup.add(leftPillar, rightPillar, topBeam, scannerLed);
+  const crystals: THREE.Mesh[] = [];
+  const crystalGeo = keep(new THREE.OctahedronGeometry(0.17, 0));
+  for (const pz of [-0.92, 0.92]) {
+    const pyPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.92, 0.18, 0.86)), plinthMat);
+    pyPlinth.position.set(BORDER_X, 0.09, pz);
+    const pyBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.78, 1.48, 0.72)), stoneMat);
+    pyBody.position.set(BORDER_X, 0.74, pz);
+    const pyFrieze = new THREE.Mesh(keep(new THREE.BoxGeometry(0.84, 0.08, 0.78)), plinthMat);
+    pyFrieze.position.set(BORDER_X, 1.42, pz);
+    const pyCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.9, 0.11, 0.84)), capMat);
+    pyCap.position.set(BORDER_X, 1.515, pz);
+    const pyPedestal = new THREE.Mesh(keep(new THREE.BoxGeometry(0.42, 0.08, 0.42)), slateMat);
+    pyPedestal.position.set(BORDER_X, 1.61, pz);
 
-  // Sağ iç avluda yansımalı süs havuzu (referans fotoğraftaki gibi)
-  const poolX = 4.95;
+    const crystal = new THREE.Mesh(crystalGeo, beaconMat);
+    crystal.scale.set(0.85, 1.38, 0.85);
+    crystal.position.set(BORDER_X, 1.94, pz);
+    crystals.push(crystal);
+    archGroup.add(pyPlinth, pyBody, pyFrieze, pyCap, pyPedestal, crystal);
+  }
+
+  // Açık eşik: zeminde arduvaz eşik + ince tarayıcı ışık şeridi + saydam dikey ışık perdesi
+  const sill = new THREE.Mesh(keep(new THREE.BoxGeometry(0.44, 0.03, 1.34)), slateMat);
+  sill.position.set(BORDER_X, 0.015, 0);
+  const thresholdBeamMat = keep(
+    new THREE.MeshBasicMaterial({
+      color: SCENARIO_ACCENT.holders,
+      transparent: true,
+      opacity: 0.92,
+    }),
+  );
+  const thresholdBeam = new THREE.Mesh(keep(new THREE.BoxGeometry(0.085, 0.015, 1.24)), thresholdBeamMat);
+  thresholdBeam.position.set(BORDER_X, 0.036, 0);
+
+  const curtainMat = keep(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(SCENARIO_ACCENT.holders) },
+        uOpacity: { value: 0.18 },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; uniform float uOpacity; uniform float uTime; varying vec2 vUv;
+        void main(){
+          float vert = (1.0 - smoothstep(0.0, 0.95, vUv.y)) * smoothstep(0.0, 0.06, vUv.y);
+          float side = smoothstep(0.0, 0.08, vUv.x) * smoothstep(0.0, 0.08, 1.0 - vUv.x);
+          float scan = 0.72 + 0.28 * sin(vUv.y * 22.0 - uTime * 3.8);
+          float a = vert * side * uOpacity * scan;
+          if (a < 0.005) discard;
+          gl_FragColor = vec4(uColor, a);
+        }`,
+    }),
+  );
+  const curtain = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.18, 1.32).rotateY(Math.PI / 2)), curtainMat);
+  curtain.position.set(BORDER_X, 0.68, 0);
+  archGroup.add(sill, thresholdBeam, curtain);
+
+  // ── Sağ İç Avlu Vahası: Güneşli Mermer Çiçeklikler, Selviler, Zeytin Çalıları, Turkuaz Havuz, Fenerler ──
+  const marbleCurbMat = keep(new THREE.MeshStandardMaterial({ color: 0xece3d3, roughness: 0.78, metalness: 0.02 }));
+  const turfMat = keep(new THREE.MeshStandardMaterial({ color: 0x4d7d49, roughness: 0.92, metalness: 0 }));
+  const trunkMat = keep(new THREE.MeshStandardMaterial({ color: 0x5c432e, roughness: 0.92, metalness: 0 }));
+  const cypressDarkMat = keep(new THREE.MeshStandardMaterial({ color: 0x2f5a38, roughness: 0.86, metalness: 0 }));
+  const cypressLightMat = keep(new THREE.MeshStandardMaterial({ color: 0x3f6f44, roughness: 0.84, metalness: 0 }));
+  const shrubDarkMat = keep(new THREE.MeshStandardMaterial({ color: 0x4b7c47, roughness: 0.88, metalness: 0 }));
+  const shrubLightMat = keep(new THREE.MeshStandardMaterial({ color: 0x5e8e52, roughness: 0.86, metalness: 0 }));
+
+  const addPlanter = (x: number, z: number, w: number, d: number) => {
+    const curb = new THREE.Mesh(keep(new THREE.BoxGeometry(w, 0.2, d)), marbleCurbMat);
+    curb.position.set(x, 0.1, z);
+    const turf = new THREE.Mesh(keep(new THREE.BoxGeometry(w - 0.22, 0.04, d - 0.22)), turfMat);
+    turf.position.set(x, 0.21, z);
+    archGroup.add(curb, turf);
+  };
+  addPlanter(5.4, -2.85, 3.9, 1.05);
+  addPlanter(5.6, 2.85, 4.2, 1.05);
+
+  const addCypress = (x: number, z: number, s = 1) => {
+    const tree = new THREE.Group();
+    tree.position.set(x, 0.22, z);
+    tree.scale.setScalar(s);
+    const trunk = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.055, 0.08, 0.48, 7)), trunkMat);
+    trunk.position.y = 0.24;
+    const t1 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.32, 0.92, 8)), cypressDarkMat);
+    t1.position.y = 0.78;
+    const t2 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.25, 0.86, 8)), cypressLightMat);
+    t2.position.y = 1.24;
+    const t3 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.16, 0.68, 8)), cypressLightMat);
+    t3.position.y = 1.66;
+    tree.add(trunk, t1, t2, t3);
+    archGroup.add(tree);
+  };
+  addCypress(4.15, -2.9, 0.96);
+  addCypress(5.55, -2.88, 1.12);
+  addCypress(6.85, -2.85, 0.92);
+  addCypress(4.45, 2.88, 0.94);
+  addCypress(6.55, 2.85, 1.06);
+
+  const shrubGeo = keep(new THREE.IcosahedronGeometry(0.26, 1));
+  const shrubs: [number, number, number, boolean][] = [
+    [3.82, -2.72, 0.95, true],
+    [4.85, -2.76, 1.15, false],
+    [6.18, -2.82, 0.98, true],
+    [7.05, -2.7, 0.82, false],
+    [3.92, 2.74, 1.0, false],
+    [5.48, 2.8, 1.18, true],
+    [7.15, 2.78, 0.9, false],
+  ];
+  for (const [sx, sz, ss, alt] of shrubs) {
+    const sh = new THREE.Mesh(shrubGeo, alt ? shrubLightMat : shrubDarkMat);
+    sh.position.set(sx, 0.22 + 0.14 * ss, sz);
+    sh.scale.set(1.15 * ss, 0.78 * ss, 1.05 * ss);
+    archGroup.add(sh);
+  }
+
+  // Yükseltilmiş turkuaz-zümrüt yansımalı süs havuzu (bright marble coping)
+  const poolX = 5.1;
   const poolZ = -1.68;
-  const poolBorderGeo = keep(new THREE.BoxGeometry(3.26, 0.14, 0.98));
-  const poolBorder = new THREE.Mesh(poolBorderGeo, capMat);
-  poolBorder.position.set(poolX, 0.07, poolZ);
+  const poolCopingMat = keep(new THREE.MeshStandardMaterial({ color: 0xf1e9db, roughness: 0.72, metalness: 0.02 }));
+  const poolBorder = new THREE.Mesh(keep(new THREE.BoxGeometry(3.34, 0.16, 1.02)), poolCopingMat);
+  poolBorder.position.set(poolX, 0.08, poolZ);
   const waterMat = keep(
     new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 } },
@@ -198,23 +313,99 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
         uniform float uTime; varying vec2 vUv;
         void main(){
           float r1 = sin(vUv.x * 26.0 + uTime * 1.4) * cos(vUv.y * 14.0 - uTime * 1.1);
-          float r2 = sin((vUv.x + vUv.y) * 18.0 - uTime * 0.9);
+          float r2 = sin((vUv.x + vUv.y) * 19.0 - uTime * 0.95);
           float sh = (r1 + r2) * 0.5;
-          vec3 deep = vec3(0.24, 0.33, 0.34);
-          vec3 skyRef = vec3(0.56, 0.65, 0.66);
-          vec3 col = mix(deep, skyRef, smoothstep(-0.6, 0.9, sh) * 0.52 + 0.15);
+          vec3 deep = vec3(0.14, 0.45, 0.48);
+          vec3 bright = vec3(0.46, 0.78, 0.78);
+          vec3 col = mix(deep, bright, smoothstep(-0.55, 0.9, sh) * 0.62 + 0.16);
+          float spark = pow(max(0.0, sin(vUv.x * 52.0 - uTime * 1.8) * cos(vUv.y * 28.0 + uTime * 1.4)), 14.0);
+          col += vec3(0.95, 0.86, 0.55) * spark * 0.42;
           float rim = smoothstep(0.0, 0.12, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
-          col *= mix(0.65, 1.0, rim);
+          col *= mix(0.72, 1.0, rim);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     }),
   );
-  const water = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.88, 0.64).rotateX(-Math.PI / 2)), waterMat);
-  water.position.set(poolX, 0.146, poolZ);
+  const water = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.96, 0.68).rotateX(-Math.PI / 2)), waterMat);
+  water.position.set(poolX, 0.166, poolZ);
   archGroup.add(poolBorder, water);
+
+  // İç avlu yürüyüş yolu kenarında iki sıcak taş fener
+  const lanternGlowMat = keep(
+    new THREE.MeshStandardMaterial({
+      color: 0xffd078,
+      emissive: 0xffb84d,
+      emissiveIntensity: 1.35,
+      roughness: 0.3,
+    }),
+  );
+  for (const lx of [3.4, 6.8]) {
+    const lz = 1.95;
+    const base = new THREE.Mesh(keep(new THREE.BoxGeometry(0.28, 0.08, 0.28)), marbleCurbMat);
+    base.position.set(lx, 0.04, lz);
+    const post = new THREE.Mesh(keep(new THREE.BoxGeometry(0.14, 0.42, 0.14)), stoneMat);
+    post.position.set(lx, 0.29, lz);
+    const core = new THREE.Mesh(keep(new THREE.BoxGeometry(0.16, 0.18, 0.16)), lanternGlowMat);
+    core.position.set(lx, 0.59, lz);
+    const roof = new THREE.Mesh(keep(new THREE.ConeGeometry(0.24, 0.16, 4)), capMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(lx, 0.76, lz);
+    archGroup.add(base, post, core, roof);
+  }
   group.add(archGroup);
+
+  // Sağ iç avluda süzülen 36 altın güneş zerresi
+  const MOTE_COUNT = 36;
+  const moteBase = new Float32Array(MOTE_COUNT * 3);
+  const motePhase = new Float32Array(MOTE_COUNT);
+  for (let i = 0; i < MOTE_COUNT; i++) {
+    moteBase[i * 3] = 2.2 + Math.random() * 7.0;
+    moteBase[i * 3 + 1] = 0.3 + Math.random() * 2.3;
+    moteBase[i * 3 + 2] = -3.1 + Math.random() * 6.2;
+    motePhase[i] = Math.random() * Math.PI * 2;
+  }
+  const motesGeo = keep(new THREE.BufferGeometry());
+  motesGeo.setAttribute("position", new THREE.BufferAttribute(moteBase, 3));
+  motesGeo.setAttribute("aPhase", new THREE.BufferAttribute(motePhase, 1));
+  const motesMat = keep(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 1 },
+        uPx: { value: 800 },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aPhase;
+        uniform float uTime; uniform float uPx;
+        varying float vTwinkle;
+        void main(){
+          float drift = fract(uTime * 0.05 + aPhase * 0.159);
+          vec3 p = position;
+          p.y = 0.3 + drift * 2.3;
+          p.x += sin(uTime * 0.7 + aPhase) * 0.18;
+          p.z += cos(uTime * 0.55 + aPhase * 1.3) * 0.16;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = max(2.2, (0.095 + 0.05 * sin(uTime * 1.6 + aPhase)) * uPx / -mv.z);
+          vTwinkle = sin(drift * 3.14159) * (0.65 + 0.35 * sin(uTime * 2.2 + aPhase * 2.0));
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uAlpha;
+        varying float vTwinkle;
+        void main(){
+          float d = length(gl_PointCoord - 0.5);
+          float a = (1.0 - smoothstep(0.15, 0.5, d)) * vTwinkle * uAlpha * 0.85;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(0.98, 0.82, 0.42, a);
+        }`,
+    }),
+  );
+  const motes = new THREE.Points(motesGeo, motesMat);
+  group.add(motes);
 
   // ── Tek İkonik Fedai + 3D Mızrak & Kural Rengi Bayrak ──
   const skin = keep(new THREE.MeshPhysicalMaterial({ color: ORANGE, roughness: 0.56, clearcoat: 0.2, clearcoatRoughness: 0.55, sheen: 0.65, sheenColor: 0xff9a6a, sheenRoughness: 0.45 }));
@@ -448,24 +639,43 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     archGroup.position.y = -(1 - plaza) * 1.4;
     archGroup.scale.set(1, Math.max(0.01, plaza), 1);
 
-    // Tarayıcı LED rengi
+    motes.visible = plaza > 0.04;
+    if (motes.visible) {
+      motesMat.uniforms.uTime!.value = t;
+      motesMat.uniforms.uAlpha!.value = plaza;
+      motesMat.uniforms.uPx!.value = f.bufferH * f.camera.projectionMatrix.elements[5]! * 0.5;
+    }
+
+    // Kristal işaretler ve açık ışık eşiği rengi + animasyonu
+    crystals.forEach((c, idx) => {
+      c.position.y = 1.94 + Math.sin(t * 2.1 + idx * 1.6) * 0.055;
+      c.rotation.y = t * 0.8 + idx * 0.9;
+    });
     ledHold = Math.max(0, ledHold - dt);
     const baseLed = ledHold > 0 ? ledTone : targetAccent;
-    scannerLedMat.color.lerp(baseLed, Math.min(1, dt * 10));
-    scannerLedMat.emissive.lerp(baseLed, Math.min(1, dt * 10));
-    scannerLedMat.emissiveIntensity = ledHold > 0 ? 1.8 : 0.95;
+    beaconMat.color.lerp(baseLed, Math.min(1, dt * 10));
+    beaconMat.emissive.lerp(baseLed, Math.min(1, dt * 10));
+    beaconMat.emissiveIntensity = ledHold > 0 ? 1.95 : 1.15;
+    thresholdBeamMat.color.copy(beaconMat.color);
+    curtainMat.uniforms.uColor!.value.copy(beaconMat.color);
+    curtainMat.uniforms.uTime!.value = t;
 
     live = plaza > 0.6;
     const tan = Math.tan((f.camera.fov * Math.PI) / 360) * 2;
     const tagH = Math.min(0.68, Math.max(0.28, (23 * tan * f.camera.position.distanceTo(CHECK)) / f.viewH));
     const cs = crowd.update({ t, dt, crowd: plaza, ray: f.ray, portrait: f.portrait, story, lang: f.lang, tagH, touch: f.touch });
 
-    // Kullanıcı birini duvarın üstünden sürüklerken tarayıcı kapısı canlı uyarı verir!
+    // Kullanıcı birini duvarın üstünden sürüklerken ışık kristalleri ve perde canlı uyarı verir!
+    let curtainOp = cs.inspecting || ledHold > 0 ? 0.45 : 0.18;
     if (cs.holdingOverBorder) {
-      scannerLedMat.color.setHex(cs.heldOk ? 0x22c55e : 0xef4444);
-      scannerLedMat.emissive.setHex(cs.heldOk ? 0x22c55e : 0xef4444);
-      scannerLedMat.emissiveIntensity = 2.0 + Math.sin(t * 14) * 0.5;
+      beaconMat.color.setHex(cs.heldOk ? 0x22c55e : 0xef4444);
+      beaconMat.emissive.setHex(cs.heldOk ? 0x22c55e : 0xef4444);
+      beaconMat.emissiveIntensity = 2.0 + Math.sin(t * 14) * 0.5;
+      thresholdBeamMat.color.copy(beaconMat.color);
+      curtainMat.uniforms.uColor!.value.copy(beaconMat.color);
+      curtainOp = 0.48 + Math.sin(t * 14) * 0.12;
     }
+    curtainMat.uniforms.uOpacity!.value = curtainOp;
 
     // ── Mızraklı Fedai Takip & Saldırı Mekaniği ──
     let spearPitch = 0;

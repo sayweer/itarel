@@ -33,8 +33,8 @@ type Shot = (typeof SHOTS)[number];
     tonları daha da koyulttuğu için sahne bu açık griyle boyanır, ekrana sayfanın rengi olarak çıkar. */
 const PAPER = 0x0e0e10;
 const BG = 0x2d2d2e;
-const HERO_PAPER = 0xefe7da;
-const HERO_BG = 0xfbf4e8;
+const HERO_PAPER = 0xe5ecea;
+const HERO_BG = 0xf2f7f5;
 const DARK_PAPER = new THREE.Color(PAPER);
 const DARK_BG = new THREE.Color(BG);
 const HERO_PAPER_COLOR = new THREE.Color(HERO_PAPER);
@@ -60,7 +60,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   scene.environmentIntensity = 0.52;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 90);
 
-  // Zemin: açılışta güneşli traverten iki avlulu sınır meydanı (dairesel taş oyma + duvar gölgesi), kaydırınca koyu sahne.
+  // Zemin: açılışta iki dünya arasındaki refah farkını vurgulayan sınır meydanı (sol tozlu/yıpranmış taş, sağ güneşli mermer & altın halka).
   const floorMat = new THREE.ShaderMaterial({
     uniforms: {
       uPool: { value: new THREE.Vector3() },
@@ -79,49 +79,73 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
         p += dot(p, p + 45.32);
         return fract(p.x * p.y);
       }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
       void main(){
         float dist = length(vW.xz - cameraPosition.xz);
-        float far = exp(-dist * mix(0.055, 0.022, uTheme));
+        float far = exp(-dist * mix(0.055, 0.02, uTheme));
+        float seamFade = smoothstep(42.0, 11.0, dist);
+        float sideMask = smoothstep(1.48, 1.82, vW.x);
 
-        // Güneşli traverten avlular: sol bekleme meydanı + sağ iç avlu + dairesel taş oyma.
-        float tileSize = 1.5;
-        vec2 tileUv = vW.xz / tileSize;
-        vec2 tileId = floor(tileUv);
-        vec2 tileF = abs(fract(tileUv) - 0.5);
-        float edge = max(tileF.x, tileF.y);
-        float fw = max(fwidth(edge), 0.002);
-        float grout = smoothstep(0.491 - fw * 1.2, 0.498 + fw * 0.4, edge);
-        float tileVar = (hash21(tileId) - 0.5) * 0.055;
-        vec3 slab = uBg * (1.0 + tileVar);
+        // Sol taraf: daha küçük, pürüzlü, tozlu-boz yıpranmış dış avlu taşları.
+        vec2 leftUv = vW.xz / 1.05;
+        vec2 leftId = floor(leftUv);
+        vec2 leftF = abs(fract(leftUv) - 0.5);
+        float leftEdge = max(leftF.x, leftF.y);
+        float leftFw = max(fwidth(leftEdge), 0.003);
+        float leftGrout = smoothstep(0.476 - leftFw * 1.3, 0.494 + leftFw * 0.4, leftEdge);
+        float leftVar = (hash21(leftId) - 0.5) * 0.14;
+        float wear = vnoise(vW.xz * 2.2) * 0.075 + vnoise(vW.xz * 6.5) * 0.03;
+        vec3 leftCol = vec3(0.76, 0.74, 0.71) * (0.94 + leftVar - wear);
+        vec3 leftGroutCol = vec3(0.54, 0.51, 0.48);
+        leftCol = mix(leftCol, leftGroutCol, leftGrout * 0.76 * seamFade);
 
-        // Sağ iç avluda hafif sıcak parlaklık; sol bekleme tarafında biraz daha tok taş tonu.
-        float sideMask = smoothstep(1.25, 2.05, vW.x);
-        vec3 dayCol = mix(slab * vec3(0.975, 0.96, 0.935), slab * vec3(1.02, 1.005, 0.985), sideMask);
+        // Sağ taraf: geniş, parlak, sıcak güneşli mermer/traverten iç avlu plakaları.
+        vec2 rightUv = vW.xz / 1.75;
+        vec2 rightId = floor(rightUv);
+        vec2 rightF = abs(fract(rightUv) - 0.5);
+        float rightEdge = max(rightF.x, rightF.y);
+        float rightFw = max(fwidth(rightEdge), 0.002);
+        float rightGrout = smoothstep(0.491 - rightFw * 1.2, 0.498 + rightFw * 0.35, rightEdge);
+        float rightVar = (hash21(rightId) - 0.5) * 0.04;
+        float vein = vnoise(vec2(vW.x * 1.1 + vW.z * 0.7, vW.z * 2.4)) * 0.03;
+        vec3 rightCol = vec3(0.96, 0.94, 0.87) * (0.985 + rightVar + vein);
+        vec3 rightGroutCol = vec3(0.84, 0.80, 0.72);
+        rightCol = mix(rightCol, rightGroutCol, rightGrout * 0.5 * seamFade);
 
-        // Sağ iç avluda referans fotoğraftaki gibi anıtsal dairesel taş halka oyması.
-        float rc = length(vW.xz - vec2(5.15, 0.0));
+        // Sağ iç avluda altın-toprak rengi anıtsal dairesel avlu halkaları ve sıcak bahçe ışığı.
+        float rc = length(vW.xz - vec2(5.3, 0.0));
         float rFw = max(fwidth(rc), 0.006);
-        float ring1 = smoothstep(3.62 - rFw, 3.62, rc) * (1.0 - smoothstep(3.72, 3.72 + rFw, rc));
-        float ring2 = smoothstep(4.12 - rFw, 4.12, rc) * (1.0 - smoothstep(4.20, 4.20 + rFw, rc));
-        float ringMask = max(ring1, ring2 * 0.7) * step(1.9, vW.x);
-        dayCol = mix(dayCol, uBg * vec3(0.84, 0.79, 0.72), ringMask * 0.85);
+        float ring1 = smoothstep(3.60 - rFw, 3.60, rc) * (1.0 - smoothstep(3.72, 3.72 + rFw, rc));
+        float ring2 = smoothstep(4.10 - rFw, 4.10, rc) * (1.0 - smoothstep(4.19, 4.19 + rFw, rc));
+        float ringMask = max(ring1, ring2 * 0.78) * step(1.88, vW.x);
+        rightCol = mix(rightCol, vec3(0.80, 0.68, 0.42), ringMask * 0.78);
+        float gardenAura = exp(-rc * 0.24) * smoothstep(1.8, 3.1, vW.x);
+        rightCol += vec3(0.05, 0.042, 0.022) * gardenAura;
 
-        // Taş derzleri.
-        float seamFade = smoothstep(38.0, 12.0, dist);
-        vec3 groutCol = uBg * vec3(0.86, 0.82, 0.76);
-        dayCol = mix(dayCol, groutCol, grout * 0.62 * seamFade);
+        // Sınırda sol ve sağ dünyaların harmanı.
+        vec3 dayCol = mix(leftCol, rightCol, sideMask);
 
-        // Sınır duvarının ve V-huni duvarlarının yumuşak güneş gölgesi.
-        float wallShadow = exp(-max(0.0, vW.x - 1.85) * 2.2) * step(1.6, vW.x) * step(0.68, abs(vW.z));
-        float funZ = 0.68 + max(0.0, -1.15 - vW.x) * 0.67;
-        float corridorShadow = exp(-max(0.0, funZ - abs(vW.z)) * 3.0) * step(-4.2, vW.x) * step(vW.x, 1.4) * step(abs(vW.z), funZ);
-        dayCol *= 1.0 - (wallShadow * 0.09 + corridorShadow * 0.045);
+        // Sağ tarafta anıtsal surun doğu güneş gölgesi + V-huni koridor gölgesi.
+        float breachMask = smoothstep(0.68, 1.05, abs(vW.z));
+        float wallShadow = exp(-max(0.0, vW.x - 1.92) * 1.9) * step(1.75, vW.x) * breachMask;
+        float funZ = 0.72 + max(0.0, -1.15 - vW.x) * 0.66;
+        float corridorShadow = exp(-max(0.0, funZ - abs(vW.z)) * 2.8) * step(-4.4, vW.x) * step(vW.x, 1.42) * step(abs(vW.z), funZ);
+        dayCol *= 1.0 - (wallShadow * 0.16 + corridorShadow * 0.065);
 
-        // Kapıdan hafif sıcak yansıma.
+        // Eşik ışığının hafif sıcak yansıması.
         vec2 q = vW.xz - uPool.xz;
-        float pool = exp(-length(q) * 0.52) * uGlow;
-        vec3 glowDay = vec3(0.95, 0.54, 0.24);
-        dayCol = mix(dayCol, glowDay * 0.9, clamp(pool * 0.08, 0.0, 0.18));
+        float pool = exp(-length(q) * 0.56) * uGlow;
+        vec3 glowDay = vec3(0.95, 0.62, 0.28);
+        dayCol = mix(dayCol, glowDay * 0.92, clamp(pool * 0.065, 0.0, 0.14));
 
         // Koyu sahne (Act / Devices): temiz mat arduvaz zemin.
         vec2 dGrid = abs(fract(vW.xz / 1.4) - 0.5);

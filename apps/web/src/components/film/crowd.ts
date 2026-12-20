@@ -359,9 +359,9 @@ export function buildCrowd(o: {
   };
 
   const pickStrollLane = (zHint = 0) => {
-    // Havuz bölgesi: x ∈ [3.1, 6.8], z ∈ [-2.35, -0.95] -> güvenli koridorlar: orta, alt, üst kenar
-    const choices = [-0.45, 0.25, 0.95, 1.65];
-    if (zHint > 0.6) return 0.95 + Math.random() * 0.8;
+    // Havuz bölgesi: x ∈ [3.2, 6.9], z ∈ [-2.3, -0.95] ve çiçeklikler |z| > 2.15 -> güvenli mermer koridor.
+    const choices = [-0.48, 0.12, 0.72, 1.38];
+    if (zHint > 0.6) return Math.min(1.52, 0.9 + Math.random() * 0.62);
     return choices[Math.floor(Math.random() * choices.length)]!;
   };
 
@@ -443,7 +443,7 @@ export function buildCrowd(o: {
   const initialStrollers: [number, number][] = [
     [3.8, -0.35],
     [5.6, 0.72],
-    [7.4, 1.4],
+    [7.4, 1.38],
   ];
   initialStrollers.forEach(([sx, sz], idx) => {
     const p = people[QUEUE + idx];
@@ -472,12 +472,12 @@ export function buildCrowd(o: {
     assignAttrs(p, nextIdx++);
     paint(p, "idle", story, activeLang);
     setColors(p, p.coat, p.skin);
-    p.x = o.mobile ? -4.8 : -7.2;
+    p.x = o.mobile ? -4.8 - Math.random() * 0.8 : -7.2 - Math.random() * 1.2;
     p.z = p.homeZ;
     p.tx = p.homeX;
     p.tz = p.homeZ;
     p.y = p.vx = p.vz = p.spin = 0;
-    p.s = 0.2;
+    p.s = 0.08;
     p.facing = 0;
     p.pause = 0;
     p.alerted = false;
@@ -678,6 +678,9 @@ export function buildCrowd(o: {
     const holdingOverBorder = !!held && held.x > BORDER_X + 0.12;
     const heldOk = !!held && evaluatePerson(held, story);
 
+    // Denetimdeki kişi dışarı alındıysa veya durum değiştiyse istasyonu kilitten kurtar.
+    if (station && station.mode !== "check") station = null;
+
     // Sıraya katılım
     refill -= dt;
     if (refill <= 0 && queue.length < QUEUE) {
@@ -686,7 +689,7 @@ export function buildCrowd(o: {
       let best: Person | null = null;
       let bestD = 1e9;
       for (const p of people) {
-        if (p.mode !== "crowd" || p.s < 0.85) continue;
+        if (p.mode !== "crowd" || p.s < 0.65) continue;
         const d = Math.hypot(p.x - ex, (p.z - ez) * 0.7) - p.x * 0.16;
         if (d < bestD) {
           bestD = d;
@@ -734,7 +737,7 @@ export function buildCrowd(o: {
     const away = (1 - f.crowd) ** 2 * 4.4;
 
     for (const p of people) {
-      p.clock += dt;
+      if (p.mode !== "gone") p.clock += dt;
       let near = 9;
       if (cursor) near = Math.hypot(p.x - at.x, p.z - at.z);
 
@@ -777,7 +780,7 @@ export function buildCrowd(o: {
         p.vz += (wz - p.vz) * k;
         p.x += p.vx * dt;
         p.z += p.vz * dt;
-        p.x = Math.max(-7.3, Math.min(BORDER_X - 0.65, p.x));
+        p.x = Math.max(-8.4, Math.min(BORDER_X - 0.65, p.x));
         p.z = Math.max(-2.25, Math.min(2.25, p.z));
         p.y += (0 - p.y) * Math.min(1, dt * 12);
         p.s += (1 - p.s) * Math.min(1, dt * 5);
@@ -818,9 +821,9 @@ export function buildCrowd(o: {
         p.vx = p.vz = 0;
         if (p.clock > 0.75) judge(p, story);
       } else if (p.mode === "stroll") {
-        // Sınırı geçti: sağ iç avluda havuzun çevresinden dolaşıp ekrandan çıkana dek yürür!
+        // Sınırı geçti: sağ iç avluda mermer kordon boyunca havuz ve çiçekliklerden kaçınıp yürür.
         const speed = 1.25 + (p.i % 4) * 0.08;
-        let targetZ = p.laneZ;
+        let targetZ = Math.max(-0.55, Math.min(1.55, p.laneZ));
         if (p.x > 2.8 && p.x < 7.0 && targetZ < -0.9) targetZ = -0.35;
         const dz = targetZ - p.z;
         p.vx = speed;
@@ -829,7 +832,7 @@ export function buildCrowd(o: {
         p.z += p.vz * dt;
         p.y += (0 - p.y) * Math.min(1, dt * 10);
         p.s += (1 - p.s) * Math.min(1, dt * 6);
-        if (p.x > 9.8) finish(p, true);
+        if (p.x > 10.2) finish(p, true);
       } else if (p.mode === "trespass") {
         // Kaçak: sağ tarafa kaçmaya çalışır (fedai mızrağıyla yetişip yakalar!).
         p.vx = 0.72;
