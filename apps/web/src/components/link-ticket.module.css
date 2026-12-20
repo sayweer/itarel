@@ -2,21 +2,25 @@
   --face: var(--orange);
   --print: white;
   container-type: inline-size;
-  --stage-color: color-mix(in srgb, var(--face) 15%, var(--paper));
+  --stage-color: color-mix(in srgb, var(--accent) 12%, var(--paper));
   --inset: clamp(1.15rem, 4.8cqi, 1.65rem);
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  border-radius: 26px;
-  border: 1px solid color-mix(in srgb, var(--face) 18%, var(--rule));
-  background-color: var(--stage-color);
-  background-image:
-    radial-gradient(rgb(255 255 255 / .11) .8px, transparent 1px),
-    radial-gradient(ellipse at 50% 60%, transparent 24%, rgb(14 14 16 / .58) 93%);
-  background-size: 12px 12px, cover;
   padding: 5.25rem 10% 2.75rem;
   perspective: 1150px;
-  transition: background-color 350ms, border-color 350ms;
+}
+/* Kartın nokta dokusu seçili kuralın renginde siyaha karışır. */
+.ticket::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: -8% -4.75rem -4%;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--accent) 57%, transparent) 1.15px, transparent 1.55px) center / 12px 12px,
+    var(--stage-color);
+  mask-image: radial-gradient(ellipse closest-side, black 35%, transparent);
+  transition: background-color 350ms;
 }
 .ticket[data-tone="wallets"] { --face: var(--lilac); --print: var(--black); }
 .ticket[data-tone="capsule"] { --face: var(--sun); --print: var(--black); }
@@ -62,7 +66,8 @@
 }
 .hanger::before {
   bottom: calc(100% + 2.35rem);
-  height: 8rem;
+  height: 3rem;
+  mask-image: linear-gradient(transparent, black 60%);
   width: 2.15rem;
   background: repeating-linear-gradient(118deg, #202026 0 1px, #101013 1px 3px);
   border-inline: 3px double #49494e;
@@ -266,7 +271,8 @@
   }
 }
 @media (max-width: 1023px) {
-  .ticket { background: none; padding: 0; border-radius: 0; border: 0; }
+  .ticket { padding: 0; }
+  .ticket::before { inset: -1.25rem; opacity: .55; }
   .toolbar { position: static; margin-bottom: .25rem; }
   .hanger::before, .hanger::after, .clip { display: none; }
   .turn { box-shadow: none; }

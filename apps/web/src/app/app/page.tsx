@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import styles from "@/components/composer.module.css";
 import { LinkGuide } from "@/components/link-guide";
 import { CreateForm } from "@/components/create-form";
 import { Shell, ShellSkeleton } from "@/components/shell";
@@ -9,9 +10,11 @@ export const metadata: Metadata = { title: "Create a link" };
 
 export default function Page() {
   return (
-    <Suspense fallback={<ShellSkeleton />}>
-      <Workspace />
-    </Suspense>
+    <div className={styles.page}>
+      <Suspense fallback={<ShellSkeleton />}>
+        <Workspace />
+      </Suspense>
+    </div>
   );
 }
 
