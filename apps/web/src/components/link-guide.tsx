@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { PassPrinter, type PrintState } from "./pass-printer";
 import styles from "./link-guide.module.css";
@@ -20,9 +20,13 @@ const copy = {
     expired: "Süre doldu. Yeni açılışlar durdu.",
     kept: "Kopyan sende.",
     transfer: "200 XLM’i iki cüzdana dağıt",
+    transferTo: (to: "A" | "B") => `60 XLM → ${to}’ye gönder`,
+    passShort: "≥ 100",
+    failShort: "< 100",
     save: "Bileti kopyala", remove: "Demo linkini kaldır", restore: "Kaldırmayı geri al",
     needsOpen: "Kopya almak için önce bileti aç.",
     time: "Zamanı değiştir", month: (n: number) => n ? `${n}. ay` : "Bugün",
+    monthShort: (n: number) => n ? `${n}. ay` : "Bugün",
     try: "ile dene", next: "Sonraki", restart: "Tekrar dene",
     live: "Demo linki aktif.", link: "Linke dön", rewind: "Geri al ve süreyi dene",
   },
@@ -39,9 +43,13 @@ const copy = {
     expired: "Link expired. No new opens.",
     kept: "You still have the copy.",
     transfer: "Split 200 XLM between wallets",
+    transferTo: (to: "A" | "B") => `Send 60 XLM → ${to}`,
+    passShort: "≥ 100",
+    failShort: "< 100",
     save: "Copy ticket", remove: "Remove demo link", restore: "Undo removal",
     needsOpen: "Open the ticket first to make a copy.",
     time: "Move through time", month: (n: number) => n ? `Month ${n}` : "Today",
+    monthShort: (n: number) => n ? `Mo ${n}` : "Today",
     try: "Try", next: "Next", restart: "Try again",
     live: "The demo link is active.", link: "Back to editor", rewind: "Undo and try expiry",
   },
@@ -55,6 +63,7 @@ export function LinkGuide({ lang }: { lang: Lang }) {
   const c = copy[lang];
   const answers = [t.know5, t.know4, t.know3, t.know6];
   const [step, setStep] = useState(0);
+  const [visited, setVisited] = useState<number[]>([0]);
   const [demo, setDemo] = useState(initial);
   const id = useId();
   const { a, visitor, month, removed, saved } = demo;
@@ -63,21 +72,34 @@ export function LinkGuide({ lang }: { lang: Lang }) {
     : !visitor ? "ready" : balance[visitor] >= 100 ? "open" : "denied";
   const blocked = removed || month >= 6;
   const showWallets = step < 2 || (step === 2 && !saved && !blocked && state !== "open");
+  const statusTone = blocked ? "blocked" : state === "open" ? "open" : state === "denied" ? "denied" : "ready";
+  const nextReceiver: "A" | "B" = a >= 100 ? "B" : "A";
 
+  function goTo(target: number) {
+    setStep(target);
+    setVisited((v) => (v.includes(target) ? v : [...v, target]));
+  }
   function reset() {
     setStep(0);
+    setVisited([0]);
     setDemo({ ...initial, print: demo.print + 1 });
   }
   function next() {
     if (step === 3) return reset();
     if (step === 2 && removed) setDemo({ ...demo, removed: false });
-    setStep(step + 1);
+    goTo(step + 1);
   }
   function save() {
     if (state === "open" && !saved) {
       setDemo({ ...demo, saved: true });
-      setStep(2);
+      goTo(2);
     }
+  }
+  function quickTransfer() {
+    if (blocked) return;
+    const nextA = a >= 100 ? 40 : 120;
+    const receiver: "A" | "B" = nextA >= 100 ? "A" : "B";
+    setDemo({ ...demo, a: nextA, visitor: receiver, print: demo.print + 1 });
   }
   function feedback() {
     if (blocked) return [removed ? c.removed : c.expired, saved && c.kept].filter(Boolean).join(" ");
@@ -87,6 +109,8 @@ export function LinkGuide({ lang }: { lang: Lang }) {
     if (state === "open" && visitor) return saved ? c.open(visitor) : `${c.open(visitor)} ${c.pull}`;
     return step === 2 ? c.needsOpen : c.prompt;
   }
+
+  const statusText = feedback();
 
   return (
     <section id="trust" className={styles.guide} data-step={step} aria-labelledby={id}>
@@ -102,8 +126,18 @@ export function LinkGuide({ lang }: { lang: Lang }) {
       </div>
       <div className={styles.exhibit}>
         <div className={styles.stage}>
-          <PassPrinter lang={lang} state={state} copy={saved} print={demo.print} onCopy={save}
-            onPrint={() => setDemo({ ...demo, print: demo.print + 1 })} />
+          <PassPrinter
+            lang={lang}
+            state={state}
+            copy={saved}
+            print={demo.print}
+            visitor={visitor}
+            visitorBalance={visitor ? balance[visitor] : null}
+            month={month}
+            step={step}
+            onCopy={save}
+            onPrint={() => setDemo({ ...demo, print: demo.print + 1 })}
+          />
           <span className={styles.demo}>{c.demo}</span>
           <button type="button" className={styles.reset} onClick={reset} aria-label={c.reset} title={c.reset}>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" /></svg>
@@ -112,7 +146,13 @@ export function LinkGuide({ lang }: { lang: Lang }) {
         <div className={styles.panel}>
           <div role="group" aria-label={c.demo} className={styles.tabs}>
             {c.tabs.map((label, i) => (
-              <button type="button" key={i} aria-pressed={step === i} onClick={() => setStep(i)}>
+              <button
+                type="button"
+                key={i}
+                aria-pressed={step === i}
+                data-visited={visited.includes(i) && step !== i ? "true" : undefined}
+                onClick={() => goTo(i)}
+              >
                 {label}
               </button>
             ))}
@@ -123,30 +163,83 @@ export function LinkGuide({ lang }: { lang: Lang }) {
           </div>
           <div className={styles.controls}>
             {step === 1 && (
-              <label className={styles.range}>
-                {c.transfer}
-                <input type="range" min="0" max="200" step="5" value={a} disabled={blocked}
-                  aria-valuetext={`A: ${a} XLM, B: ${200 - a} XLM`}
-                  onChange={(e) => setDemo({ ...demo, a: e.target.valueAsNumber, visitor: visitor ?? "A" })} />
-              </label>
+              <div className={styles.rangeBlock}>
+                <label className={styles.range} style={{ "--pct": `${(a / 200) * 100}%` } as CSSProperties}>
+                  <span>
+                    {c.transfer}
+                    <strong>A: {a} · B: {200 - a}</strong>
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="200"
+                    step="5"
+                    value={a}
+                    disabled={blocked}
+                    aria-valuetext={`A: ${a} XLM, B: ${200 - a} XLM`}
+                    onChange={(e) => setDemo({ ...demo, a: e.target.valueAsNumber, visitor: visitor ?? "A" })}
+                  />
+                </label>
+                <button type="button" className={styles.quickBtn} disabled={blocked} onClick={quickTransfer}>
+                  {c.transferTo(nextReceiver)} ⇄
+                </button>
+              </div>
             )}
             {step === 3 && !removed && (
-              <label className={styles.range}>
-                <span>{c.time}<strong>{c.month(month)}</strong></span>
-                <input type="range" min="0" max="7" value={month} aria-valuetext={c.month(month)}
-                  onChange={(e) => setDemo({ ...demo, month: e.target.valueAsNumber })} />
-              </label>
+              <div className={styles.rangeBlock}>
+                <label className={styles.range} style={{ "--pct": `${(month / 7) * 100}%` } as CSSProperties}>
+                  <span>{c.time}<strong>{c.month(month)}</strong></span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="7"
+                    value={month}
+                    aria-valuetext={c.month(month)}
+                    onChange={(e) => setDemo({ ...demo, month: e.target.valueAsNumber })}
+                  />
+                </label>
+                <div className={styles.ticks} role="group" aria-label={c.time}>
+                  {[0, 3, 6].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      data-cliff={m === 6 ? "true" : undefined}
+                      aria-pressed={month === m || (m === 6 && month >= 6)}
+                      onClick={() => setDemo({ ...demo, month: m })}
+                    >
+                      {c.monthShort(m)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             {showWallets && (
               <div className={styles.wallets}>
-                {(["A", "B"] as const).map((name) => (
-                  <button key={name} type="button" disabled={blocked}
-                    aria-pressed={visitor === name}
-                    onClick={() => setDemo({ ...demo, visitor: name, print: demo.print + 1 })}>
-                    <span>{name}</span>
-                    <span>{balance[name]} XLM<small>{lang === "tr" ? `${name} ${c.try}` : `${c.try} ${name}`} ↗</small></span>
-                  </button>
-                ))}
+                {(["A", "B"] as const).map((name) => {
+                  const ok = balance[name] >= 100;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      disabled={blocked}
+                      aria-pressed={visitor === name}
+                      data-ok={ok ? "true" : "false"}
+                      onClick={() => setDemo({ ...demo, visitor: name, print: demo.print + 1 })}
+                    >
+                      <span className={styles.avatar}>{name}</span>
+                      <span className={styles.walletInfo}>
+                        <span className={styles.walletTop}>
+                          <strong>{balance[name]} XLM</strong>
+                          <em className={styles.badge}>{ok ? `✓ ${c.passShort}` : c.failShort}</em>
+                        </span>
+                        <span className={styles.meter} aria-hidden>
+                          <i style={{ width: `${Math.min(100, (balance[name] / 200) * 100)}%` }} />
+                        </span>
+                        <small>{lang === "tr" ? `${name} ${c.try}` : `${c.try} ${name}`} ↗</small>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
             {step === 2 && !removed && state === "open" && !saved && (
@@ -155,14 +248,22 @@ export function LinkGuide({ lang }: { lang: Lang }) {
             {removed ? (
               <button type="button" className={styles.undo} onClick={() => setDemo({ ...demo, removed: false })}>{c.restore} ↶</button>
             ) : month >= 6 && step !== 3 ? (
-              <button type="button" className={styles.undo} onClick={() => setStep(3)}>{c.time} →</button>
+              <button type="button" className={styles.undo} onClick={() => goTo(3)}>{c.time} →</button>
             ) : step === 2 && (
               <button type="button" className={styles.undo} onClick={() => setDemo({ ...demo, removed: true })}>{c.remove}</button>
             )}
-            <p role="status" className={styles.status}>{feedback()}</p>
+            <p key={statusText} role="status" className={styles.status} data-tone={statusTone}>
+              <span aria-hidden className={styles.statusDot} />
+              {statusText}
+            </p>
           </div>
           <div className={styles.navigation}>
-            <span aria-hidden>0{step + 1} / 04</span>
+            <div className={styles.progress}>
+              <span aria-hidden>0{step + 1} / 04</span>
+              <span aria-hidden className={styles.progressTrack}>
+                <i style={{ width: `${((step + 1) / 4) * 100}%` }} />
+              </span>
+            </div>
             <button type="button" onClick={next}>
               {step === 3 ? c.restart : step === 2 && removed ? c.rewind : c.next}
               <svg viewBox="0 0 24 24" aria-hidden><path d="M3 12h17m-7-7 7 7-7 7" /></svg>

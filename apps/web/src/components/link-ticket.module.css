@@ -2,25 +2,26 @@
   --face: var(--orange);
   --print: white;
   container-type: inline-size;
-  --stage-color: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  --stage-color: var(--paper);
   --inset: clamp(1.15rem, 4.8cqi, 1.65rem);
   position: relative;
   isolation: isolate;
   padding: 5.25rem 10% 2.75rem;
   perspective: 1150px;
 }
-/* Kartın nokta dokusu seçili kuralın renginde siyaha karışır. */
+/* Noktasız, sade ve yumuşak ambiyans ışığı. */
 .ticket::before {
   content: "";
   position: absolute;
   pointer-events: none;
   z-index: -1;
-  inset: -8% -4.75rem -4%;
-  background:
-    radial-gradient(circle, color-mix(in srgb, var(--accent) 57%, transparent) 1.15px, transparent 1.55px) center / 12px 12px,
-    var(--stage-color);
-  mask-image: radial-gradient(ellipse closest-side, black 35%, transparent);
-  transition: background-color 350ms;
+  inset: -6% -3.5rem -4%;
+  background: radial-gradient(
+    ellipse 64% 56% at 50% 52%,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 72%
+  );
+  transition: opacity 350ms, background 350ms;
 }
 .ticket[data-tone="wallets"] { --face: var(--lilac); --print: var(--black); }
 .ticket[data-tone="capsule"] { --face: var(--sun); --print: var(--black); }
@@ -297,7 +298,7 @@
 }
 @media (max-width: 1023px) {
   .ticket { padding: 0; }
-  .ticket::before { inset: -1.25rem; opacity: .55; }
+  .ticket::before { inset: -1rem; opacity: .75; }
   .toolbar { position: static; margin-bottom: .25rem; }
   .hanger::before, .hanger::after, .clip { display: none; }
   .turn { box-shadow: none; }
