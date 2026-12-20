@@ -17,13 +17,13 @@ const BODY = PARTS.slice(4).join("");
 const REACH_X = 7;
 const REACH_Y = 5;
 
-export function Guardian({ className = "" }: { className?: string }) {
+export function Guardian({ className = "", resting = false }: { className?: string; resting?: boolean }) {
   const eyes = useRef<SVGGElement>(null);
 
   useEffect(() => {
     const g = eyes.current;
     const svg = g?.ownerSVGElement;
-    if (!g || !svg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!g || !svg || resting || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let tx = 0;
     let ty = 0;
     let x = 0;
@@ -52,8 +52,9 @@ export function Guardian({ className = "" }: { className?: string }) {
     return () => {
       window.removeEventListener("pointermove", onMove);
       cancelAnimationFrame(raf);
+      g.removeAttribute("transform");
     };
-  }, []);
+  }, [resting]);
 
   return (
     <svg viewBox="0 0 256 242" className={className} aria-hidden focusable="false">

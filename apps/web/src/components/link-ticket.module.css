@@ -177,6 +177,31 @@
   filter: drop-shadow(2px 5px 0 var(--black));
   transition: transform 500ms var(--ease-out-expo);
 }
+.mascot {
+  position: relative;
+  perspective: 22rem;
+  transition: transform 350ms var(--ease-out-quart);
+}
+.face, .hood {
+  backface-visibility: hidden;
+  transition: transform 420ms cubic-bezier(.4, 0, .2, 1);
+}
+.face { position: relative; }
+.hood { position: absolute; inset: 0; transform: rotateY(-180deg); }
+.mascot[data-pose="away"] .face { transform: rotateY(180deg); }
+.mascot[data-pose="away"] .hood { transform: rotateY(0deg); }
+.paw {
+  opacity: 0;
+  transform-origin: 46px 166px;
+  transform: translate(-20px, 54px) rotate(-45deg) scale(.6);
+  transition: transform 320ms var(--ease-out-quart), opacity 150ms;
+}
+.mascot[data-pose="cover"] { transform: rotate(-10deg) translateY(3%); }
+.mascot[data-pose="cover"] :global(.blink) {
+  animation: none;
+  transform: scaleY(.1);
+}
+.mascot[data-pose="cover"] .paw { opacity: 1; transform: none; }
 .title {
   font-size: clamp(1.8rem, 9cqi, 3rem);
   font-weight: 800;

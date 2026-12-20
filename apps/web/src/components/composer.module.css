@@ -187,11 +187,6 @@
   .templates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .contentBar { padding-inline: .75rem; }
 }
-.workspace:has(.message textarea:focus) .review :global(.blink) {
-  animation: none;
-  transform: scaleY(.11);
-  transition: transform 220ms var(--ease-out-quart);
-}
 @media (min-width: 1024px) {
   .workspace {
     grid-template-columns: minmax(0, 1.12fr) minmax(23rem, 1fr);

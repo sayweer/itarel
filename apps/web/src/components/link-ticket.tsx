@@ -13,11 +13,12 @@ interface TicketProps {
   note: string;
   rules: string[][];
   hasContent: boolean;
+  pose: "watch" | "cover" | "away";
   tone: "wallets" | "holders" | "capsule" | "expiring" | "custom";
 }
 
 // Gizli mesaj, dosya ve dosya adı bu bileşene hiç gelmez.
-export function LinkTicket({ lang, kind, note, rules, hasContent, tone }: TicketProps) {
+export function LinkTicket({ lang, kind, note, rules, hasContent, tone, pose }: TicketProps) {
   const [back, setBack] = useState(false);
   const t = dicts[lang];
   const tr = lang === "tr";
@@ -62,7 +63,7 @@ export function LinkTicket({ lang, kind, note, rules, hasContent, tone }: Ticket
                   <path stroke="var(--cream)" strokeWidth="18" strokeLinejoin="round"
                     d="M41 95Q69 0 128 0T215 95C301 217 229 242 128 236C20 245 -41 214 41 95Z" />
                 </svg>
-                <Guardian className="relative w-full" />
+                <TicketGuardian pose={pose} />
                 <svg className="absolute -inset-1/4 w-[150%]" viewBox="0 0 150 140" fill="currentColor">
                   <path d="M29 20q1 12 12 14-11 1-12 14-2-13-12-14 10-2 12-14M117 10q2 16 15 17-13 2-15 17-2-15-15-17 13-1 15-17" />
                   <path fill="var(--cream)" d="M131 39q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9M17 80q1 12 12 13-11 2-12 13-2-11-12-13 10-1 12-13" />
@@ -116,5 +117,35 @@ export function LinkTicket({ lang, kind, note, rules, hasContent, tone }: Ticket
         </div>
       </div>
     </aside>
+  );
+}
+
+function TicketGuardian({ pose }: Pick<TicketProps, "pose">) {
+  return (
+    <div className={styles.mascot} data-pose={pose}>
+      <div className={styles.face}>
+        <Guardian className="w-full" resting={pose !== "watch"} />
+        <svg viewBox="0 0 256 242" className="absolute inset-0" stroke="currentColor" strokeWidth="10" strokeLinecap="round">
+          {[false, true].map((right) => (
+            <g key={String(right)} transform={right ? "translate(256 0) scale(-1 1)" : undefined}>
+              <g className={styles.paw}>
+                <path fill="var(--cream)" d="M49 159Q29 147 40 122L64 80C72 66 89 72 85 87L89 80C99 65 116 76 108 92L105 98C118 90 127 104 119 117L100 151Q80 179 49 159Z" />
+                <path fill="none" d="M85 87L72 109M105 98L91 120" strokeWidth="7" />
+              </g>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <svg className={styles.hood} viewBox="0 0 256 242" stroke="currentColor" strokeWidth="15" fill="var(--cream)" strokeLinejoin="round">
+        <path d="M54 101C-46 233 37 234 128 234S302 233 202 101Z" />
+        <path d="M128 8C75 8 43 85 49 128C53 160 100 184 128 192C156 184 203 160 207 128C213 85 181 8 128 8Z" />
+        <path d="M128 15V182" strokeDasharray="9 9" strokeWidth="6" />
+        <g strokeWidth="10">
+          <path d="M109 101V89a19 19 0 0 1 38 0v12" />
+          <rect x="96" y="98" width="64" height="47" rx="10" fill="var(--face)" />
+          <path d="M128 116v10" strokeLinecap="round" />
+        </g>
+      </svg>
+    </div>
   );
 }

@@ -142,6 +142,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const [checking, setChecking] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [picking, setPicking] = useState(false);
   const contentError = error === "empty" || error === "too_big" || error === "blob_failed";
   const doneRef = useRef<HTMLElement>(null);
   const ids = useId();
@@ -448,6 +450,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
   const custom = clauses.length !== 1 || clauses[0]!.map((d) => d.type).join(",") !== SHAPE[preset];
   const busy = phase !== "idle" || connecting || checking;
+  const pose = kind === "file"
+    ? (picking || dragging || file ? "away" : "watch")
+    : (writing || phase !== "idle" ? "cover" : "watch");
   const tr = lang === "tr";
   const tab = (k: "text" | "file", label: string) => (
     <button
@@ -510,6 +515,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
             <div className={styles.message}>
               <textarea
                 value={text}
+                onFocus={() => setWriting(true)}
+                onBlur={() => setWriting(false)}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={tr ? "Gizli mesajını buraya yaz…" : "Write your secret message…"}
                 rows={3}
@@ -531,7 +538,13 @@ export function CreateForm({ lang }: { lang: Lang }) {
                 type="file"
                 aria-invalid={contentError || undefined}
                 className="sr-only"
+                onClick={(e) => {
+                  setPicking(true);
+                  // React, dosya seçicinin cancel olayını input üzerinde sunmuyor.
+                  e.currentTarget.oncancel = () => setPicking(false);
+                }}
                 onChange={(e) => {
+                  setPicking(false);
                   if (e.target.files?.[0]) setFile(e.target.files[0]);
                   e.target.value = "";
                 }}
@@ -692,6 +705,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       <div className={styles.review} id="preview">
         <LinkTicket
           lang={lang}
+          pose={pose}
           kind={kind}
           note={note}
           hasContent={kind === "text" ? !!text.trim() : !!file?.size}
