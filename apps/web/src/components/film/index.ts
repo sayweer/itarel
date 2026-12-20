@@ -33,6 +33,12 @@ type Shot = (typeof SHOTS)[number];
     tonları daha da koyulttuğu için sahne bu açık griyle boyanır, ekrana sayfanın rengi olarak çıkar. */
 const PAPER = 0x0e0e10;
 const BG = 0x2d2d2e;
+const HERO_PAPER = 0xefe7da;
+const HERO_BG = 0xfbf4e8;
+const DARK_PAPER = new THREE.Color(PAPER);
+const DARK_BG = new THREE.Color(BG);
+const HERO_PAPER_COLOR = new THREE.Color(HERO_PAPER);
+const HERO_BG_COLOR = new THREE.Color(HERO_BG);
 
 export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   const mobile = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
@@ -43,43 +49,86 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
 
   const scene = new THREE.Scene();
   // Arka plan rengi yalnızca çıktı geçişinde (geniş ekran) ton eşlemesinden geçer.
-  scene.background = new THREE.Color(mobile ? PAPER : BG);
-  const fog = new THREE.Fog(BG, 16, 44);
+  const curSceneBg = (mobile ? HERO_PAPER_COLOR : HERO_BG_COLOR).clone();
+  const curFloorBg = HERO_BG_COLOR.clone();
+  scene.background = curSceneBg;
+  const fog = new THREE.Fog(curFloorBg.getHex(), 24, 58);
   scene.fog = fog;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = env.texture;
-  scene.environmentIntensity = 0.32;
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 90);
+  scene.environmentIntensity = 0.52;
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 90);
 
-  // Zemin: markanın noktalı dokusu. Noktalar uzakta söner, kapının ışığı düşen yerde turuncuya döner.
+  // Zemin: açılışta güneşli traverten avlu, kaydırınca temiz mat koyu sahne (nokta ızgarası yok).
   const floorMat = new THREE.ShaderMaterial({
-    uniforms: { uPool: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uDots: { value: 1 }, uBg: { value: new THREE.Color(BG) }, uRes: { value: new THREE.Vector2(1, 1) }, uSide: { value: 0 }, uHole: { value: new THREE.Vector3() }, uHeat: { value: 0 } },
+    uniforms: {
+      uPool: { value: new THREE.Vector3() },
+      uGlow: { value: 1 },
+      uDots: { value: 1 },
+      uTheme: { value: 1 },
+      uBg: { value: curFloorBg.clone() },
+      uRes: { value: new THREE.Vector2(1, 1) },
+      uSide: { value: 0 },
+      uHole: { value: new THREE.Vector3() },
+      uHeat: { value: 0 },
+    },
     vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform vec3 uBg; uniform vec2 uRes; uniform float uSide; uniform vec3 uHole; uniform float uHeat; varying vec3 vW;
+      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform float uTheme; uniform vec3 uBg; uniform vec2 uRes; uniform float uSide; uniform vec3 uHole; uniform float uHeat; varying vec3 vW;
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
       void main(){
         // Kapağın altındaki çukur: zemin orada delinir (x, z, yarı kenar).
         vec2 hole = abs(vW.xz - uHole.xy);
         if (max(hole.x, hole.y) < uHole.z) discard;
-        vec2 cell = fract(vW.xz / 0.44) - 0.5;
-        float d = length(cell);
-        float aa = fwidth(d);
-        float dotMask = 1.0 - smoothstep(0.15 - aa, 0.15 + aa, d);
+
         float dist = length(vW.xz - cameraPosition.xz);
-        float far = exp(-dist * 0.06);
-        // Metnin durduğu sol yanda ve kameranın dibinde noktalar söner: göz önce başlığa, sonra kapıya gider.
-        float quiet = mix(1.0, smoothstep(0.2, 0.62, gl_FragCoord.x / uRes.x), uSide) * mix(0.3, 1.0, smoothstep(5.0, 12.0, dist));
-        // Işık havuzu kameraya doğru uzar.
+        float far = exp(-dist * mix(0.055, 0.026, uTheme));
+
+        // Güneşli avlu: geniş traverten döşemeler, ince harç çizgileri, sıcak gün ışığı geçişi.
+        float tileSize = 1.65;
+        vec2 tileUv = vW.xz / tileSize;
+        vec2 tileId = floor(tileUv);
+        vec2 tileF = abs(fract(tileUv) - 0.5);
+        float edge = max(tileF.x, tileF.y);
+        float fw = max(fwidth(edge), 0.002);
+        float grout = smoothstep(0.492 - fw * 1.2, 0.498 + fw * 0.4, edge);
+        float tileVar = (hash21(tileId) - 0.5) * 0.05;
+        vec3 slabLight = uBg * (1.0 + tileVar);
+        vec3 sunWash = vec3(1.0, 0.96, 0.89);
+        float sunPool = exp(-length(vW.xz - vec2(-0.5, 0.2)) * 0.14);
+        vec3 dayCol = mix(slabLight, slabLight * sunWash * 1.02, sunPool * 0.45);
+        // Yumuşak harç çizgileri uzakta sönerek ufukta kaybolur.
+        float seamFade = smoothstep(32.0, 10.0, dist) * smoothstep(-4.0, 4.0, vW.z + 4.0);
+        vec3 groutCol = uBg * vec3(0.89, 0.86, 0.81);
+        dayCol = mix(dayCol, groutCol, grout * 0.55 * seamFade);
+
+        // Kapıdan sola sızan sıcak altın ışık ve açık çukurun ateşi.
         vec2 q = vW.xz - uPool.xz;
-        q.y *= q.y > 0.0 ? 0.42 : 1.6;
-        float pool = exp(-length(q) * 0.55) * uGlow;
-        vec3 glow = vec3(1.0, 0.36, 0.1);
-        // Kapak açılınca çukurun ateşi çevresindeki zemine vurur.
-        float ember = exp(-length(vW.xz - uHole.xy) * 0.9) * uHeat;
-        vec3 col = uBg + glow * (pool * 0.09 + ember * 0.5);
-        col = mix(col, vec3(0.17, 0.17, 0.19) + glow * (pool * 0.75 + ember * 1.6), dotMask * clamp(far * 1.5, 0.0, 1.0) * uDots * quiet);
-        gl_FragColor = vec4(mix(uBg, col, far), 1.0);
+        q.x *= q.x < 0.0 ? 0.46 : 1.35;
+        float pool = exp(-length(q) * 0.52) * uGlow;
+        vec3 glowDay = vec3(0.96, 0.52, 0.22);
+        float emberDist = length(vW.xz - uHole.xy);
+        float ember = exp(-emberDist * 1.05) * uHeat;
+        dayCol = mix(dayCol, glowDay * 0.92, clamp(pool * 0.14, 0.0, 0.28));
+        dayCol += vec3(0.95, 0.34, 0.08) * ember * 0.42;
+
+        // Koyu sahne: temiz mat arduvaz zemin, çok hafif mimari ızgara.
+        vec2 dGrid = abs(fract(vW.xz / 1.4) - 0.5);
+        float dEdge = max(dGrid.x, dGrid.y);
+        float dFw = max(fwidth(dEdge), 0.002);
+        float dLine = smoothstep(0.495 - dFw, 0.499 + dFw * 0.5, dEdge);
+        vec3 glowDark = vec3(1.0, 0.36, 0.1);
+        vec3 darkCol = uBg + glowDark * (pool * 0.085 + ember * 0.45);
+        float quiet = mix(1.0, smoothstep(0.18, 0.58, gl_FragCoord.x / uRes.x), uSide);
+        darkCol = mix(darkCol, uBg + vec3(0.05, 0.05, 0.06), dLine * 0.45 * uDots * quiet * clamp(far * 1.3, 0.0, 1.0));
+
+        vec3 col = mix(darkCol, dayCol, uTheme);
+        gl_FragColor = vec4(mix(uBg, col, clamp(far, 0.0, 1.0)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -93,10 +142,12 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   scene.add(door.group, desk.group);
 
   let composer: EffectComposer | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
   if (!mobile) {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.6, 1));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.05, 0.45, 2.2);
+    composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
   }
 
@@ -260,12 +311,25 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     const t = (now - start) / 1000;
     const portrait = w / h < 0.85;
     const hand = cur.hand > 0.999 ? 1 : cur.hand < 0.001 ? 0 : cur.hand;
-    camera.fov = portrait ? 44 : 30;
+    const heroTheme = 1 - smooth(0.08, 0.52, cur.heroOut);
+    curFloorBg.copy(DARK_BG).lerp(HERO_BG_COLOR, heroTheme);
+    curSceneBg.copy(mobile ? DARK_PAPER : DARK_BG).lerp(mobile ? HERO_PAPER_COLOR : HERO_BG_COLOR, heroTheme);
+    scene.background = curSceneBg;
+    fog.color.copy(curFloorBg);
+    floorMat.uniforms.uBg!.value.copy(curFloorBg);
+    floorMat.uniforms.uTheme!.value = heroTheme;
+    scene.environmentIntensity = lerp(0.32, 0.36, heroTheme);
+    if (bloomPass) {
+      // Güneşli avluda beyaz kafalar parlamasın; koyu sahnede sinematik ışıma korunsun.
+      bloomPass.strength = lerp(0.3, 0.04, heroTheme);
+      bloomPass.threshold = lerp(1.0, 2.4, heroTheme);
+    }
+
+    camera.fov = portrait ? 38 : 28;
     camera.aspect = w / h;
-    // Metin zeminin üstüne bindiği yerde (dik ekran, masa sahnesi) noktalar kısılır; yatay ekranda
-    // metin solda durur, noktalar yalnızca o yanda söner. Son perdede zemin büsbütün sadeleşir.
+    // Metin zeminin üstüne bindiği yerde (dik ekran, masa sahnesi) ızgara kısılır; son perdede sadeleşir.
     const calm = smooth(DEV.card[0], DEV.card[1], cur.dev);
-    floorMat.uniforms.uDots!.value = (portrait ? 0.4 : lerp(0.9, 0.4, hand)) * (1 - calm);
+    floorMat.uniforms.uDots!.value = (portrait ? 0.35 : lerp(0.75, 0.35, hand)) * (1 - calm);
     floorMat.uniforms.uSide!.value = portrait ? 0 : 1 - hand;
     door.group.visible = hand < 1;
     desk.group.visible = hand > 0.2;
@@ -278,7 +342,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number } = deskShot;
     let glow = ds.lit * 0.5;
     if (hand < 1) {
-      const f = { t, dt, heroOut: cur.heroOut, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
+      const f = { t, dt, heroOut: cur.heroOut, theme: heroTheme, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
       const doorShot = door.cam(f);
       // Devirde kamera iki poz arasında süzülür; fedai de aynı eğriyle indiği için kadrajın ortasında kalır.
       const e = smooth(0.06, 0.94, hand);
@@ -305,10 +369,10 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       hole.z = 0;
       floorMat.uniforms.uHeat!.value = 0;
     }
-    // Açılışta kamera uzaktadır: sis geri çekilir, meydan soluk görünmez.
+    // Açılışta kamera uzaktadır: sis geri çekilir, güneşli avlu genişçe ve net görünür.
     const high = 1 - smooth(0.1, 0.8, cur.heroOut);
-    fog.near = 16 + high * 22;
-    fog.far = 44 + high * 30;
+    fog.near = 24 + high * 18;
+    fog.far = 58 + high * 28;
     floorMat.uniforms.uGlow!.value = glow;
     camera.position.copy(shot.pos);
     camera.lookAt(shot.look);

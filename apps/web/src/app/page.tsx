@@ -6,7 +6,7 @@ import { currentLang } from "@/lib/server";
 /** İlk ziyaret: ürünü anlatan ana sayfa. Çalışma alanına geçmiş ziyaretçi `/app`e yönlenir (src/proxy.ts). */
 export default function Page() {
   return (
-    <Suspense fallback={<div aria-hidden className="ground ground-orange min-h-dvh" />}>
+    <Suspense fallback={<div aria-hidden className="min-h-dvh bg-[#efe7da]" />}>
       <Home />
     </Suspense>
   );

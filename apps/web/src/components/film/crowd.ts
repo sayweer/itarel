@@ -4,36 +4,65 @@ import { clamp01 } from "./beats";
 import { paintRadial, paintTag, type Fonts } from "./paint";
 
 /*
-  Meydan: kapının önünde, yukarıdan izlenen bir kalabalık. İnsan silüetleri (baş + gövde) ortalıkta
-  dolaşır, bir kısmı kapının önündeki sıraya girer. Sıranın başındaki kapağın üstüne çıkar, korumalar
-  bakiyesine bakar: kuralı tutan kapıdan içeri yürür, tutmayanın ayağının altındaki kapak açılır ve
-  ateşe düşer. Ziyaretçi kalabalıkla oynar: silüetler imleçten kaçar (yalnızca yakındakiler; uzaktakiler
-  ve imleç gelene dek sıradakiler işine bakar), basılı tutulan silüet havaya kalkar ve korumaların önüne
-  bırakılırsa sıra beklemeden denetlenir. Ziyaretçinin kendi cüzdanı (`knock`) leylak bir silüettir.
+  Meydan: soldan sağa yatay akışla çalışan mimari bir giriş avlusu.
+  Sol tarafta toplanan kalabalık, kadife halatlı pirinç direklerin arasından
+  daralarak (3 kişi → 2 kişi → tek sıra) kontrol noktasına ilerler.
+  Kapağın üstünde duran karakteri tek bir fedai denetler:
+  kuralı tutan kollarını kaldırıp ışıklı kapıya yürür, tutmayanın altındaki kapak açılır.
 
-  Silüetler tek bir çoğaltılmış ağdır (InstancedMesh); gölgeleri de öyle. Bakiye etiketleri yalnızca
-  işi olanlarda (sırada, denetimde, elde) ve imlecin yakınındakilerde görünür.
+  Karakterler kafa + göz + gövde + salınan kollar + yürüyen bacaklardan oluşan
+  eklemli 3D figürlerdir; tek bir gövde dönüşümünden hesaplanan InstancedMesh
+  katmanlarıyla minimum çizim çağrısında çalışır.
 */
-export const CHECK = new THREE.Vector3(-0.45, 0, 1.3);
+export const CHECK = new THREE.Vector3(2.85, 0, 0);
 /** Kapağın yarı kenarı. */
-const HATCH = 0.8;
-/** Sıra: kapağın önünden kameraya doğru uzar. */
-const SLOT_AT = 1.45;
-const SLOT_GAP = 0.86;
-/** Meydanın sınırları: geniş ve dik ekran. */
-const WIDE = { x0: -5.2, x1: 4.3, z0: 0.9, z1: 6.5 };
-const NARROW = { x0: -3.3, x1: 2.4, z0: 0.9, z1: 5.1 };
-/** İmleçten kaçış yarıçapı ve bırakınca "korumaya teslim" sayılan uzaklık. */
-const FLEE = 1.9;
-const DROP = 1.9;
-const BALANCES = [250, 12, 1200, 40, 100, 3, 640, 75, 310, 0, 5000, 99, 150, 8, 180, 60, 20, 400];
-/** Silüetlerin renkleri, ışığın altında parlamasın diye kısılmış. */
-const dim = (hex: number, k = 0.6) => new THREE.Color(hex).multiplyScalar(k);
-const TINTS = [0xf5f0e8, 0xf5f0e8, 0xf5f0e8, 0xff8fb8, 0x7c97ff, 0xffc83d, 0xe9dcc6].map((c) => dim(c));
-const MINE = dim(0xb8a4ff, 0.85);
-const GOLD = dim(0xffc83d, 0.9);
+const HATCH = 0.68;
 
-type Mode = "roam" | "queue" | "summon" | "check" | "in" | "fall" | "held" | "drop" | "gone";
+/** Daralan yatay sıra konumları (0 = en ön, tek sıra). */
+const SLOTS_WIDE: [number, number][] = [
+  [1.75, 0],
+  [1.0, 0],
+  [0.25, 0],
+  [-0.5, 0],
+  [-1.25, -0.34],
+  [-1.25, 0.34],
+  [-2.05, -0.74],
+  [-2.0, 0],
+  [-2.05, 0.74],
+];
+const SLOTS_NARROW: [number, number][] = [
+  [1.75, 0],
+  [1.0, 0],
+  [0.25, 0],
+  [-0.55, -0.34],
+  [-0.55, 0.34],
+  [-1.3, 0],
+];
+
+/** Tutulan silüet korumaya bu kadar yakın bırakılırsa doğrudan denetlenir. */
+const DROP = 1.85;
+const BALANCES = [250, 12, 1200, 40, 100, 3, 640, 75, 310, 0, 5000, 99, 150, 8, 180, 60, 20, 400];
+
+/** Güneşli krem zeminde net öne çıkan kıyafet paleti. */
+const OUTFITS = [
+  0x273d69, // koyu lacivert
+  0x3559e0, // kobalt mavi
+  0xe0a31a, // sıcak hardal
+  0xe56b98, // mercan pembe
+  0x1e7a6e, // orman camgöbeği
+  0x6f4e96, // sıcak erik
+  0x2e313b, // arduvaz füme
+  0xd46a34, // sıcak toprak turuncu
+].map((c) => new THREE.Color(c));
+
+const HEAD_DEFAULT = new THREE.Color(0xf1e7da);
+const HEAD_GOLD = new THREE.Color(0xfad97b);
+const HEAD_MINE = new THREE.Color(0xd9ccff);
+const MINE = new THREE.Color(0x8e72f5);
+const GOLD = new THREE.Color(0xeaa81d);
+
+type Mode = "crowd" | "queue" | "summon" | "check" | "in" | "fall" | "held" | "drop" | "gone";
+
 interface Person {
   i: number;
   x: number;
@@ -42,13 +71,17 @@ interface Person {
   y: number;
   vx: number;
   vz: number;
+  /** Kalabalıktaki düzenli bekleme noktası. */
+  homeX: number;
+  homeZ: number;
   tx: number;
   tz: number;
   pause: number;
+  facing: number;
+  stride: number;
   bal: number;
   tint: THREE.Color;
   mode: Mode;
-  slot: number;
   clock: number;
   seed: number;
   /** Boy: doğarken 0'dan büyür. */
@@ -58,30 +91,28 @@ interface Person {
   tex: THREE.CanvasTexture;
   /** Etiketin görünürlüğü, 0..1. */
   a: number;
-  /** Etiket yanda mı (sırada, 1) üstte mi (0). */
-  k: number;
   mine: boolean;
 }
 
 export interface CrowdFrame {
   t: number;
   dt: number;
-  /** Meydanın büyüklüğü: açılış yukarı kaydıkça 1'den 0'a iner. */
+  /** Meydanın görünürlüğü: açılış yukarı kaydıkça 1'den 0'a iner. */
   crowd: number;
-  /** İmlecin ışını; imleç yoksa (dokunmatik, parmak kalkmış) null. */
+  /** İmlecin ışını; yoksa null. */
   ray: THREE.Ray | null;
   portrait: boolean;
   rule: number;
-  /** Etiketin dünya birimiyle yüksekliği (ekranda hep okunur boyda kalsın diye kameraya göre). */
+  /** Etiketin dünya birimiyle yüksekliği. */
   tagH: number;
-  /** Dokunmatik ekran: imleç yaklaşamayacağı için etiketler hep açıktır. */
+  /** Dokunmatik ekran. */
   touch: boolean;
 }
 
 export function buildCrowd(o: {
   fonts: Fonts;
   mobile: boolean;
-  /** Korumaların yerdeki yerleri: silüet bunların yakınına bırakılırsa denetime gider. */
+  /** Fedainin yerdeki konumu: silüet yakınına bırakılırsa denetime gider. */
   guards: THREE.Vector3[];
   portal: THREE.Vector3;
   onJudge: (yes: boolean, mine: boolean, bal: number) => void;
@@ -93,30 +124,125 @@ export function buildCrowd(o: {
     disposables.push(x);
     return x;
   };
-  const N = o.mobile ? 13 : 30;
-  const QUEUE = o.mobile ? 3 : 5;
+  const N = o.mobile ? 18 : 32;
+  const slots = o.mobile ? SLOTS_NARROW : SLOTS_WIDE;
+  const QUEUE = slots.length;
 
-  // ── Silüet: simge insan. Omuzdan ayağa daralan bir gövde, üstünde ayrı duran bir baş. ──
-  const profile = [[0, 0], [0.13, 0], [0.17, 0.05], [0.25, 0.5], [0.24, 0.6], [0.17, 0.68], [0, 0.7]].map(([r, y]) => new THREE.Vector2(r, y));
-  const bodyGeo = new THREE.LatheGeometry(profile, o.mobile ? 14 : 20);
-  const headGeo = new THREE.SphereGeometry(0.165, o.mobile ? 14 : 18, o.mobile ? 10 : 12).translate(0, 0.93, 0);
-  const personGeo = keep(mergeGeometries([bodyGeo, headGeo])!);
-  bodyGeo.dispose();
-  headGeo.dispose();
-  const bodies = new THREE.InstancedMesh(personGeo, keep(new THREE.MeshStandardMaterial({ roughness: 0.78 })), N + 1);
-  bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  bodies.frustumCulled = false;
-  const blobTex = keep(texture("rgb(0 0 0 / 0.55)"));
-  const shadows = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })), N + 1);
+  // ── Eklemli 3D karakter parçaları (+X yönüne bakar, +Y yukarı, +Z sağ) ──
+  const seg = o.mobile ? 10 : 14;
+  const torsoGeo = keep(new THREE.CapsuleGeometry(0.145, 0.22, 6, seg).translate(0, 0.5, 0));
+  const headGeo = keep(new THREE.SphereGeometry(0.165, seg + 2, 10).translate(0, 0.88, 0));
+  const eyeL = new THREE.SphereGeometry(0.025, 8, 8).translate(0.142, 0.895, -0.056);
+  const eyeR = new THREE.SphereGeometry(0.025, 8, 8).translate(0.142, 0.895, 0.056);
+  const eyesGeo = keep(mergeGeometries([eyeL, eyeR])!);
+  eyeL.dispose();
+  eyeR.dispose();
+  // Omuz ve kalça eksenleri (0,0,0)'da; uzuv -Y yönünde aşağı sarkar.
+  const armGeo = keep(new THREE.CapsuleGeometry(0.048, 0.18, 4, 8).translate(0, -0.135, 0));
+  const legGeo = keep(new THREE.CapsuleGeometry(0.054, 0.19, 4, 8).translate(0, -0.15, 0));
+
+  const outfitMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.02 }));
+  const headMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.01 }));
+  const eyeMat = keep(new THREE.MeshStandardMaterial({ color: 0x16161a, roughness: 0.35 }));
+  const legMat = keep(new THREE.MeshStandardMaterial({ color: 0x20222a, roughness: 0.7 }));
+
+  const makeInst = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
+    const m = new THREE.InstancedMesh(geo, mat, N + 1);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    return m;
+  };
+  const torsos = makeInst(torsoGeo, outfitMat);
+  const leftArms = makeInst(armGeo, outfitMat);
+  const rightArms = makeInst(armGeo, outfitMat);
+  const heads = makeInst(headGeo, headMat);
+  const eyes = makeInst(eyesGeo, eyeMat);
+  const leftLegs = makeInst(legGeo, legMat);
+  const rightLegs = makeInst(legGeo, legMat);
+
+  const blobTex = keep(texture("rgb(28 22 16 / 0.28)"));
+  const shadows = new THREE.InstancedMesh(
+    keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
+    keep(new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })),
+    N + 1,
+  );
   shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   shadows.frustumCulled = false;
-  group.add(shadows, bodies);
+  group.add(shadows, leftLegs, rightLegs, torsos, leftArms, rightArms, heads, eyes);
+
+  // ── Mimari şerit, pirinç direkler ve kadife halat hunisi ──
+  const decor = new THREE.Group();
+  const runnerMat = keep(new THREE.MeshStandardMaterial({ color: 0xd53e0f, roughness: 0.82, metalness: 0.02 }));
+  const trimMat = keep(new THREE.MeshStandardMaterial({ color: 0xf5efe4, roughness: 0.72 }));
+
+  const approachStart = -2.35;
+  const approachEnd = CHECK.x - HATCH - 0.14;
+  const approachLen = approachEnd - approachStart;
+  const approachRunner = new THREE.Mesh(keep(new THREE.BoxGeometry(approachLen, 0.012, 0.94)), runnerMat);
+  approachRunner.position.set((approachStart + approachEnd) / 2, 0.006, 0);
+  decor.add(approachRunner);
+  for (const s of [-1, 1]) {
+    const trim = new THREE.Mesh(keep(new THREE.BoxGeometry(approachLen, 0.015, 0.045)), trimMat);
+    trim.position.set((approachStart + approachEnd) / 2, 0.007, s * 0.45);
+    decor.add(trim);
+  }
+
+  const exitStart = CHECK.x + HATCH + 0.14;
+  const exitEnd = o.portal.x + 0.15;
+  const exitLen = exitEnd - exitStart;
+  const exitRunner = new THREE.Mesh(keep(new THREE.BoxGeometry(exitLen, 0.012, 1.04)), runnerMat);
+  exitRunner.position.set((exitStart + exitEnd) / 2, 0.006, 0);
+  decor.add(exitRunner);
+  for (const s of [-1, 1]) {
+    const trim = new THREE.Mesh(keep(new THREE.BoxGeometry(exitLen, 0.015, 0.045)), trimMat);
+    trim.position.set((exitStart + exitEnd) / 2, 0.007, s * 0.5);
+    decor.add(trim);
+  }
+
+  // Pirinç başlıklı direkler ve sarkan kadife halatlar
+  const postMat = keep(new THREE.MeshStandardMaterial({ color: 0x26262c, roughness: 0.42, metalness: 0.65 }));
+  const brassMat = keep(new THREE.MeshStandardMaterial({ color: 0xe4b45c, roughness: 0.3, metalness: 0.8 }));
+  const ropeMat = keep(new THREE.MeshStandardMaterial({ color: 0xc93a10, roughness: 0.78 }));
+  const baseGeo = keep(new THREE.CylinderGeometry(0.11, 0.13, 0.04, 16));
+  const shaftGeo = keep(new THREE.CylinderGeometry(0.024, 0.028, 0.56, 12));
+  const capGeo = keep(new THREE.SphereGeometry(0.046, 12, 10));
+
+  const postCoords: [number, number][] = [
+    [-3.1, 1.65],
+    [-1.75, 1.05],
+    [-0.35, 0.58],
+    [0.85, 0.58],
+    [1.95, 0.58],
+  ];
+  for (const side of [-1, 1]) {
+    const pts: THREE.Vector3[] = [];
+    for (const [px, pz] of postCoords) {
+      const z = side * pz;
+      const base = new THREE.Mesh(baseGeo, postMat);
+      base.position.set(px, 0.02, z);
+      const shaft = new THREE.Mesh(shaftGeo, postMat);
+      shaft.position.set(px, 0.3, z);
+      const cap = new THREE.Mesh(capGeo, brassMat);
+      cap.position.set(px, 0.6, z);
+      decor.add(base, shaft, cap);
+      pts.push(new THREE.Vector3(px, 0.52, z));
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const midPt = new THREE.Vector3((a.x + b.x) / 2, 0.41, (a.z + b.z) / 2);
+      const curve = new THREE.QuadraticBezierCurve3(a, midPt, b);
+      const rope = new THREE.Mesh(keep(new THREE.TubeGeometry(curve, 14, 0.022, 8, false)), ropeMat);
+      decor.add(rope);
+    }
+  }
+  group.add(decor);
 
   // ── Kapak ve çukur ──
   const hatch = new THREE.Group();
   hatch.position.copy(CHECK);
-  const steel = keep(new THREE.MeshStandardMaterial({ color: 0x24242a, roughness: 0.5, metalness: 0.55 }));
-  const rimMat = keep(new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.6, emissive: 0xff5a1a, emissiveIntensity: 0 }));
+  const steel = keep(new THREE.MeshStandardMaterial({ color: 0x26262e, roughness: 0.48, metalness: 0.58 }));
+  const rimMat = keep(new THREE.MeshStandardMaterial({ color: 0x1b1b21, roughness: 0.55, emissive: 0xff5a1a, emissiveIntensity: 0 }));
   const ring = new THREE.Shape();
   const R = HATCH + 0.13;
   ring.moveTo(-R, -R).lineTo(R, -R).lineTo(R, R).lineTo(-R, R).lineTo(-R, -R);
@@ -124,7 +250,6 @@ export function buildCrowd(o: {
   hole.moveTo(-HATCH, -HATCH).lineTo(-HATCH, HATCH).lineTo(HATCH, HATCH).lineTo(HATCH, -HATCH).lineTo(-HATCH, -HATCH);
   ring.holes.push(hole);
   const rim = new THREE.Mesh(keep(new THREE.ExtrudeGeometry(ring, { depth: 0.05, bevelEnabled: false }).rotateX(-Math.PI / 2)), rimMat);
-  // İki kanat, dış kenarlarından menteşeli; açılınca aşağı sarkar.
   const leafGeo = keep(new THREE.BoxGeometry(HATCH, 0.05, HATCH * 2));
   const leaves = [-1, 1].map((side) => {
     const pivot = new THREE.Group();
@@ -135,11 +260,9 @@ export function buildCrowd(o: {
     hatch.add(pivot);
     return pivot;
   });
-  // Kapalıyken kanatların arasından sızan ışık: aşağıda bir şey yanıyor.
-  const seamMat = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6a1f).multiplyScalar(2.2), transparent: true }));
-  const seam = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.035, HATCH * 2 - 0.1).rotateX(-Math.PI / 2)), seamMat);
-  seam.position.y = 0.05;
-  // Çukur: içi görünen bir kutu; dibi sarı, ağzı koyu kırmızı, alev gibi titrer.
+  const seamMat = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6a1f).multiplyScalar(2.0), transparent: true }));
+  const seam = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.036, HATCH * 2 - 0.1).rotateX(-Math.PI / 2)), seamMat);
+  seam.position.y = 0.052;
   const pitMat = keep(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -162,24 +285,23 @@ export function buildCrowd(o: {
   pit.position.y = -1.5;
   const fire = new THREE.PointLight(0xff5a1a, 0, 9, 1.6);
   fire.position.y = 0.5;
-  // Ağızdan taşan alevler: üç ışıltı, kapak açıkken yükselip söner.
   const flameTex = keep(texture("rgb(255 120 30 / 0.9)"));
   const flames = [0, 1, 2].map((i) => {
     const s = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })));
-    s.position.set((i - 1) * 0.42, 0.3, (i % 2) * 0.3 - 0.15);
+    s.position.set((i - 1) * 0.36, 0.3, (i % 2) * 0.25 - 0.12);
     hatch.add(s);
     return s;
   });
   hatch.add(rim, seam, pit, fire);
   group.add(hatch);
-  // Kıvılcımlar: biri düşünce ağızdan fışkırır.
+
   const SPARKS = 28;
   const sparkPos = new Float32Array(SPARKS * 3);
   const sparkVel = new Float32Array(SPARKS * 3);
   const sparkGeo = keep(new THREE.BufferGeometry());
   sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3).setUsage(THREE.DynamicDrawUsage));
   sparkGeo.boundingSphere = new THREE.Sphere(CHECK.clone(), 8);
-  const sparkMat = keep(new THREE.PointsMaterial({ color: new THREE.Color(0xffa040).multiplyScalar(2), size: 0.11, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  const sparkMat = keep(new THREE.PointsMaterial({ color: new THREE.Color(0xff9c36).multiplyScalar(1.8), size: 0.11, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   const sparks = new THREE.Points(sparkGeo, sparkMat);
   sparks.frustumCulled = false;
   group.add(sparks);
@@ -196,17 +318,22 @@ export function buildCrowd(o: {
     }
   };
 
-  // Sıranın şeridi: zeminde iki ince çizgi; sıra yukarıdan da "sıra" diye okunsun.
-  const LANE = (QUEUE - 1) * SLOT_GAP + 1;
-  const stripGeo = keep(new THREE.BoxGeometry(0.045, 0.02, LANE));
-  const stripMat = keep(new THREE.MeshBasicMaterial({ color: 0x6f6f78 }));
-  for (const side of [-1, 1]) {
-    const strip = new THREE.Mesh(stripGeo, stripMat);
-    strip.position.set(side * 0.62, 0.01, SLOT_AT - 0.45 + LANE / 2);
-    hatch.add(strip);
+  // ── Kalabalık yerleşimi (huni ağzından geride, çakışmasız) ──
+  const crowdSlots: [number, number][] = [];
+  const xMin = o.mobile ? -4.1 : -5.9;
+  const xMax = o.mobile ? -2.05 : -2.95;
+  const rows = o.mobile ? 4 : 5;
+  const cols = o.mobile ? 4 : 5;
+  for (let c = 0; c < cols; c++) {
+    const cx = xMax - (c / Math.max(1, cols - 1)) * (xMax - xMin);
+    const fan = 1.15 + (c / Math.max(1, cols - 1)) * 0.45;
+    for (let r = 0; r < rows; r++) {
+      const rz = ((r / Math.max(1, rows - 1)) * 2 - 1) * fan;
+      const stagger = (r % 2 ? -0.14 : 0.14);
+      crowdSlots.push([cx + stagger, Math.max(-1.65, Math.min(1.65, rz))]);
+    }
   }
 
-  // ── Kalabalık ──
   let nextBal = 0;
   const people: Person[] = [];
   const paint = (p: Person, tone: "idle" | "yes" | "no") => {
@@ -214,81 +341,104 @@ export function buildCrowd(o: {
     paintTag(c.getContext("2d")!, c.width, c.height, o.fonts, p.bal, tone, p.mine);
     p.tex.needsUpdate = true;
   };
-  const slotX = (i: number) => CHECK.x + Math.sin(i * 1.7) * 0.14;
-  const slotZ = (i: number) => CHECK.z + SLOT_AT + i * SLOT_GAP;
-  const LANE_END = slotZ(QUEUE) + 0.2;
-  let bounds = WIDE;
-  /** Yeni bir hedef: sıranın şeridi geçilmez, herkes meydanın kendi yanında dolaşır. */
-  const wander = (p: Person) => {
-    const left = p.x < CHECK.x;
-    const from = left ? bounds.x0 : CHECK.x + 1.05;
-    const to = left ? CHECK.x - 1.05 : bounds.x1;
-    p.tx = from + Math.random() * (to - from);
-    p.tz = bounds.z0 + Math.random() * (bounds.z1 - bounds.z0);
+  const setOutfit = (p: Person, outfit: THREE.Color, head: THREE.Color) => {
+    torsos.setColorAt(p.i, outfit);
+    leftArms.setColorAt(p.i, outfit);
+    rightArms.setColorAt(p.i, outfit);
+    heads.setColorAt(p.i, head);
+    torsos.instanceColor!.needsUpdate = true;
+    leftArms.instanceColor!.needsUpdate = true;
+    rightArms.instanceColor!.needsUpdate = true;
+    heads.instanceColor!.needsUpdate = true;
   };
-  const colorOf = (p: Person, c: THREE.Color) => {
-    bodies.setColorAt(p.i, c);
-    bodies.instanceColor!.needsUpdate = true;
-  };
+  const resetPersonColor = (p: Person) => setOutfit(p, p.tint, p.mine ? HEAD_MINE : HEAD_DEFAULT);
+
   for (let i = 0; i <= N; i++) {
     const canvas = document.createElement("canvas");
     canvas.width = 256;
     canvas.height = 104;
     const tex = keep(new THREE.CanvasTexture(canvas));
     tex.colorSpace = THREE.SRGBColorSpace;
-    // Etiket ışıma eşiğinin altında kalsın diye biraz kısılır; yoksa yazı parlamada kaybolur.
-    const tag = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, color: 0xeeeeee, opacity: 0 })));
+    const tag = new THREE.Sprite(
+      keep(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, color: 0xfafafa, opacity: 0 })),
+    );
     tag.renderOrder = 5;
     tag.visible = false;
     group.add(tag);
     const mine = i === N;
-    const p: Person = { i, x: 0, z: 0, y: 0, vx: 0, vz: 0, tx: 0, tz: 0, pause: Math.random() * 2, bal: 0, tint: mine ? MINE : TINTS[i % TINTS.length]!, mode: mine ? "gone" : "roam", slot: -1, clock: 0, seed: Math.random() * 6.28, s: mine ? 0 : 1, spin: 0, tag, tex, a: 0, k: 0, mine };
+    const [hx, hz] = crowdSlots[i % crowdSlots.length]!;
+    const p: Person = {
+      i,
+      x: hx,
+      z: hz,
+      y: 0,
+      vx: 0,
+      vz: 0,
+      homeX: hx,
+      homeZ: hz,
+      tx: hx,
+      tz: hz,
+      pause: 1 + Math.random() * 3.5,
+      facing: Math.atan2(-(-hz), -2.1 - hx),
+      stride: Math.random() * Math.PI * 2,
+      bal: 0,
+      tint: mine ? MINE : OUTFITS[i % OUTFITS.length]!,
+      mode: mine ? "gone" : "crowd",
+      clock: 0,
+      seed: Math.random() * 6.28,
+      s: mine ? 0 : 1,
+      spin: 0,
+      tag,
+      tex,
+      a: 0,
+      mine,
+    };
     people.push(p);
-    bodies.setColorAt(i, p.tint);
+    resetPersonColor(p);
     if (mine) continue;
     p.bal = BALANCES[nextBal++ % BALANCES.length]!;
     paint(p, "idle");
-    // İlk yerleşim: meydanın iki yanına dağılır.
-    p.x = CHECK.x + (i % 2 ? 1 : -1);
-    wander(p);
-    p.x = p.tx;
-    p.z = p.tz;
-    wander(p);
   }
+
   const you = people[N]!;
-  /** Sıra, baştan sona. Sahne açılırken dolu başlar: ilk karar hemen görülür. */
+  /** Sıra: baştan (0) huninin ağzına (QUEUE - 1). Açılışta dolu başlar. */
   const queue: Person[] = [];
   for (let i = 0; i < QUEUE; i++) {
     const p = people[i]!;
+    const [sx, sz] = slots[i]!;
     p.mode = "queue";
-    p.x = slotX(i);
-    p.z = slotZ(i);
+    p.x = sx;
+    p.z = sz;
+    p.tx = sx;
+    p.tz = sz;
+    p.facing = Math.atan2(sz * 0.25, 1);
     queue.push(p);
   }
   let held: Person | null = null;
   let station: Person | null = null;
   let open = 0;
   let armed = 0;
-  let refill = 1.4;
+  let refill = 0.6;
   let live = false;
 
   const respawn = (p: Person) => {
     p.bal = BALANCES[nextBal++ % BALANCES.length]!;
     paint(p, "idle");
-    colorOf(p, p.tint);
-    // Meydanın kenarından girer: soldan, sağdan ya da önden.
-    const side = Math.floor(Math.random() * 3);
-    p.x = side === 0 ? bounds.x0 - 1.2 : side === 1 ? bounds.x1 + 1.2 : bounds.x0 + Math.random() * (bounds.x1 - bounds.x0);
-    p.z = side === 2 ? bounds.z1 + 1.2 : bounds.z0 + Math.random() * (bounds.z1 - bounds.z0);
-    p.y = p.vx = p.vz = p.spin = p.s = 0;
+    resetPersonColor(p);
+    p.x = o.mobile ? -4.5 : -6.8;
+    p.z = p.homeZ + (Math.random() - 0.5) * 0.3;
+    p.tx = p.homeX;
+    p.tz = p.homeZ;
+    p.y = p.vx = p.vz = p.spin = 0;
+    p.s = 0.2;
+    p.facing = 0;
     p.pause = 0;
-    p.mode = "roam";
-    wander(p);
+    p.mode = "crowd";
   };
   const judge = (p: Person, rule: number) => {
     const yes = p.bal >= rule;
     paint(p, yes ? "yes" : "no");
-    if (yes) colorOf(p, GOLD);
+    if (yes) setOutfit(p, GOLD, HEAD_GOLD);
     p.mode = yes ? "in" : "fall";
     p.clock = 0;
     station = null;
@@ -297,27 +447,27 @@ export function buildCrowd(o: {
   const finish = (p: Person, ok: boolean | null) => {
     p.mode = "gone";
     p.s = 0;
-    p.clock = 0.5 + Math.random() * 1.6;
+    p.clock = 0.35 + Math.random() * 0.9;
     if (p.mine) o.onGuestEnd(ok);
   };
   const leaveQueue = (p: Person) => {
     const at = queue.indexOf(p);
     if (at >= 0) queue.splice(at, 1);
   };
-  const nearGuards = (x: number, z: number) => Math.hypot(x - CHECK.x, z - CHECK.z) < DROP || o.guards.some((g) => Math.hypot(x - g.x, z - g.z) < DROP * 0.9);
+  const nearGuards = (x: number, z: number) =>
+    Math.hypot(x - CHECK.x, z - CHECK.z) < DROP || o.guards.some((g) => Math.hypot(x - g.x, z - g.z) < DROP * 0.95);
 
-  // ── İmleç ──
+  // ── İmleç ve tutma ──
   const mid = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
   const at = new THREE.Vector3();
   const centre = new THREE.Vector3();
-  /** Işının değdiği, tutulabilir silüet. */
   const pick = (ray: THREE.Ray) => {
     if (!live) return null;
-    const reach = (o.mobile ? 0.62 : 0.46) ** 2;
+    const reach = (o.mobile ? 0.62 : 0.48) ** 2;
     let best: Person | null = null;
     let bestD = reach;
     for (const p of people) {
-      if (p.mode !== "roam" && p.mode !== "queue") continue;
+      if (p.mode !== "crowd" && p.mode !== "queue") continue;
       const d = ray.distanceSqToPoint(centre.set(p.x, 0.55, p.z));
       if (d < bestD) {
         bestD = d;
@@ -340,30 +490,53 @@ export function buildCrowd(o: {
     if (!p) return;
     if (nearGuards(p.x, p.z)) p.mode = "summon";
     else {
-      p.mode = "roam";
-      p.pause = 0.5;
-      wander(p);
+      p.mode = "crowd";
+      p.pause = 0.8;
+      p.tx = p.homeX;
+      p.tz = p.homeZ;
     }
   }
   function knock(bal: number) {
     if (you.mode !== "gone" || !live) return false;
     you.bal = bal;
     paint(you, "idle");
-    colorOf(you, MINE);
-    you.x = CHECK.x + 1.3;
-    you.z = CHECK.z + 0.55;
+    resetPersonColor(you);
+    you.x = CHECK.x - 0.65;
+    you.z = 0.95;
     you.y = 5;
     you.vx = you.vz = you.spin = 0;
+    you.facing = Math.atan2(-0.95, 0.65);
     you.s = 1;
     you.clock = 0;
     you.mode = "drop";
     return true;
   }
 
-  const dummy = new THREE.Object3D();
+  // Sıfır bellek ayırımlı matris yardımcıları
+  const bodyPos = new THREE.Vector3();
+  const bodyEuler = new THREE.Euler(0, 0, 0, "YXZ");
+  const bodyQuat = new THREE.Quaternion();
+  const bodyScale = new THREE.Vector3();
+  const bodyMat = new THREE.Matrix4();
+
+  const limbPos = new THREE.Vector3();
+  const limbEuler = new THREE.Euler(0, 0, 0, "ZXY");
+  const limbQuat = new THREE.Quaternion();
+  const limbScale = new THREE.Vector3(1, 1, 1);
+  const limbLocal = new THREE.Matrix4();
+  const limbWorld = new THREE.Matrix4();
+
+  const shadowDummy = new THREE.Object3D();
   const fx = new Float32Array(N + 1);
   const fz = new Float32Array(N + 1);
-  const steerable = (p: Person) => p.mode === "roam" || p.mode === "queue";
+  const steerable = (p: Person) => p.mode === "crowd" || p.mode === "queue";
+
+  const turnToward = (cur: number, target: number, alpha: number) => {
+    let d = target - cur;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return cur + d * alpha;
+  };
 
   function update(f: CrowdFrame) {
     const { t, dt } = f;
@@ -375,20 +548,19 @@ export function buildCrowd(o: {
       return { inspecting: false, hole: 0, heat: 0 };
     }
     if (!live && held) release();
-    bounds = f.portrait ? NARROW : WIDE;
     const cursor = !!f.ray && !!f.ray.intersectPlane(mid, at);
 
-    // Sıraya katılım: boşluk varsa, kuyruğun ucuna en yakın gezgin sıraya girer.
+    // Sıraya düzenli katılım: kuyrukta boşluk varsa huninin ağzına en yakın bekleyen kişi girer.
     refill -= dt;
     if (refill <= 0 && queue.length < QUEUE) {
-      refill = 0.9 + Math.random() * 0.8;
-      const ex = slotX(queue.length);
-      const ez = slotZ(queue.length);
+      refill = 0.55;
+      const [ex, ez] = slots[queue.length]!;
       let best: Person | null = null;
       let bestD = 1e9;
       for (const p of people) {
-        if (p.mode !== "roam" || p.s < 0.9) continue;
-        const d = Math.hypot(p.x - ex, p.z - ez);
+        if (p.mode !== "crowd" || p.s < 0.85) continue;
+        // Öne en yakın (en yüksek x) karakterleri tercih et.
+        const d = Math.hypot(p.x - ex, (p.z - ez) * 0.7) - p.x * 0.15;
         if (d < bestD) {
           bestD = d;
           best = p;
@@ -399,17 +571,17 @@ export function buildCrowd(o: {
         queue.push(best);
       }
     }
-    // Kapak boş mu: üstünde kimse yok, kapalı ve az önce geçen yoldan çekildi.
-    const free = !station && open < 0.05 && !people.some((p) => p.mode === "fall" || (p.mode === "in" && p.clock < 0.4));
-    // Sıranın başı: kapak boşsa ve kimse araya girmediyse denetime yürür.
+
+    // Kapak boşsa sıranın başı doğrudan denetime geçer.
+    const free = !station && open < 0.05 && !people.some((p) => p.mode === "fall" || (p.mode === "in" && p.clock < 0.35));
     const waiting = people.some((p) => p.mode === "summon" || p.mode === "drop");
     const head = queue[0];
-    if (free && !waiting && head && Math.hypot(head.x - slotX(0), head.z - slotZ(0)) < 0.3) {
+    if (free && !waiting && head && Math.hypot(head.x - slots[0]![0], head.z - slots[0]![1]) < 0.32) {
       queue.shift();
       head.mode = "summon";
     }
 
-    // Birbirini itme: kimse kimsenin içinden geçmez.
+    // Yumuşak ayrım: karakterler birbirinin içinden geçmez (kuvvet sınırlı, fırlatma yok).
     fx.fill(0);
     fz.fill(0);
     for (let a = 0; a < N; a++) {
@@ -421,86 +593,73 @@ export function buildCrowd(o: {
         const dx = p.x - q.x;
         const dz = p.z - q.z;
         const d = Math.hypot(dx, dz);
-        if (d > 0.56 || d < 1e-4) continue;
-        const push = ((0.56 - d) / d) * 4;
-        fx[a] = fx[a]! + dx * push;
-        fz[a] = fz[a]! + dz * push;
-        fx[b] = fx[b]! - dx * push;
-        fz[b] = fz[b]! - dz * push;
+        if (d > 0.54) continue;
+        const nx = d > 1e-3 ? dx / d : Math.cos(a * 2.1 + b);
+        const nz = d > 1e-3 ? dz / d : Math.sin(a * 2.1 + b);
+        const push = Math.min(2.6, (0.54 - d) * 4.5);
+        fx[a] = fx[a]! + nx * push;
+        fz[a] = fz[a]! + nz * push;
+        fx[b] = fx[b]! - nx * push;
+        fz[b] = fz[b]! - nz * push;
       }
     }
 
     let inspecting = false;
     let falling = false;
-    // Elinde biri varken imleç daha az ürkütür: korumaya giden yol açılır ama meydan dağılmaz.
-    const scare = held ? FLEE * 0.55 : FLEE;
-    const away = (1 - f.crowd) ** 2 * 4.5;
+    const away = (1 - f.crowd) ** 2 * 4.2;
+
     for (const p of people) {
       p.clock += dt;
       let near = 9;
       if (cursor) near = Math.hypot(p.x - at.x, p.z - at.z);
+
       if (steerable(p)) {
         let wx = 0;
         let wz = 0;
         if (p.mode === "queue") {
-          const i = queue.indexOf(p);
-          const dx = slotX(i) - p.x;
-          const dz = slotZ(i) - p.z;
+          const qi = queue.indexOf(p);
+          const [sx, sz] = slots[qi]!;
+          const dx = sx - p.x;
+          const dz = sz - p.z;
           const d = Math.hypot(dx, dz);
-          const sp = Math.min(1.9, d * 3.2);
+          const sp = Math.min(1.55, d * 2.8);
           if (d > 0.02) {
             wx = (dx / d) * sp;
             wz = (dz / d) * sp;
           }
         } else {
+          // Kalabalıkta sakin ve düzenli bekleme: kendi noktasının çevresinde çok küçük adımlar.
           p.pause -= dt;
           const dx = p.tx - p.x;
           const dz = p.tz - p.z;
           const d = Math.hypot(dx, dz);
-          if (d < 0.3) {
-            p.pause = 0.5 + Math.random() * 2.4;
-            wander(p);
-          } else if (p.tx < CHECK.x !== p.x < CHECK.x) {
-            // İmleç onu şeridin öbür yanına sürdü: artık o yanda dolaşır.
-            wander(p);
-          } else if (p.pause <= 0) {
-            wx = (dx / d) * 0.85;
-            wz = (dz / d) * 0.85;
+          if (d < 0.14 && p.pause <= 0) {
+            p.pause = 3 + Math.random() * 2.5;
+            p.tx = p.homeX + (Math.random() - 0.5) * 0.36;
+            p.tz = Math.max(-1.72, Math.min(1.72, p.homeZ + (Math.random() - 0.5) * 0.36));
+          } else if (d >= 0.14) {
+            const sp = near < 1.1 && !held ? 0.1 : Math.min(1.05, Math.max(0.28, d * 1.4));
+            wx = (dx / d) * sp;
+            wz = (dz / d) * sp;
           }
-          // Gezginler sıranın şeridine ve kapının önüne girmez; sınırın dışına çıkan içeri döner.
-          if (Math.abs(p.x - CHECK.x) < 0.85 && p.z > CHECK.z - 1.3 && p.z < LANE_END) wx += (p.x < CHECK.x ? -1 : 1) * 1.4;
-          // Korumaların içinden de geçmez.
-          for (const g of o.guards) {
-            const gx = p.x - g.x;
-            const gz = p.z - g.z;
-            const gd = Math.hypot(gx, gz);
-            if (gd < 1.05 && gd > 1e-3) {
-              wx += (gx / gd) * (1.05 - gd) * 6;
-              wz += (gz / gd) * (1.05 - gd) * 6;
-            }
-          }
-          if (p.z < bounds.z0) wz += (bounds.z0 - p.z) * 2.2;
-          if (p.z > bounds.z1) wz -= (p.z - bounds.z1) * 2.2;
-          if (p.x < bounds.x0) wx += (bounds.x0 - p.x) * 2.2;
-          if (p.x > bounds.x1) wx -= (p.x - bounds.x1) * 2.2;
+          // Tek sıra halatlarının dışına taşmasın.
+          const crowdRight = o.mobile ? -1.6 : -2.45;
+          if (p.x > crowdRight) wx -= (p.x - crowdRight) * 3.5;
+          if (p.z < -1.8) wz += (-1.8 - p.z) * 3.0;
+          if (p.z > 1.8) wz -= (p.z - 1.8) * 3.0;
         }
-        // İmleçten kaçış: yalnızca yakındakiler, yaklaştıkça hızlanarak; imleç onlardan hızlıdır.
-        if (near < scare && near > 1e-3) {
-          const w = (1 - near / scare) ** 0.7 * 3.3;
-          wx += ((p.x - at.x) / near) * w;
-          wz += ((p.z - at.z) / near) * w;
-        }
-        wx += fx[p.i]!;
-        wz += fz[p.i]!;
-        const k = 1 - Math.exp(-dt * 7);
+        wx += fx[p.i]! * (p.mode === "queue" ? 0.45 : 0.7);
+        wz += fz[p.i]! * (p.mode === "queue" ? 0.45 : 0.7);
+        const k = 1 - Math.exp(-dt * 6.5);
         p.vx += (wx - p.vx) * k;
         p.vz += (wz - p.vz) * k;
         p.x += p.vx * dt;
         p.z += p.vz * dt;
+        p.x = Math.max(-6.8, Math.min(CHECK.x - 0.8, p.x));
+        p.z = Math.max(-1.85, Math.min(1.85, p.z));
         p.y += (0 - p.y) * Math.min(1, dt * 12);
         p.s += (1 - p.s) * Math.min(1, dt * 5);
       } else if (p.mode === "held") {
-        // Elde: imlecin altında, yerden yukarıda; hızına göre sallanır.
         const k = 1 - Math.exp(-dt * 24);
         const nx = cursor ? p.x + (at.x - p.x) * k : p.x;
         const nz = cursor ? p.z + (at.z - p.z) * k : p.z;
@@ -508,28 +667,24 @@ export function buildCrowd(o: {
         p.vz = (nz - p.z) / Math.max(dt, 1e-3);
         p.x = nx;
         p.z = nz;
-        p.y += (0.6 - p.y) * Math.min(1, dt * 14);
+        p.y += (0.65 - p.y) * Math.min(1, dt * 14);
       } else if (p.mode === "summon") {
-        // Kapak doluysa kenarında, geldiği yanda bekler; boşalınca üstüne çıkar.
         let gx = CHECK.x;
         let gz = CHECK.z;
         if (!free) {
-          const ox = p.x - CHECK.x;
-          const oz = p.z - CHECK.z;
-          const od = Math.hypot(ox, oz);
-          gx += od > 0.3 ? (ox / od) * (HATCH + 0.45) : 0;
-          gz += od > 0.3 ? (oz / od) * (HATCH + 0.45) : HATCH + 0.45;
+          gx = CHECK.x - HATCH - 0.35;
+          gz = p.mine ? 0.85 : 0;
         }
-        const dx = gx - p.x + fx[p.i]! * 0.15;
-        const dz = gz - p.z + fz[p.i]! * 0.15;
+        const dx = gx - p.x;
+        const dz = gz - p.z;
         const d = Math.hypot(dx, dz);
-        const sp = Math.min(2.6, d * 4 + (free ? 0.4 : 0));
+        const sp = Math.min(1.9, d * 3.2 + (free ? 0.35 : 0));
         p.vx = (dx / Math.max(d, 1e-3)) * sp;
         p.vz = (dz / Math.max(d, 1e-3)) * sp;
         p.x += p.vx * dt;
         p.z += p.vz * dt;
         p.y += (0 - p.y) * Math.min(1, dt * 10);
-        if (d < 0.32 && free && !station) {
+        if (d < 0.28 && free && !station) {
           p.mode = "check";
           p.clock = 0;
           station = p;
@@ -539,95 +694,210 @@ export function buildCrowd(o: {
         p.x += (CHECK.x - p.x) * Math.min(1, dt * 9);
         p.z += (CHECK.z - p.z) * Math.min(1, dt * 9);
         p.vx = p.vz = 0;
-        if (p.clock > 0.8) judge(p, f.rule);
+        if (p.clock > 0.85) judge(p, f.rule);
       } else if (p.mode === "in") {
-        // İçeri: kapıya doğru seker, ışığın içinde küçülür.
-        const e = clamp01(p.clock / 1.05);
+        const e = clamp01(p.clock / 1.15);
         p.x = CHECK.x + (o.portal.x - CHECK.x) * e;
-        p.z = CHECK.z + (o.portal.z + 0.15 - CHECK.z) * e;
-        p.y = Math.abs(Math.sin(e * Math.PI * 3)) * 0.2;
-        p.s = 1 - e * 0.55;
+        p.z = CHECK.z + (o.portal.z - CHECK.z) * e;
+        p.vx = 1.8;
+        p.vz = 0;
+        p.y = Math.abs(Math.sin(e * Math.PI * 3)) * 0.16;
+        p.s = 1 - Math.max(0, (e - 0.65) / 0.35) * 0.65;
         if (e >= 1) finish(p, true);
       } else if (p.mode === "fall") {
-        // Kapak açılır; bir an havada kalır, sonra döne döne ateşe düşer.
         falling = falling || p.clock < 0.8;
         const tf = p.clock - 0.16;
         if (tf > 0) {
-          p.y = -8 * tf * tf;
-          p.spin += dt * 8;
+          p.y = -8.5 * tf * tf;
+          p.spin += dt * 8.5;
         }
         if (p.clock - dt <= 0.3 && p.clock > 0.3) burst();
         if (p.y < -3) finish(p, false);
       } else if (p.mode === "drop") {
-        // Ziyaretçinin silüeti yukarıdan düşer, yere değince kapağa yürür.
-        const e = clamp01(p.clock / 0.55);
+        const e = clamp01(p.clock / 0.52);
         p.y = (1 - e) ** 2 * 5;
         if (e >= 1) p.mode = "summon";
       } else if (!p.mine && p.clock > 0) {
-        p.clock -= dt * 2;
+        p.clock -= dt;
         if (p.clock <= 0) respawn(p);
       }
 
-      // Çizim
+      // ── Yönelim ve yürüme fazı ──
       const gone = p.mode === "gone";
       const speed = Math.hypot(p.vx, p.vz);
-      const walk = steerable(p) || p.mode === "summon" ? Math.min(1, speed / 0.8) : 0;
+      const walk = steerable(p) || p.mode === "summon" || p.mode === "in" ? Math.min(1, speed / 0.72) : 0;
+      p.stride += speed * dt * 8.5;
+
+      let targetYaw = 0;
+      if (p.mode === "check") targetYaw = 0.38; // Fedaiye doğru hafif yukarı/sola bakar
+      else if (p.mode === "crowd" && near < 1.35 && cursor && !held) targetYaw = Math.atan2(-(at.z - p.z), at.x - p.x);
+      else if (speed > 0.2) targetYaw = Math.atan2(-p.vz, p.vx);
+      else if (p.mode === "queue") targetYaw = Math.atan2(p.z * 0.4, 1.5);
+      else if (p.mode === "crowd") targetYaw = Math.atan2(p.z * 0.35, -2.0 - p.x > 0 ? -2.0 - p.x : 1.0);
+      p.facing = turnToward(p.facing, targetYaw, Math.min(1, dt * 7.5));
+
       const size = gone ? 0 : p.s * f.crowd * Math.min(1, f.crowd * 4);
-      const step = Math.sin(t * 9 + p.seed);
-      // Açılış kayarken kalabalık meydanın ortasından dışarı doğru dağılır (kaydırma geri alınırsa toplanır).
-      const ox = p.x - CHECK.x;
-      const oz = p.z - CHECK.z - 2.4;
-      const far = (away * (0.6 + p.seed * 0.13)) / Math.max(0.4, Math.hypot(ox, oz));
+      const stepSin = Math.sin(p.stride);
+      const bob = walk > 0.05 ? Math.abs(stepSin) * 0.042 * walk : Math.sin(t * 2.2 + p.seed) * 0.012;
+
+      const ox = p.x - CHECK.x * 0.4;
+      const oz = p.z;
+      const far = (away * (0.55 + p.seed * 0.1)) / Math.max(0.5, Math.hypot(ox, oz));
       const px = p.x + ox * far;
       const pz = p.z + oz * far;
-      dummy.position.set(px, p.y + Math.abs(step) * 0.06 * walk, pz);
-      if (p.mode === "fall") dummy.rotation.set(p.spin * 0.7, 0, p.spin);
-      else if (p.mode === "held") dummy.rotation.set(clamp(p.vz * 0.05) + Math.sin(t * 13 + p.seed) * 0.1, 0, clamp(-p.vx * 0.05) + Math.sin(t * 11) * 0.16);
-      else if (p.mode === "check") dummy.rotation.set(0, 0, Math.sin(t * 22) * 0.04);
-      else dummy.rotation.set(p.vz * 0.11, 0, -p.vx * 0.11 + step * 0.07 * walk);
-      dummy.scale.setScalar(Math.max(1e-4, size));
-      dummy.updateMatrix();
-      bodies.setMatrixAt(p.i, dummy.matrix);
-      const lift = 1 / (1 + Math.max(0, p.y) * 1.3);
-      dummy.position.set(px, 0.014, pz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(0.74 * size * lift, 1, 0.5 * size * lift).multiplyScalar(p.y < -0.05 ? 0 : 1).max(tiny);
-      dummy.updateMatrix();
-      shadows.setMatrixAt(p.i, dummy.matrix);
 
-      // Etiket: işi olanlarda ve imlecin yakınındakilerde.
-      const want = gone ? 0 : p.mode === "roam" ? (f.touch ? 0.85 : near < 1.7 ? 1 : 0) : p.mode === "in" || p.mode === "fall" ? (p.clock < 0.6 ? 1 : 0) : 1;
+      bodyPos.set(px, p.y + bob * size, pz);
+      if (p.mode === "fall") {
+        bodyEuler.set(p.spin * 0.65, p.facing, p.spin);
+      } else if (p.mode === "held") {
+        bodyEuler.set(clamp(p.vz * 0.06) + Math.sin(t * 11 + p.seed) * 0.08, p.facing, clamp(-p.vx * 0.06) + Math.sin(t * 13) * 0.1);
+      } else if (p.mode === "check") {
+        bodyEuler.set(0, p.facing, Math.sin(t * 16) * 0.03);
+      } else {
+        bodyEuler.set(stepSin * 0.03 * walk, p.facing, -0.045 * walk);
+      }
+      bodyQuat.setFromEuler(bodyEuler);
+      bodyScale.setScalar(Math.max(1e-4, size));
+      bodyMat.compose(bodyPos, bodyQuat, bodyScale);
+
+      torsos.setMatrixAt(p.i, bodyMat);
+      heads.setMatrixAt(p.i, bodyMat);
+      eyes.setMatrixAt(p.i, bodyMat);
+
+      // Uzuv açıları (yerel: +X ileri, -Y aşağı, +Z sağ; ileri-geri salınım Z ekseni etrafında)
+      let lArmZ = -stepSin * 0.6 * walk;
+      let rArmZ = stepSin * 0.6 * walk;
+      let lArmX = 0.11;
+      let rArmX = -0.11;
+      let lLegZ = stepSin * 0.68 * walk;
+      let rLegZ = -stepSin * 0.68 * walk;
+
+      if (p.mode === "in") {
+        // Kutlayarak kollarını havaya kaldırıp kapıya yürür
+        lArmX = 2.62 + Math.sin(t * 14 + p.seed) * 0.22;
+        rArmX = -2.62 - Math.sin(t * 14 + p.seed) * 0.22;
+        lArmZ = 0.25;
+        rArmZ = 0.25;
+        lLegZ = Math.sin(t * 18 + p.seed) * 0.72;
+        rLegZ = -lLegZ;
+      } else if (p.mode === "held" || p.mode === "fall") {
+        // Havada çırpınan kollar ve bacaklar
+        const flail = Math.sin(t * 22 + p.seed);
+        lArmX = 2.15 + flail * 0.45;
+        rArmX = -2.15 + flail * 0.45;
+        lArmZ = flail * 0.4;
+        rArmZ = -flail * 0.4;
+        lLegZ = Math.sin(t * 24 + p.seed) * 0.68;
+        rLegZ = -lLegZ;
+      } else if (p.mode === "check") {
+        lArmX = 0.18;
+        rArmX = -0.18;
+        lArmZ = 0.18;
+        rArmZ = 0.18;
+      }
+
+      // Sol Kol (-Z)
+      limbPos.set(0, 0.6, -0.175);
+      limbEuler.set(lArmX, 0, lArmZ);
+      limbQuat.setFromEuler(limbEuler);
+      limbLocal.compose(limbPos, limbQuat, limbScale);
+      limbWorld.multiplyMatrices(bodyMat, limbLocal);
+      leftArms.setMatrixAt(p.i, limbWorld);
+
+      // Sağ Kol (+Z)
+      limbPos.set(0, 0.6, 0.175);
+      limbEuler.set(rArmX, 0, rArmZ);
+      limbQuat.setFromEuler(limbEuler);
+      limbLocal.compose(limbPos, limbQuat, limbScale);
+      limbWorld.multiplyMatrices(bodyMat, limbLocal);
+      rightArms.setMatrixAt(p.i, limbWorld);
+
+      // Sol Bacak (-Z)
+      limbPos.set(0, 0.3, -0.078);
+      limbEuler.set(0, 0, lLegZ);
+      limbQuat.setFromEuler(limbEuler);
+      limbLocal.compose(limbPos, limbQuat, limbScale);
+      limbWorld.multiplyMatrices(bodyMat, limbLocal);
+      leftLegs.setMatrixAt(p.i, limbWorld);
+
+      // Sağ Bacak (+Z)
+      limbPos.set(0, 0.3, 0.078);
+      limbEuler.set(0, 0, rLegZ);
+      limbQuat.setFromEuler(limbEuler);
+      limbLocal.compose(limbPos, limbQuat, limbScale);
+      limbWorld.multiplyMatrices(bodyMat, limbLocal);
+      rightLegs.setMatrixAt(p.i, limbWorld);
+
+      // Gölge
+      const lift = 1 / (1 + Math.max(0, p.y) * 1.3);
+      shadowDummy.position.set(px, 0.014, pz);
+      shadowDummy.rotation.set(0, 0, 0);
+      shadowDummy.scale
+        .set(0.66 * size * lift, 1, 0.48 * size * lift)
+        .multiplyScalar(p.y < -0.05 ? 0 : 1)
+        .max(tiny);
+      shadowDummy.updateMatrix();
+      shadows.setMatrixAt(p.i, shadowDummy.matrix);
+
+      // Bakiye etiketi: mobilde çakışmasın diye daha az etiket ve kademeli yükseklik.
+      const qi = p.mode === "queue" ? queue.indexOf(p) : -1;
+      const maxQueueTags = f.portrait || o.mobile ? 2 : 4;
+      const want = gone
+        ? 0
+        : p.mode === "check" || p.mode === "summon" || p.mode === "held" || p.mode === "drop" || p.mine
+          ? 1
+          : p.mode === "in" || p.mode === "fall"
+            ? p.clock < 0.65
+              ? 1
+              : 0
+            : p.mode === "queue"
+              ? qi >= 0 && qi < maxQueueTags
+                ? 1
+                : near < 1.35
+                  ? 1
+                  : 0
+              : near < 1.35
+                ? 1
+                : 0;
       p.a += (want - p.a) * Math.min(1, dt * 9);
       p.tag.visible = p.a > 0.02;
       if (p.tag.visible) {
         (p.tag.material as THREE.SpriteMaterial).opacity = p.a * clamp01(f.crowd * 2 - 1);
-        // Sırada etiket yana geçer (bir konuk listesi gibi); yoksa başın üstünde durur.
-        p.k += ((p.mode === "queue" ? 1 : 0) - p.k) * Math.min(1, dt * 8);
-        const above = Math.max(p.y, 0) + 1.2 * p.s + f.tagH * 0.75;
-        p.tag.position.set(px + p.k * (0.42 + f.tagH * 1.23), above + (0.6 - above) * p.k, pz);
-        // Dokunmatikte gezenlerin etiketi hep açıktır; kalabalığı örtmesin diye küçük durur.
-        const th = f.tagH * (f.touch && p.mode === "roam" ? 0.78 : 1);
-        p.tag.scale.set(th * 2.46, th, 1);
+        const stagger = qi >= 0 ? (qi % 2 ? (f.portrait || o.mobile ? 0.48 : 0.36) : 0) : 0;
+        const above = Math.max(p.y, 0) + 1.24 * p.s + f.tagH * 0.48 + stagger;
+        p.tag.position.set(px, above, pz);
+        p.tag.scale.set(f.tagH * 2.38, f.tagH, 1);
       }
     }
-    bodies.instanceMatrix.needsUpdate = true;
+
+    torsos.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    eyes.instanceMatrix.needsUpdate = true;
+    leftArms.instanceMatrix.needsUpdate = true;
+    rightArms.instanceMatrix.needsUpdate = true;
+    leftLegs.instanceMatrix.needsUpdate = true;
+    rightLegs.instanceMatrix.needsUpdate = true;
     shadows.instanceMatrix.needsUpdate = true;
 
-    // Kapak: düşen biri varken açık; alevler ağızdan taşar, sonra kapanır.
+    // Mimari dekor: kaydırınca yumuşakça iner ve ölçeklenir.
+    decor.visible = f.crowd > 0.02;
+    decor.position.y = -(1 - f.crowd) * 0.35;
+    decor.scale.set(1, Math.max(0.01, f.crowd), 1);
+
+    // Kapak: düşen biri varken açılır.
     open += ((falling ? 1 : 0) - open) * (1 - Math.exp(-dt * (falling ? 26 : 8)));
     leaves[0]!.rotation.z = -open * 1.42;
     leaves[1]!.rotation.z = open * 1.42;
     seamMat.opacity = (0.55 + Math.sin(t * 5) * 0.15) * (1 - open);
     pitMat.uniforms.uTime!.value = t;
     pitMat.uniforms.uHeat!.value = 1.1 + open * 0.7;
-    fire.intensity = 1.5 + open * 34;
+    fire.intensity = 1.2 + open * 30;
     flames.forEach((s, i) => {
       const beat = 0.5 + 0.5 * Math.sin(t * (7 + i * 2.3) + i * 2);
       (s.material as THREE.SpriteMaterial).opacity = open * (0.5 + beat * 0.4);
-      s.position.y = 0.25 + open * (0.5 + beat * 0.5);
-      s.scale.setScalar(open * (1.2 + beat * 0.8));
+      s.position.y = 0.25 + open * (0.45 + beat * 0.45);
+      s.scale.setScalar(open * (1.1 + beat * 0.75));
     });
-    // Elindeki silüet korumaların menzilindeyse kapağın çerçevesi yanar: "buraya bırak".
     armed += ((held && nearGuards(held.x, held.z) ? 1 : 0) - armed) * Math.min(1, dt * 10);
     rimMat.emissiveIntensity = armed * (1.6 + Math.sin(t * 9) * 0.5) + open * 1.2;
     hatch.scale.set(f.crowd, 1, f.crowd);
@@ -654,7 +924,6 @@ export function buildCrowd(o: {
     grab,
     release,
     knock,
-    /** Işın tutulabilir bir silüete değiyor mu (imleç için). */
     over: (ray: THREE.Ray) => !held && !!pick(ray),
     holding: () => !!held,
     dispose: () => disposables.forEach((d) => d.dispose()),

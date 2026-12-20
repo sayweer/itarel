@@ -257,13 +257,16 @@ export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { s
 export function paintTag(x: X, W: number, H: number, f: Fonts, balance: number, tone: "idle" | "yes" | "no", mine = false) {
   x.clearRect(0, 0, W, H);
   x.fillStyle = tone === "yes" ? C.sun : tone === "no" ? "#26262b" : mine ? C.lilac : "#ffffff";
-  pill(x, 4, 4, W - 8, H - 8);
+  pill(x, 6, 6, W - 12, H - 12);
   x.fill();
+  x.lineWidth = 4;
+  x.strokeStyle = tone === "no" ? "rgba(255, 143, 184, 0.35)" : "rgba(14, 14, 16, 0.18)";
+  x.stroke();
   x.fillStyle = tone === "no" ? C.pink : C.black;
-  x.font = `700 ${H * 0.5}px ${f.mono}`;
+  x.font = `700 ${H * 0.48}px ${f.mono}`;
   x.textAlign = "center";
   x.textBaseline = "middle";
-  x.fillText(`${tone === "yes" ? "✓ " : tone === "no" ? "✕ " : ""}${balance}`, W / 2, H / 2 + 3);
+  x.fillText(`${tone === "yes" ? "✓ " : tone === "no" ? "✕ " : ""}${balance}`, W / 2, H / 2 + 2);
   x.textAlign = "left";
 }
 

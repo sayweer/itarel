@@ -64,15 +64,14 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
   /** Film oynuyorsa sahne bir meydandır: tutup sürükleme, korumalar ve kapak ancak orada anlatılır. */
   const plaza = useFilm() === "3d";
   const said = ok === undefined || bal == null ? (plaza ? tl.plaza.hint : tl.tryHint) : ok === null ? (plaza ? tl.plaza.wait : tl.tryWait) : ok ? tl.tryYes(bal) : (plaza ? tl.plaza.no : tl.tryNo)(bal, story.min);
-  const chip = "h-10 rounded-full px-3 font-mono text-[13px] font-bold whitespace-nowrap transition-[background-color,color,scale,opacity] duration-150 active:scale-95 disabled:opacity-45 sm:px-3.5";
-  /** Panel darsa (telefon, dar sütun) etiket üstte durur, üç seçenek satırı eşit paylaşır. */
-  const row = "flex items-center justify-between gap-3 @max-[27rem]:flex-col @max-[27rem]:items-stretch @max-[27rem]:gap-1";
-  const group = "flex gap-1.5 @max-[27rem]:[&>*]:flex-1";
-  const label = "text-[13px] font-bold whitespace-nowrap text-ink-3 @max-[27rem]:px-1 @max-[27rem]:text-[12px]";
+  const chip = "h-9 rounded-full px-3 font-mono text-[12.5px] font-bold whitespace-nowrap transition-[background-color,color,scale,opacity] duration-150 active:scale-95 disabled:opacity-65 sm:px-3.5";
+  const row = "flex items-center justify-center gap-2 max-md:justify-between max-md:w-full max-sm:flex-col max-sm:items-stretch max-sm:gap-1";
+  const group = "flex gap-1.5 max-sm:[&>*]:flex-1";
+  const label = "text-[12.5px] font-bold whitespace-nowrap text-ink-2 max-sm:px-1 max-sm:text-left";
   return (
-    <div data-stage-foot className={`@container flex flex-col items-start gap-2 ${className}`}>
+    <div data-stage-foot className={`flex flex-col items-center gap-2.5 ${className}`}>
       <p className="sr-only">{(plaza ? tl.plaza.alt : tl.sceneAlt)(story.min)}</p>
-      <div className="flex w-full max-w-[27rem] flex-col gap-2 rounded-[24px] border-2 border-rule-strong bg-paper-2/85 p-3 backdrop-blur @min-[27rem]:p-2.5 @min-[27rem]:pl-4">
+      <div className="flex flex-col items-center gap-2 rounded-[22px] border border-black/12 bg-white/75 p-2.5 shadow-[0_10px_30px_-14px_rgb(14_14_16/0.14)] backdrop-blur-md md:flex-row md:gap-4 md:rounded-full md:px-4 md:py-2 max-md:w-full max-md:max-w-[26rem]">
         <div className={row}>
           <span className={label}>{tl.ruleLabel}</span>
           <div role="group" aria-label={tl.ruleLabel} className={group}>
@@ -87,13 +86,14 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
                   setRule(min);
                   if (story.bal !== null) knock(story.bal);
                 }}
-                className={`${chip} ${min === story.min ? "bg-orange text-white" : "bg-paper-3 text-ink-2 hover:text-ink"}`}
+                className={`${chip} ${min === story.min ? "bg-orange text-white" : "bg-black/[0.06] text-ink-2 hover:bg-black/10 hover:text-ink"}`}
               >
                 {tl.ruleOpt(min)}
               </button>
             ))}
           </div>
         </div>
+        <span aria-hidden className="hidden h-5 w-px bg-black/12 md:block" />
         <div className={row}>
           <span className={label}>{tl.walletLabel}</span>
           <div role="group" aria-label={tl.walletLabel} className={group}>
@@ -107,7 +107,7 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
                   setWallet(w);
                   knock(w);
                 }}
-                className={`${chip} ${w === story.bal ? "bg-white text-black" : "bg-lilac text-black hover:bg-white"}`}
+                className={`${chip} ${w === story.bal ? "bg-ink text-white" : "bg-lilac/45 text-ink hover:bg-lilac/70"}`}
               >
                 {w} XLM
               </button>
@@ -115,7 +115,7 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
           </div>
         </div>
       </div>
-      <p aria-live="polite" className={`min-h-[2.8em] max-w-[27rem] px-1 text-[13.5px] leading-snug font-bold ${ok === false ? "text-pink" : ok ? "text-sun" : "text-ink-2"}`}>
+      <p aria-live="polite" className={`min-h-[1.6em] max-w-[36rem] px-2 text-center text-[13.5px] leading-snug font-bold ${ok === false ? "text-[#b4233c]" : ok ? "text-[#156d42]" : "text-ink-2"}`}>
         {said}
       </p>
     </div>
@@ -140,20 +140,20 @@ function Tour({ lang }: { lang: Lang }) {
 
   return (
     <div ref={root}>
-      {/* ───── Açılış: başlık, hikâyenin sorusu, kuralı ve cüzdanı seçilen kapı ───── */}
-      <div data-shot="hero" className={film ? "flex min-h-svh flex-col" : undefined}>
-        <header className={`${wrap} flex h-[72px] items-center gap-3 sm:h-[84px] sm:gap-5`}>
-          <Link href="/?tour=1" aria-label="itarel" className="rounded-md">
-            <Lockup className="h-8 w-auto md:h-10" />
+      {/* ───── Açılış: ortalı üst başlık ve kontroller, altta boydan boya yatay avlu sahnesi ───── */}
+      <div data-shot="hero" className={`ground-cream flex min-h-svh flex-col text-ink ${film ? "bg-transparent" : "bg-[#efe7da]"}`}>
+        <header className={`${wrap} flex h-[68px] items-center gap-3 sm:h-[76px] sm:gap-5`}>
+          <Link href="/?tour=1" aria-label="itarel" className="rounded-md text-ink">
+            <Lockup className="h-7 w-auto md:h-9" />
           </Link>
-          <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-paper-2 p-1.5 whitespace-nowrap min-[880px]:flex">
-            <Link href="/how" className="rounded-full px-4 py-2 text-[15px] font-bold text-ink-3 transition-colors hover:text-ink">
+          <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-black/[0.06] p-1 whitespace-nowrap min-[880px]:flex">
+            <Link href="/how" className="rounded-full px-4 py-1.5 text-[14.5px] font-bold text-ink-2 transition-colors hover:text-ink">
               {t.navHow}
             </Link>
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <LangSwitch lang={lang} />
-            <Link href="/app" onClick={markSeen} className="inline-flex h-11 items-center gap-1.5 rounded-full border-2 border-rule-strong px-4 text-[15px] font-bold whitespace-nowrap text-ink transition-[border-color,scale] duration-150 hover:border-ink active:scale-[0.97] sm:px-5">
+            <LangSwitch lang={lang} className="bg-black/[0.06] text-ink-2 hover:bg-black/10 hover:text-ink" />
+            <Link href="/app" onClick={markSeen} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14.5px] font-bold whitespace-nowrap text-cream transition-[opacity,scale] duration-150 hover:opacity-90 active:scale-[0.97] sm:h-11 sm:px-5 sm:text-[15px]">
               <span className="sm:hidden">{t.navOpenShort}</span>
               <span className="max-sm:hidden">{t.navOpen}</span>
               <span aria-hidden className="max-sm:hidden">↗</span>
@@ -161,28 +161,28 @@ function Tour({ lang }: { lang: Lang }) {
           </div>
         </header>
 
-        {/* Geniş ekranda metin ve seçimler solda, meydan sağda durur. Dar ekranda meydan üstte kalır,
-            seçimler onun alt kenarına biner (film kadrajı onların üstüne sığdırır), metin altta. */}
-        <section data-chapter className={`${wrap} grid flex-1 pb-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-10 lg:pt-6 lg:pb-12 ${film ? "gap-6 pt-0 max-lg:grid-rows-[minmax(0,1fr)_auto]" : "items-center gap-x-14 pt-8"}`}>
-          <div className="max-lg:contents">
-            <div className={film ? "max-lg:row-start-2" : undefined}>
-              <h1 className="font-serif text-[clamp(2.75rem,14vw,3.75rem)] leading-[0.9] tracking-[-0.06em] sm:text-[clamp(3.25rem,5.6vw,5.5rem)] sm:whitespace-nowrap">
-                {tt.hookTitle.map((line, i) => (
-                  <span key={line} className="block overflow-hidden pb-[0.1em]">
-                    <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
-                      {line}
-                    </span>
+        <section data-chapter className="flex flex-1 flex-col">
+          <div className="mx-auto flex w-full max-w-[1120px] flex-col items-center px-5 pt-2 text-center sm:pt-4 md:px-10">
+            <span className="rise inline-flex items-center gap-2 rounded-full border border-black/10 bg-black/[0.05] px-3.5 py-1 font-mono text-[12px] font-semibold tracking-[0.04em] text-ink-2">
+              <span aria-hidden className="live-dot size-1.5 rounded-full bg-orange" />
+              Stellar testnet
+            </span>
+            <h1 className="font-serif mt-3 text-[clamp(2.35rem,11vw,3.5rem)] leading-[0.94] tracking-[-0.045em] text-ink sm:text-[clamp(2.75rem,5.4vw,4.5rem)]">
+              {tt.hookTitle.map((line, i) => (
+                <span key={line} className="block overflow-hidden pb-[0.08em]">
+                  <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
+                    {line}
                   </span>
-                ))}
-              </h1>
-              <p className="rise mt-5 max-w-[34ch] text-[clamp(1.0625rem,1.5vw,1.375rem)] leading-[1.45] text-ink-2 [animation-delay:260ms] sm:mt-7">{tl.heroBody}</p>
-            </div>
-            <TryDoor lang={lang} className={`${mode === "pending" ? "invisible" : ""} ${film ? "z-10 max-lg:col-start-1 max-lg:row-start-1 max-lg:self-end lg:mt-9" : "mt-8 max-lg:mb-10"}`} />
+                </span>
+              ))}
+            </h1>
+            <p className="rise mt-3 max-w-[54ch] text-balance text-[clamp(0.95rem,1.25vw,1.15rem)] leading-[1.45] text-ink-2 [animation-delay:240ms]">{tl.heroBody}</p>
+            <TryDoor lang={lang} className={`z-10 mt-5 w-full ${mode === "pending" ? "invisible" : ""}`} />
           </div>
           {film ? (
-            <div data-stage className="min-h-[40svh] max-lg:col-start-1 max-lg:row-start-1 lg:h-full lg:min-h-[460px]" />
+            <div data-stage className="mx-auto min-h-[42svh] w-full max-w-[1600px] flex-1 sm:min-h-[48svh]" />
           ) : (
-            <div className="rise [animation-delay:200ms]">
+            <div className="rise mx-auto w-full max-w-[920px] px-5 pb-10 pt-4 [animation-delay:200ms]">
               <DoorScene lang={lang} />
             </div>
           )}

@@ -8,17 +8,14 @@ import { paintRadial, type Fonts } from "./paint";
 import { getStory } from "./story";
 
 /*
-  Kapı sahnesi, yukarıdan izlenen bir meydan. Işıklı kapının önünde bir kapak, kapağın iki yanında
-  işaret biçimli iki nöbetçi, kapının yanında da markanın üç boyutlu işareti olan fedai durur. Meydanda
-  insan silüetleri dolaşır ve sıraya girer (crowd.ts): bakiyesi kuralı tutan kapıdan içeri seker,
-  tutmayanın altındaki kapak açılır ve ateşe düşer. Fedai gelene eğilip bakar, onaylarken başını
-  sallar, geri çevirirken "hayır" der; nöbetçiler ona eşlik eder. Ziyaretçi silüetleri tutup korumalara
-  sürükleyebilir, kendi cüzdanını da gönderebilir (`knock`): leylak bir silüet meydana düşer ve aynı
-  denetimden geçer; kuralı da ziyaretçi seçer (story.ts). Fedaiye dokununca irkilip tepki verir (`poke`).
-  Sahne iki yerde oynar: açılış (meydan işler, kamera yukarıdadır) ve gürültü perdesi (kamera fedainin
-  hizasına iner, fedai parçacıklara dağılıp yeniden toplanır). Perde bitince sahne kesilmez: kapı yere
-  iner, fedai küçülüp yatarak dizüstünün kapağındaki işarete konar (`hand`, 0 → 1) ve masa sahnesi
-  (desk.ts) onun altında büyür.
+  Kapı sahnesi, soldan sağa yatay kurgulu güneşli bir avlu. Solda toplanan kalabalık daralarak
+  kapağın üstüne yürür (crowd.ts); kapının yanında markanın üç boyutlu işareti olan tek bir
+  fedai durur. Bakiyesi kuralı tutan kollarını kaldırıp ışıklı kapıdan içeri yürür, tutmayanın
+  altındaki kapak açılır ve ateşe düşer. Fedai gelene eğilip bakar, onaylarken başını sallar,
+  geri çevirirken "hayır" der. Ziyaretçi silüetleri tutup fedaiye sürükleyebilir, kendi cüzdanını
+  da gönderebilir (`knock`). Fedaiye dokununca irkilip tepki verir (`poke`).
+  Perde bitince sahne kesilmez: kapı yere iner, fedai küçülüp dizüstünün kapağındaki işarete
+  konar (`hand`, 0 → 1) ve masa sahnesi (desk.ts) onun altında büyür.
 */
 const PARTS = MARK_PATH.split(/(?=M)/);
 const svg = new SVGLoader();
@@ -31,24 +28,28 @@ function markGeo(d: string, depth: number, bevel: number, seg: number) {
   return g;
 }
 
-/** Fedai 2,15 birim boyunda; nöbetçiler 1,45. İşaretin y ekseni aşağı baktığı için ölçek y'de eksi. */
-const BIG = 2.15 / 242;
-const SMALL = 1.45 / 242;
-const PORTAL = new THREE.Vector3(-0.45, 0, -2.3);
-const POST = new THREE.Vector3(2.05, 0, -0.55);
+/** Tek fedai: 2,05 birim boyunda. İşaretin y ekseni aşağı baktığı için ölçek y'de eksi. */
+const BIG = 2.05 / 242;
+const PORTAL = new THREE.Vector3(5.35, 0, -0.05);
+const POST = new THREE.Vector3(3.15, 0, -1.25);
 /** Fedainin süzüldüğü yükseklik (gövdesinin ortası). */
-const HOVER = 1.9;
-/** Nöbetçilerin yerdeki yerleri: kapağın iki yanı. */
-const SENTRIES = [new THREE.Vector3(CHECK.x - 1.95, 0, CHECK.z + 0.1), new THREE.Vector3(CHECK.x + 1.95, 0, CHECK.z + 0.1)];
-/** Açılışta kameranın yerden açısı (radyan) ve kadraja sığması gereken meydan: genişlik, ekrandaki
-    yükseklik ve bakılan nokta. Dik ekranda meydan daralır, kapının üstü kadrajın dışında kalabilir. */
-const ELEV = 1.0;
-const PLAZA = { wide: { w: 10, h: 9.9, x: -0.45, z: 1.25 }, narrow: { w: 6.7, h: 7, x: -0.2, z: 2.2 } };
-/** Gürültü perdesinde kameranın fedaiye baktığı yön (x ekseninden açı) ve fedainin ona dönüşü. */
-const ACT_ANGLE = Math.atan2(POST.z - PORTAL.z, POST.x - PORTAL.x);
+const HOVER = 1.68;
+/** Açılışta kameranın yerden açısı (~25°) ve kadraja sığması gereken yatay avlu. */
+const ELEV = 0.44;
+const PLAZA = { wide: { w: 12.6, h: 4.5, x: -0.25, z: -0.15 }, narrow: { w: 11.4, h: 4.9, x: 0.9, z: -0.05 } };
+/** Gürültü perdesinde kameranın fedaiye baktığı yön (önden hafif sağ-yukarıdan) ve fedainin ona dönüşü. */
+const ACT_ANGLE = 1.82;
 const ACT_YAW = Math.PI / 2 - ACT_ANGLE;
 const ORANGE = 0xd53e0f;
 const PALETTE = ["#f5f0e8", "#b8a4ff", "#ffc83d", "#ff8fb8", "#7c97ff"];
+const SKY_GROUND_DAY = new THREE.Color(0xd8c8b0);
+const SKY_GROUND_DARK = new THREE.Color(0x1a0d07);
+const SKY_TOP_DAY = new THREE.Color(0xfffaf0);
+const SKY_TOP_DARK = new THREE.Color(0xc9d2ff);
+const KEY_DAY = new THREE.Color(0xfff6e8);
+const KEY_DARK = new THREE.Color(0xfff1e0);
+const RIM_DAY = new THREE.Color(0xc6d8ff);
+const RIM_DARK = new THREE.Color(0x9fb3ff);
 
 function arch(w: number, h: number) {
   const r = w / 2;
@@ -75,6 +76,8 @@ export interface DoorFrame {
   dt: number;
   /** Açılış ekranı ne kadar yukarı kaydı (0 → 1). */
   heroOut: number;
+  /** Güneşli avlu teması (1) ↔ koyu sahne (0). */
+  theme: number;
   /** Gürültü perdesinin ilerlemesi; perde ekranda değilse `actOn` false. */
   act: number;
   actOn: boolean;
@@ -114,41 +117,44 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   };
 
   // ── Işık ──
-  const key = new THREE.DirectionalLight(0xfff1e0, 2.1);
-  key.position.set(-5, 7, 8);
-  const rim = new THREE.DirectionalLight(0x9fb3ff, 1.1);
-  rim.position.set(6, 4, -6);
-  const doorLight = new THREE.PointLight(0xff7a3c, 12, 16, 1.8);
-  doorLight.position.set(PORTAL.x, 2.1, PORTAL.z + 0.9);
-  const sky = new THREE.HemisphereLight(0xc9d2ff, 0x1a0d07, 0.4);
+  const key = new THREE.DirectionalLight(KEY_DAY.getHex(), 1.8);
+  key.position.set(-4, 11, 9);
+  const rim = new THREE.DirectionalLight(RIM_DAY.getHex(), 0.75);
+  rim.position.set(7, 6, -5);
+  const doorLight = new THREE.PointLight(0xff7a3c, 8, 12, 1.8);
+  doorLight.position.set(PORTAL.x - 0.8, 1.9, PORTAL.z + 0.4);
+  const sky = new THREE.HemisphereLight(SKY_TOP_DAY.getHex(), SKY_GROUND_DAY.getHex(), 0.82);
   group.add(key, rim, doorLight, sky);
 
-  // ── Kapı ──
-  // Çerçeve tek bir kontur: dış kemerden çıkar, iç kemerden geri döner (tabanı açık bir U).
+  // ── Kapı (sola, izleyene hafifçe açılı) ──
+  const portalGroup = new THREE.Group();
+  portalGroup.position.copy(PORTAL);
+  portalGroup.rotation.y = -Math.PI / 2 + 0.3;
+
   const frameShape = new THREE.Shape();
-  frameShape.moveTo(-1.31, 0);
-  frameShape.lineTo(-1.31, 2.4);
-  frameShape.absarc(0, 2.4, 1.31, Math.PI, 0, true);
-  frameShape.lineTo(1.31, 0);
-  frameShape.lineTo(1.1, 0);
-  frameShape.lineTo(1.1, 2.4);
-  frameShape.absarc(0, 2.4, 1.1, 0, Math.PI, false);
-  frameShape.lineTo(-1.1, 0);
-  frameShape.lineTo(-1.31, 0);
+  frameShape.moveTo(-1.22, 0);
+  frameShape.lineTo(-1.22, 2.25);
+  frameShape.absarc(0, 2.25, 1.22, Math.PI, 0, true);
+  frameShape.lineTo(1.22, 0);
+  frameShape.lineTo(1.0, 0);
+  frameShape.lineTo(1.0, 2.25);
+  frameShape.absarc(0, 2.25, 1.0, 0, Math.PI, false);
+  frameShape.lineTo(-1.0, 0);
+  frameShape.lineTo(-1.22, 0);
   const frame = new THREE.Mesh(
-    keep(new THREE.ExtrudeGeometry(frameShape, { depth: 0.34, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3, curveSegments: 40 })),
-    keep(new THREE.MeshStandardMaterial({ color: 0x17171b, roughness: 0.62, metalness: 0.12 })),
+    keep(new THREE.ExtrudeGeometry(frameShape, { depth: 0.36, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3, curveSegments: 40 })),
+    keep(new THREE.MeshStandardMaterial({ color: 0x1e1f24, roughness: 0.52, metalness: 0.18 })),
   );
-  frame.position.set(PORTAL.x, 0, PORTAL.z - 0.17);
+  frame.position.set(0, 0, -0.18);
   const glowMat = keep(
     new THREE.ShaderMaterial({
-      uniforms: { uPower: { value: 1.6 }, uTime: { value: 0 } },
+      uniforms: { uPower: { value: 1.55 }, uTime: { value: 0 } },
       vertexShader: /* glsl */ `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float uPower; uniform float uTime; varying vec2 vP;
         void main(){
-          vec2 q = vec2(vP.x / 1.1, (vP.y - 1.5) / 1.9);
-          float core = exp(-dot(q, q) * 1.5);
+          vec2 q = vec2(vP.x / 1.0, (vP.y - 1.4) / 1.8);
+          float core = exp(-dot(q, q) * 1.45);
           vec3 col = mix(vec3(0.84, 0.17, 0.03), vec3(1.0, 0.80, 0.55), core * core);
           float flick = 0.95 + 0.05 * sin(uTime * 1.7 + vP.y * 3.0);
           gl_FragColor = vec4(col * uPower * flick, 1.0);
@@ -157,14 +163,18 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
         }`,
     }),
   );
-  const glow = new THREE.Mesh(keep(new THREE.ShapeGeometry(arch(2.2, 3.5), 40)), glowMat);
-  glow.position.set(PORTAL.x, 0, PORTAL.z);
-  // Kapının çevresindeki pus: ışık demeti yokken de kapı "yanıyor" dursun.
-  const hazeTex = keep(radialTexture("rgb(255 96 40 / 0.4)"));
-  const haze = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: hazeTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 })));
-  haze.position.set(PORTAL.x, 2, PORTAL.z - 0.6);
-  haze.scale.set(8, 7, 1);
-  group.add(frame, glow, haze);
+  const glow = new THREE.Mesh(keep(new THREE.ShapeGeometry(arch(2.0, 3.25), 40)), glowMat);
+  const hazeTex = keep(radialTexture("rgb(255 110 46 / 0.38)"));
+  const haze = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: hazeTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.42 })));
+  haze.position.set(0, 1.85, 0.4);
+  haze.scale.set(6.5, 5.8, 1);
+  portalGroup.add(frame, glow, haze);
+
+  // Avlunun arka kenarını çerçeveleyen alçak kumtaşı bordür
+  const curbMat = keep(new THREE.MeshStandardMaterial({ color: 0xe2d6c3, roughness: 0.85, metalness: 0.02 }));
+  const curb = new THREE.Mesh(keep(new THREE.BoxGeometry(13.0, 0.18, 0.55)), curbMat);
+  curb.position.set(-0.3, 0.09, -2.45);
+  group.add(portalGroup, curb);
 
   // ── Fedai ──
   // Mat, yumuşak bir yüzey: parlak oyuncak plastiği yerine kenarlarda hafif bir ışık (sheen).
@@ -190,12 +200,13 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   solid.add(head, eyes, torso, face);
   guardian.add(solid);
   guardian.position.copy(POST);
-  const shadowTex = keep(radialTexture("rgb(0 0 0 / 0.6)"));
+  // ── Tek Fedai'nin gölgesi ve parçacıkları ──
+  const shadowTex = keep(radialTexture("rgb(24 18 12 / 0.36)"));
   const blobGeo = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   const blobMat = keep(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
   const guardianShadow = new THREE.Mesh(blobGeo, blobMat);
   guardianShadow.position.set(POST.x, 0.012, POST.z);
-  guardianShadow.scale.set(2.9, 1, 1.3);
+  guardianShadow.scale.set(2.4, 1, 1.1);
   group.add(guardian, guardianShadow);
 
   // ── Parçacıklar: fedainin yüzeyinden örneklenir ──
@@ -275,20 +286,6 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   dust.visible = false;
   guardian.add(dust);
 
-  // ── Nöbetçiler: kapağın iki yanında, işaretin küçük hâli ──
-  const sentryGeo = keep(markGeo(MARK_PATH, 30, 4, o.mobile ? 3 : 6));
-  const sentries = SENTRIES.map((at, i) => {
-    const root = new THREE.Group();
-    root.rotation.order = "YXZ";
-    const mesh = new THREE.Mesh(sentryGeo, skin);
-    mesh.scale.set(SMALL, -SMALL, SMALL);
-    root.add(mesh);
-    const shadow = new THREE.Mesh(blobGeo, blobMat);
-    shadow.position.set(at.x, 0.012, at.z);
-    group.add(root, shadow);
-    return { root, shadow, at, side: i ? 1 : -1 };
-  });
-
   /** Fedainin tepkisi: 1'den 0'a söner; işareti içeri (+) ya da dışarı (-). */
   let react = 0;
   /** Baş sallama (onay) ve "hayır" (ret): 1'den 0'a sayar. */
@@ -299,7 +296,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   let blink = 3;
   let eyeX = 0;
   let eyeY = 0;
-  let yawBase = 0;
+  let yawBase = -0.32;
   let pitchBase = 0;
   let live = false;
   /** Dokunulunca irkilme: 1'den 0'a sayar. */
@@ -309,9 +306,9 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   const crowd = buildCrowd({
     fonts: o.fonts,
     mobile: o.mobile,
-    guards: [...SENTRIES, new THREE.Vector3(POST.x, 0, POST.z)],
+    guards: [new THREE.Vector3(POST.x, 0, POST.z)],
     portal: PORTAL,
-    // Karar: fedai ve nöbetçiler tepki verir; ziyaretçinin kendi silüetiyse sayfaya da bildirilir.
+    // Karar: tek fedai tepki verir; ziyaretçinin kendi silüetiyse sayfaya da bildirilir.
     onJudge(yes, mine, bal) {
       react = yes ? 1 : -1;
       if (yes) nod = 1;
@@ -356,29 +353,35 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     // Devir: kapı yere iner ve ışığı söner; sahnenin ışıkları masanınkilere yerini bırakır.
     const sink = smooth(0, 0.5, f.hand);
     const dim = 1 - smooth(0.25, 0.9, f.hand);
-    frame.position.y = glow.position.y = -sink * 4.3;
-    key.intensity = 2.1 * dim;
-    rim.intensity = 1.1 * dim;
-    sky.intensity = 0.4 * dim;
+    portalGroup.position.y = -sink * 4.3;
+    key.color.copy(KEY_DARK).lerp(KEY_DAY, f.theme);
+    key.intensity = lerp(2.1, 1.8, f.theme) * dim;
+    rim.color.copy(RIM_DARK).lerp(RIM_DAY, f.theme);
+    rim.intensity = lerp(1.1, 0.75, f.theme) * dim;
+    sky.color.copy(SKY_TOP_DARK).lerp(SKY_TOP_DAY, f.theme);
+    sky.groundColor.copy(SKY_GROUND_DARK).lerp(SKY_GROUND_DAY, f.theme);
+    sky.intensity = lerp(0.4, 0.82, f.theme) * dim;
     // Kapı ışığı: perde bitince bir kez parlar.
     const flash = f.actOn ? smooth(NOISE.formed, NOISE.formed + 0.05, f.act) * (1 - smooth(NOISE.formed + 0.05, 1, f.act) * 0.6) : 0;
-    const power = (1.5 + flash * 1.2 + Math.max(0, react) * 0.7) * (1 - sink);
+    const power = (lerp(1.45, 1.15, f.theme) + flash * 1.2 + Math.max(0, react) * 0.45) * (1 - sink);
     glowMat.uniforms.uPower!.value = power;
     glowMat.uniforms.uTime!.value = t;
-    doorLight.intensity = 3.2 * power;
-    (haze.material as THREE.SpriteMaterial).opacity = (0.16 + power * 0.1) * (1 - sink);
+    doorLight.intensity = lerp(2.8, 1.6, f.theme) * power;
+    (haze.material as THREE.SpriteMaterial).opacity = (lerp(0.16, 0.06, f.theme) + power * lerp(0.1, 0.04, f.theme)) * (1 - sink);
 
-    // ── Meydan ── Yalnızca açılışta işler. Açılış yukarı kaydıkça kalabalık küçülüp çekilir:
-    // kamera gürültü perdesine inerken meydanın içinden geçer.
+    // ── Meydan ── Yalnızca açılışta işler. Açılış yukarı kaydıkça kalabalık ve bordür çekilir.
     const plaza = 1 - smooth(0.08, 0.36, f.heroOut);
+    curb.visible = plaza > 0.02;
+    curb.position.y = 0.09 - (1 - plaza) * 0.45;
+    curb.scale.set(1, Math.max(0.01, plaza), 1);
     live = plaza > 0.6;
     const tan = Math.tan((f.camera.fov * Math.PI) / 360) * 2;
-    const tagH = Math.min(0.8, Math.max(0.3, (26 * tan * f.camera.position.distanceTo(CHECK)) / f.viewH));
+    const tagH = Math.min(0.68, Math.max(0.28, (24 * tan * f.camera.position.distanceTo(CHECK)) / f.viewH));
     const cs = crowd.update({ t, dt, crowd: plaza, ray: f.ray, portrait: f.portrait, rule, tagH, touch: f.touch });
-    /** Fedainin baktığı yer (gözler için -1..1); kimse denetlenmiyorsa null. */
-    const gaze: [number, number] | null = cs.inspecting ? [-0.95, -0.6] : null;
+    /** Fedainin baktığı yer (gözler için -1..1); kimse denetlenmiyorsa hafif sola bakar. */
+    const gaze: [number, number] | null = cs.inspecting ? [-0.55, -0.78] : null;
 
-    // ── Fedai ──
+    // ── Tek Fedai ──
     react += (0 - react) * Math.min(1, dt * 2.6);
     nod = Math.max(0, nod - dt / 0.6);
     shake = Math.max(0, shake - dt / 0.7);
@@ -386,62 +389,46 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     poked = Math.max(0, poked - dt / 0.75);
     blink -= dt;
     if (blink < -0.14) blink = 2.4 + Math.random() * 3;
-    // Devirde fedai artık kimseye bakmaz: gözleri ortalanır, işaretin kendisi olur.
     const land = smooth(0.06, 0.94, f.hand);
     const calm = 1 - smooth(0, 0.3, f.hand);
-    // Bakış: denetlenen cüzdan varsa ona, yoksa imlece. Denetlerken ve "hayır" derken gözler kısılır.
-    const lookX = (gaze ? gaze[0] : f.px) * calm;
-    const lookY = (gaze ? gaze[1] : f.py) * calm;
+    const lookX = (gaze ? gaze[0] : f.px * 0.85 - 0.15) * calm;
+    const lookY = (gaze ? gaze[1] : f.py * 0.75) * calm;
     eyeX += (lookX * 7 - eyeX) * Math.min(1, dt * 8);
     eyeY += (-lookY * 5 - eyeY) * Math.min(1, dt * 8);
-    const lid = blink < 0 && calm > 0.5 ? 0.12 : 1 - Math.max(inspect * 0.42, Math.min(1, shake * 2) * 0.55) + Math.sin(poked * Math.PI) * 0.22;
+    const lid = blink < 0 && calm > 0.5 ? 0.12 : 1 - Math.max(inspect * 0.38, Math.min(1, shake * 2) * 0.55) + Math.sin(poked * Math.PI) * 0.22;
     eyes.scale.y = lid;
     eyes.position.set(eyeX, eyeY + EYE_Y * (1 - lid), 10);
-    // Beklerken ağırlığını bir yandan öbürüne verir; onayda zıplar, rette cüzdana doğru çıkışır.
-    const sway = Math.sin(t * 0.8);
-    const bob = Math.sin(t * 1.3) * 0.05;
+    const sway = Math.sin(t * 0.85);
+    const bob = Math.sin(t * 1.35) * 0.05;
     const lunge = Math.sin((1 - shake) * Math.PI) * (shake > 0 ? 1 : 0);
-    guardian.position.set(POST.x + sway * 0.04 - inspect * 0.1 - lunge * 0.26, HOVER + bob + Math.max(0, react) * 0.2 - inspect * 0.05, POST.z + inspect * 0.12 + lunge * 0.2);
-    // Gürültü perdesinde kamera yana geçer; fedai yüzünü ona döner.
-    const turn = smooth(0.15, 1, f.heroOut) * ACT_YAW;
-    yawBase += (lookX * 0.32 - 0.12 + turn - yawBase) * Math.min(1, dt * 4);
-    // Açılışta kamera yukarıdadır: fedai yüzünü ona kaldırır.
+    guardian.position.set(
+      POST.x + sway * 0.03 - inspect * 0.12 - lunge * 0.16,
+      HOVER + bob + Math.max(0, react) * 0.22 - inspect * 0.06,
+      POST.z + inspect * 0.18 + lunge * 0.22,
+    );
+    const heroYaw = -0.32;
+    const turn = smooth(0.15, 1, f.heroOut) * (ACT_YAW - heroYaw);
+    yawBase += (lookX * 0.24 + heroYaw + turn - yawBase) * Math.min(1, dt * 4);
     const up = 1 - smooth(0.15, 0.9, f.heroOut);
-    pitchBase += (-lookY * 0.1 + inspect * 0.08 - up * 0.55 - pitchBase) * Math.min(1, dt * 4);
+    pitchBase += (-lookY * 0.08 + inspect * 0.12 - up * 0.14 - pitchBase) * Math.min(1, dt * 4);
     guardian.rotation.y = yawBase + Math.sin((1 - shake) * Math.PI * 5) * 0.3 * shake;
     guardian.rotation.x = pitchBase + Math.sin((1 - nod) * Math.PI * 4) * 0.2 * nod;
-    guardian.rotation.z = sway * 0.022 + inspect * 0.07 + lunge * 0.1;
-    // Dokununca zıplar ve yana yatıp doğrulur.
+    guardian.rotation.z = sway * 0.02 + inspect * 0.05 + lunge * 0.08;
     const hop = Math.sin((1 - poked) * Math.PI) * (poked > 0 ? 1 : 0);
     guardian.position.y += hop * 0.32;
     guardian.rotation.z += Math.sin((1 - poked) * Math.PI * 2) * 0.16 * poked;
-    // Devir: yay çizerek kapağın üstüne iner, sırtüstü yatar, işaretin boyuna küçülür ve yassılaşır.
     if (land > 0) {
       guardian.position.lerp(f.land.pos, land);
       guardian.position.y += Math.sin(land * Math.PI) * 0.7;
       guardian.rotation.set(lerp(guardian.rotation.x, -Math.PI / 2, land), lerp(guardian.rotation.y, 0, land), lerp(guardian.rotation.z, 0, land));
     }
-    guardian.scale.setScalar(lerp(1, f.land.size / 2.15, land));
+    guardian.scale.setScalar(lerp(1, f.land.size / 2.05, land));
     solid.scale.z = BIG * lerp(1, 0.08, smooth(0.55, 1, land));
     face.visible = land < 0.7;
     guardian.visible = f.hand < 0.985;
     guardianShadow.visible = land < 0.9;
     guardianShadow.position.set(guardian.position.x, 0.012, guardian.position.z);
-    guardianShadow.scale.set(2.9 - bob * 4, 1, 1.3 - bob * 2).multiplyScalar(1 - land);
-
-    // ── Nöbetçiler ── Kapağa dönük durur; denetlenene eğilir, onayda zıplar, rette başlarını sallar.
-    for (const s of sentries) {
-      const { root } = s;
-      root.visible = s.shadow.visible = plaza > 0.01;
-      if (!root.visible) continue;
-      const beat = Math.sin(t * 1.5 + s.side);
-      root.position.set(s.at.x - s.side * inspect * 0.2, 0.86 + beat * 0.04 + Math.max(0, react) * 0.3, s.at.z);
-      // Açılış kayarken nöbetçiler fedaiye doğru çekilip onda erir: sahnede tek koruma kalır.
-      root.position.lerp(guardian.position, (1 - plaza) ** 2);
-      root.rotation.set(-0.72, -s.side * 0.2 + Math.sin((1 - shake) * Math.PI * 5) * 0.3 * shake, s.side * inspect * 0.2 + beat * 0.03);
-      root.scale.setScalar(plaza);
-      s.shadow.scale.set(1.7 * plaza, 1, 0.9 * plaza).multiplyScalar(plaza);
-    }
+    guardianShadow.scale.set(2.4 - bob * 3, 1, 1.1 - bob * 1.5).multiplyScalar(1 - land);
 
     // ── Parçacıklar ──
     solid.visible = !dusty;
@@ -469,25 +456,26 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     // Açılış: meydana yukarıdan bakılır; meydan, sayfanın ona ayırdığı alana sığacak uzaklıktan ve o
     // alanın ortasına kaydırılarak çekilir.
     const plaza = f.portrait ? PLAZA.narrow : PLAZA.wide;
-    let dist = f.portrait ? 17 : 22;
-    let heroX = f.portrait ? 0 : 0.22;
-    let heroY = f.portrait ? -0.2 : 0;
+    let dist = f.portrait ? 18 : 22;
+    let heroX = 0;
+    let heroY = f.portrait ? 0.16 : 0.22;
     if (f.stage) {
       const tan = Math.tan((f.camera.fov * Math.PI) / 360) * 2;
-      dist = Math.min(34, Math.max(11, plaza.h / (tan * f.stage.h), plaza.w / (tan * f.camera.aspect * f.stage.w)));
+      dist = Math.min(32, Math.max(12, plaza.h / (tan * f.stage.h), plaza.w / (tan * f.camera.aspect * f.stage.w)));
       heroX = f.stage.cx - 0.5;
       heroY = f.stage.cy - 0.5;
     }
-    // Perdede kamera, kapı tam fedainin arkasında kalacak açıya geçer ve çevresinde hafifçe döner.
-    const ang = ACT_ANGLE + (orbit - 0.27) * 0.5 + Math.sin(f.t * 0.3) * 0.025;
-    pos.set(lerp(plaza.x, POST.x + Math.cos(ang) * 7.6 * far, k), lerp(dist * Math.sin(ELEV), 1.6, k), lerp(plaza.z + dist * Math.cos(ELEV), POST.z + Math.sin(ang) * 7.6 * far, k));
-    // Açılışta kamera imleci hafifçe izler: meydanın derinliği böyle hissedilir.
+    const ang = ACT_ANGLE + (orbit - 0.27) * 0.45 + Math.sin(f.t * 0.3) * 0.025;
+    pos.set(
+      lerp(plaza.x, POST.x + Math.cos(ang) * 7.4 * far, k),
+      lerp(dist * Math.sin(ELEV), 1.6, k),
+      lerp(plaza.z + dist * Math.cos(ELEV), POST.z + Math.sin(ang) * 7.4 * far, k),
+    );
     if (f.pointed) {
-      pos.x += f.px * 0.3 * (1 - k);
-      pos.z -= f.py * 0.2 * (1 - k);
+      pos.x += f.px * 0.28 * (1 - k);
+      pos.z -= f.py * 0.18 * (1 - k);
     }
-    look.set(lerp(plaza.x, POST.x, k), lerp(0, HOVER, k), lerp(plaza.z, POST.z, k));
-    // Dik ekranda sahne açılışta üstte, başlığın üzerinde durur; perdede metnin altına iner.
+    look.set(lerp(plaza.x, POST.x, k), lerp(0.55, HOVER, k), lerp(plaza.z, POST.z, k));
     return { pos, look, ox: lerp(heroX, f.portrait ? 0 : 0.21, k), oy: lerp(heroY, f.portrait ? 0.2 : 0, k) };
   }
 
@@ -498,13 +486,12 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     knock,
     poke,
     hit,
-    /** Meydandaki silüetler: tutma, bırakma, imlecin altında tutulabilir biri var mı, elde biri var mı. */
     grab: crowd.grab,
     release: crowd.release,
     over: crowd.over,
     holding: crowd.holding,
-    /** Zemindeki ışık havuzunun merkezi. */
-    pool: new THREE.Vector3(PORTAL.x, 0, PORTAL.z),
+    /** Zemindeki ışık havuzunun merkezi: kapının önünde sola taşar. */
+    pool: new THREE.Vector3(PORTAL.x - 0.7, 0, PORTAL.z),
     dispose() {
       crowd.dispose();
       disposables.forEach((d) => d.dispose());
