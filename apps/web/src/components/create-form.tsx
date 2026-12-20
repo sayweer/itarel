@@ -12,6 +12,7 @@ import { track } from "@/lib/track";
 import { LogoMark } from "./brand";
 import { Guardian } from "./guardian";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
+import styles from "./composer.module.css";
 import { useWallet } from "./wallet";
 
 type CondType = Cond["type"];
@@ -77,16 +78,16 @@ type Phase = "idle" | "encrypt" | "sign" | "confirm" | "upload";
 
 export function CreateForm({ lang }: { lang: Lang }) {
   const t = dicts[lang];
-  const { address, connect } = useWallet();
+  const { address, connect, connecting } = useWallet();
   const [kind, setKind] = useState<"text" | "file">("text");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [clauses, setClauses] = useState<Draft[][]>([[draft()]]);
+  const [clauses, setClauses] = useState<Draft[][]>(TEMPLATES.wallets);
   const [note, setNote] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<ErrorKey | null>(null);
   const [invalid, setInvalid] = useState<Set<number>>(new Set());
-  const [preset, setPreset] = useState<Template | null>(null);
+  const [preset, setPreset] = useState<Template | null>("wallets");
   const [done, setDone] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLElement>(null);
@@ -359,7 +360,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
     );
   }
 
-  const busy = phase !== "idle";
+  const busy = phase !== "idle" || connecting;
+  const tr = lang === "tr";
   const tab = (k: "text" | "file", label: string) => (
     <button
       type="button"
@@ -368,199 +370,214 @@ export function CreateForm({ lang }: { lang: Lang }) {
       aria-selected={kind === k}
       tabIndex={kind === k ? 0 : -1}
       onClick={() => setKind(k)}
-      className={`rounded-full px-3.5 py-1.5 font-mono text-[12px] uppercase tracking-[0.06em] transition-colors duration-150 ${
-        kind === k ? "bg-ink font-semibold text-paper" : "text-ink-3 hover:text-ink"
-      }`}
     >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+        <path d={k === "text" ? "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" : "M6 2h8l5 5v15H6zM14 2v6h5"} />
+      </svg>
       {label}
     </button>
   );
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10">
     <form
-      className="card overflow-hidden"
+      className={styles.workspace}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      {/* Ne */}
-      <fieldset className="p-6 sm:p-7" disabled={busy}>
-        <div className="flex items-center justify-between gap-3">
-          <legend className="eyebrow">
-            <span className="text-seal-text">01</span> · {t.formWhat}
-          </legend>
-          <div
-            role="tablist"
-            aria-label={t.formWhat}
-            className="flex rounded-full bg-paper-3 p-1"
-            // İki sekme: oklar öbürüne geçer, Home ilkine, End sonuncuya; seçim odakla birlikte taşınır.
-            onKeyDown={(e) => {
-              const next =
-                e.key === "Home" ? "text" : e.key === "End" ? "file" : e.key === "ArrowLeft" || e.key === "ArrowRight" ? (kind === "text" ? "file" : "text") : null;
-              if (!next) return;
-              e.preventDefault();
-              setKind(next);
-              e.currentTarget.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
-            }}
-          >
-            {tab("text", t.tabText)}
-            {tab("file", t.tabFile)}
-          </div>
+      <div className={styles.editor}>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-serif text-[clamp(2.1rem,4.5vw,3.5rem)] leading-none">
+            {tr ? "Link oluştur" : "Create a link"}<span className="text-seal-text">.</span>
+          </h1>
+          <a href="#preview" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-seal-text lg:hidden">
+            {tr ? "Önizle" : "Preview"} ↓
+          </a>
         </div>
-        {kind === "text" ? (
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={t.textPlaceholder}
-            rows={5}
-            className="field mt-3 resize-y"
-            aria-label={t.tabText}
-          />
-        ) : (
-          <div className="mt-3">
-            <input
-              ref={fileInput}
-              id={`${ids}-file`}
-              type="file"
-              className="sr-only"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-            <label
-              htmlFor={`${ids}-file`}
-              className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-rule-strong bg-field px-4 text-center transition-colors duration-150 hover:border-ink-3"
+        <p className="mt-3 leading-relaxed text-ink-2">{t.appLede}</p>
+        <fieldset disabled={busy}>
+          <legend className="sr-only">{t.formWhat}</legend>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className={styles.heading}><span>01</span>{tr ? "İçerik" : "Content"}</h2>
+            <div
+              role="tablist"
+              aria-label={t.formWhat}
+              className={styles.tabs}
+              data-file={kind === "file"}
+              // İki sekme: oklar öbürüne geçer, Home ilkine, End sonuncuya; seçim odakla birlikte taşınır.
+              onKeyDown={(e) => {
+                const next =
+                  e.key === "Home" ? "text" : e.key === "End" ? "file" : e.key === "ArrowLeft" || e.key === "ArrowRight" ? (kind === "text" ? "file" : "text") : null;
+                if (!next) return;
+                e.preventDefault();
+                setKind(next);
+                e.currentTarget.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
+              }}
             >
-              {file ? (
-                <>
-                  <span className="font-medium break-all">{file.name}</span>
-                  <span className="text-sm text-ink-3">{formatBytes(file.size, lang)}</span>
-                </>
-              ) : (
-                <>
-                  <span className="font-mono text-lg text-ink-3" aria-hidden>+</span>
-                  <span className="font-semibold">{t.fileDrop}</span>
-                </>
-              )}
-            </label>
-            <p className="mt-2 text-sm text-ink-3">
-              {blobEnabled ? t.fileHint(formatBytes(MAX_BLOB_BYTES, lang)) : t.fileHintSmall}
-            </p>
+              {tab("text", t.tabText)}
+              {tab("file", t.tabFile)}
+            </div>
           </div>
-        )}
-      </fieldset>
-
-      {/* Kim */}
-      <fieldset className="border-t border-rule p-6 sm:p-7" disabled={busy}>
-        <legend className="sr-only">{t.formWho}</legend>
-        <p aria-hidden className="eyebrow">
-          <span className="text-seal-text">02</span> · {t.formWho}
-        </p>
-        <p className="mt-3 text-sm font-semibold text-ink-2">{t.templatesLabel}</p>
-        <div className="mt-2 grid grid-cols-2 gap-2.5" role="group" aria-label={t.templatesLabel}>
-          {(Object.keys(TEMPLATES) as Template[]).map((k) => {
-            const on = preset === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setClauses(TEMPLATES[k]());
-                  setPreset(k);
-                  setInvalid(new Set());
-                  setError(null);
-                }}
-                className={`tpl tpl-${k} ${on ? "tpl-on" : ""}`}
-              >
-                <svg viewBox="0 0 32 32" aria-hidden className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d={TEMPLATE_ICON[k]} />
+          {kind === "text" ? (
+            <div className={styles.message}>
+              <textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={tr ? "Gizli mesajını buraya yaz…" : "Write your secret message…"}
+                rows={4}
+                aria-label={t.tabText}
+                spellCheck={false}
+              />
+              <div className="flex items-center gap-2 px-5 pb-4 text-xs text-ink-3">
+                <svg aria-hidden width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+                  <rect x="3" y="8" width="14" height="10" rx="3" /><path d="M6 8V6a4 4 0 0 1 8 0v2M10 12v3" />
                 </svg>
-                <span className="mt-3 block text-[15px] leading-tight font-extrabold tracking-[-0.01em]">{t.templates[k].label}</span>
-              </button>
-            );
-          })}
-        </div>
-        {preset && <p className="mt-2 text-sm text-ink-3">{t.templates[preset].hint}</p>}
-        <div className="mt-4 space-y-3">
-          {clauses.map((clause, ci) => (
-            <div key={clause[0]?.id ?? ci}>
-              {ci > 0 && (
-                <div className="eyebrow my-3 flex items-center gap-3">
-                  <span className="h-px flex-1 bg-rule" />
-                  {t.clauseOr}
-                  <span className="h-px flex-1 bg-rule" />
-                </div>
-              )}
-              <div className="space-y-2.5 rounded-[20px] border border-rule-strong bg-paper p-3">
-                {clause.map((d, di) => (
-                  <CondRow
-                    key={d.id}
-                    lang={lang}
-                    d={d}
-                    first={di === 0}
-                    invalid={invalid.has(d.id)}
-                    onChange={(p) => update(ci, di, p)}
-                    onRemove={clauses.length > 1 || clause.length > 1 ? () => removeCond(ci, di) : undefined}
-                  />
-                ))}
-                {clause.length < MAX_CONDS && (
-                  <button
-                    type="button"
-                    onClick={() => addCond(ci)}
-                    className="rounded-md px-1 font-mono text-xs uppercase tracking-[0.06em] text-ink-3 transition-colors hover:text-ink"
-                  >
-                    + {t.addCond}
-                  </button>
-                )}
+                {tr ? "Cihazında şifrelenir" : "Encrypted on your device"}
+                <span className="ml-auto font-mono">{formatBytes(new TextEncoder().encode(text).length, lang)}</span>
               </div>
             </div>
-          ))}
-        </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          {clauses.length < MAX_CLAUSES ? (
-            <Button type="button" variant="quiet" onClick={addClause} className="-ml-3">
-              + {t.addClause}
-            </Button>
           ) : (
-            <span />
+            <div className="mt-3">
+              <input
+                ref={fileInput}
+                id={`${ids}-file`}
+                type="file"
+                className="sr-only"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+              <label
+                htmlFor={`${ids}-file`}
+                className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-rule-strong bg-field px-4 text-center transition-colors duration-150 hover:border-ink-3"
+              >
+                {file ? (
+                  <>
+                    <span className="font-medium break-all">{file.name}</span>
+                    <span className="text-sm text-ink-3">{formatBytes(file.size, lang)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-mono text-lg text-ink-3" aria-hidden>+</span>
+                    <span className="font-semibold">{t.fileDrop}</span>
+                  </>
+                )}
+              </label>
+              <p className="mt-2 text-sm text-ink-3">
+                {blobEnabled ? t.fileHint(formatBytes(MAX_BLOB_BYTES, lang)) : t.fileHintSmall}
+              </p>
+            </div>
           )}
-          <p className="text-sm text-ink-3">{t.creatorAlways}</p>
+        </fieldset>
+
+        <div className="mt-5">
+          <label htmlFor={`${ids}-note`} className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold">
+            {t.formNote}
+            <span className="font-normal text-ink-3">{tr ? "(isteğe bağlı)" : "(optional)"}</span>
+            <span className="ml-auto font-mono text-xs font-normal text-ink-3">{new TextEncoder().encode(note).length}/280 B</span>
+          </label>
+          <input
+            id={`${ids}-note`}
+            value={note}
+            disabled={busy}
+            onChange={(e) => {
+              let value = "";
+              const encoder = new TextEncoder();
+              for (const char of e.target.value) {
+                if (encoder.encode(value + char).length > 280) break;
+                value += char;
+              }
+              setNote(value);
+            }}
+            placeholder={tr ? "Örn. Cumartesi kulis daveti" : "e.g. Saturday backstage pass"}
+            aria-describedby={`${ids}-public`}
+            className="field mt-2"
+          />
+          <p id={`${ids}-public`} className="mt-2 text-sm text-ink-3">{t.notePlaceholder}.</p>
         </div>
-      </fieldset>
 
-      {/* Not */}
-      <fieldset className="border-t border-rule p-6 sm:p-7" disabled={busy}>
-        <label htmlFor={`${ids}-note`} className="eyebrow">
-          <span className="text-seal-text">03</span> · {t.formNote}
-        </label>
-        <input
-          id={`${ids}-note`}
-          value={note}
-          maxLength={280}
-          // Sözleşme sınırı 280 bayttır, karakter değil (ş, ğ gibi harfler iki bayt).
-          onChange={(e) => {
-            // Sınırı aşan yapıştırma yok sayılmaz, sığan kısmı alınır.
-            let v = e.target.value;
-            while (new TextEncoder().encode(v).length > 280) v = [...v].slice(0, -1).join("");
-            setNote(v);
-          }}
-          placeholder={t.notePlaceholder}
-          className="field mt-2"
-        />
-      </fieldset>
-
-      <div className="flex flex-col gap-4 border-t border-rule p-6 sm:flex-row sm:items-center sm:p-7">
-        <Button type="submit" variant="primary" busy={busy} className="h-12 px-7 text-[1rem] sm:min-w-56">
-          {busy ? t.lockBusy[phase as Exclude<Phase, "idle">] : address ? t.lock : t.connect}
+        <fieldset className="border-t border-rule-strong pt-6" disabled={busy}>
+          <legend className="sr-only">{t.formWho}</legend>
+          <h2 className={styles.heading}><span>02</span>{t.formWho}?</h2>
+          <div className={styles.templates} role="group" aria-label={t.templatesLabel}>
+            {(Object.keys(TEMPLATES) as Template[]).map((k) => {
+              const on = preset === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setClauses(TEMPLATES[k]());
+                    setPreset(k);
+                    setInvalid(new Set());
+                    setError(null);
+                  }}
+                >
+                  <svg viewBox="0 0 32 32" aria-hidden className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={TEMPLATE_ICON[k]} />
+                  </svg>
+                  <span className="block max-w-[11ch]">{t.templates[k].label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-4 space-y-3">
+            {clauses.map((clause, ci) => (
+              <div key={clause[0]?.id ?? ci}>
+                {ci > 0 && (
+                  <div className="eyebrow my-3 flex items-center gap-3">
+                    <span className="h-px flex-1 bg-rule" />
+                    {t.clauseOr}
+                    <span className="h-px flex-1 bg-rule" />
+                  </div>
+                )}
+                <div className="space-y-2.5">
+                  {clause.map((d, di) => (
+                    <CondRow
+                      key={d.id}
+                      lang={lang}
+                      d={d}
+                      first={di === 0}
+                      invalid={invalid.has(d.id)}
+                      onChange={(p) => update(ci, di, p)}
+                      onRemove={clauses.length > 1 || clause.length > 1 ? () => removeCond(ci, di) : undefined}
+                    />
+                  ))}
+                  {clause.length < MAX_CONDS && (
+                    <button
+                      type="button"
+                      onClick={() => addCond(ci)}
+                      className="min-h-11 rounded-md px-1 text-sm font-bold text-ink-2 transition-colors hover:text-ink"
+                    >
+                      + {t.addCond}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {clauses.length < MAX_CLAUSES ? (
+              <Button type="button" variant="quiet" onClick={addClause} className="-ml-3">
+                + {t.addClause}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <p className="text-sm text-ink-3">{t.creatorAlways}</p>
+          </div>
+        </fieldset>
+      </div>
+      <div className={styles.review} id="preview">
+        <Preview lang={lang} kind={kind} file={file} note={note} clauses={clauses} />
+        <Button type="submit" variant="primary" busy={busy} className="mt-6 h-14 w-full text-base">
+          {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : t.connect}
+          {!busy && <span aria-hidden>↗</span>}
         </Button>
-        <div className="min-h-5 text-sm">
-          {error ? <ErrorLine>{t.errors[error]}</ErrorLine> : <span className="text-ink-3">{t.feeNote}</span>}
-        </div>
+        {error && <div className="mt-3"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
+        <p className="mt-3 text-sm leading-relaxed text-ink-3">{t.feeNote}</p>
       </div>
     </form>
-    <Preview lang={lang} kind={kind} file={file} note={note} clauses={clauses} />
-    </div>
   );
 }
 
@@ -593,7 +610,7 @@ function Preview({ lang, kind, file, note, clauses }: { lang: Lang; kind: "text"
   const servers = itarelConfig.committee?.length || 3;
   const kindLabel = kind === "file" ? (file ? t.kindFile(formatBytes(file.size, lang)) : t.tabFile) : t.kindText;
   return (
-    <aside aria-label={t.previewLabel} className="lg:sticky lg:top-28">
+    <aside aria-label={t.previewLabel}>
       <p className="eyebrow mb-3 px-1">{t.previewLabel}</p>
       <div className="overflow-hidden rounded-[28px] border border-rule bg-paper-2">
         <div className="ground ground-orange relative overflow-hidden px-7 pt-7 pb-9">
