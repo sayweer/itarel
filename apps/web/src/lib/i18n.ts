@@ -221,6 +221,20 @@ const en = {
     ],
     stepOf: (n: number, total: number) => `${n} of ${total}`,
     vsTitle: "A password trusts everyone it reaches",
+    manifesto:
+      "A password trusts everyone it reaches. itarel trusts a rule instead: you write who may enter, a contract on Stellar checks every wallet at the door, and for everyone else the secret stays noise.",
+    hudNoise: "noise",
+    hudDoor: "door",
+    hudShut: "shut",
+    hudOpen: "open",
+    lines: [
+      ["The Wi-Fi password", "guests this weekend"],
+      ["Early access", "holders of 100 USDC"],
+      ["The answer key", "after Friday, 18:00"],
+      ["The seed round deck", "these five wallets"],
+      ["The wedding address", "everyone on the list"],
+      ["The draft before the vote", "members of the DAO"],
+    ],
     storyTitle: "Follow the secret",
     story: [
       {
@@ -558,6 +572,20 @@ const tr: Dict = {
     ],
     stepOf: (n: number, total: number) => `${n}/${total}`,
     vsTitle: "Parola, eline geçen herkese güvenir",
+    manifesto:
+      "Parola, eline geçen herkese güvenir. itarel bir kurala güvenir: kimin gireceğini sen yazarsın, Stellar'daki bir sözleşme kapıya gelen her cüzdanı denetler ve sır, geri kalan herkes için gürültü olarak kalır.",
+    hudNoise: "gürültü",
+    hudDoor: "kapı",
+    hudShut: "kapalı",
+    hudOpen: "açık",
+    lines: [
+      ["Wi-Fi şifresi", "bu hafta sonunun misafirleri"],
+      ["Erken erişim", "100 USDC tutanlar"],
+      ["Cevap anahtarı", "cuma 18.00'den sonra"],
+      ["Yatırım sunumu", "bu beş cüzdan"],
+      ["Düğün adresi", "listedeki herkes"],
+      ["Oylama öncesi taslak", "DAO üyeleri"],
+    ],
     storyTitle: "Sırrın izini sür",
     story: [
       {

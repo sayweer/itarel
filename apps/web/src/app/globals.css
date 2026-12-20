@@ -388,6 +388,26 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   transform: none;
 }
 
+/* Akan dev satırlar: içerik iki kez yazılır, yarısı kadar kayar. Hız ve yön satıra göre (--dur, --dir). */
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+.line-row > div {
+  animation: marquee var(--dur, 40s) linear infinite;
+  animation-direction: var(--dir, normal);
+}
+.line-row:hover > div {
+  animation-play-state: paused;
+}
+/* Kaydırdıkça aydınlanan metin: sönük kelime, sırası gelince parlar. */
+.lit-word {
+  opacity: 0.16;
+  transition: opacity 350ms;
+}
+.lit-word.on {
+  opacity: 1;
+}
+
 /* Yolculuk sahnesi (components/journey.tsx): zemin bölümle birlikte renk değiştirir. */
 .journey-stage {
   transition:
@@ -472,6 +492,7 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   .blink,
   .live-dot,
   .stamp-slam,
+  .line-row > div,
   .float {
     animation: none;
   }

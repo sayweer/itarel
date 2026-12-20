@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { dicts, TOUR_COOKIE, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
+import { Act } from "./act";
 import { Lockup, LogoMark } from "./brand";
 import { DoorScene } from "./door-scene";
 import { Guardian } from "./guardian";
@@ -175,8 +176,28 @@ export function Landing({ lang }: { lang: Lang }) {
         </div>
       </section>
 
+      {/* ───── Açılış perdesi: aydınlanan metin ve parçacıklar ───── */}
+      <Act lang={lang} />
+
       {/* ───── Yolculuk ───── */}
       <Journey lang={lang} />
+
+      {/* ───── Akan satırlar: ne kilitlenir, kime açılır ───── */}
+      <div className="border-y-2 border-rule-strong" aria-hidden>
+        {tl.lines.map(([what, who], i) => (
+          <div key={what} className="line-row overflow-hidden border-b-2 border-rule-strong py-3 last:border-b-0 sm:py-5" style={{ "--dur": `${34 + ((i * 7) % 19)}s`, "--dir": i % 2 ? "reverse" : "normal" } as CSSProperties}>
+            <div className="flex w-max items-center whitespace-nowrap">
+              {[0, 1, 2, 3].map((n) => (
+                <span key={n} className="flex items-center text-[clamp(2.25rem,6vw,5.25rem)] leading-none tracking-[-0.045em]">
+                  <span className="font-extrabold">{what}</span>
+                  <span className={`mx-5 h-[3px] w-14 ${["bg-orange", "bg-lilac", "bg-sun", "bg-blue", "bg-pink", "bg-cream"][i % 6]}`} />
+                  <span className="mr-14 font-light text-ink-2">{who}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
 
       {/* ───── Ne kilitlerdin ───── */}
       <section className={`${wrap} py-20 sm:py-28`}>
