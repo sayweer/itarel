@@ -5,10 +5,10 @@
   container-type: inline-size;
   perspective: 1200px;
 }
-.ticket[data-tone="holders"] { --face: var(--lilac); --print: var(--black); }
+.ticket[data-tone="wallets"] { --face: var(--lilac); --print: var(--black); }
 .ticket[data-tone="capsule"] { --face: var(--sun); --print: var(--black); }
-.ticket[data-tone="expiring"] { --face: var(--pink); --print: var(--black); }
-.ticket[data-tone="custom"] { --face: var(--blue); }
+.ticket[data-tone="expiring"] { --face: var(--blue); }
+.ticket[data-tone="custom"] { --face: var(--pink); --print: var(--black); }
 .turn {
   display: grid;
   transform-style: preserve-3d;

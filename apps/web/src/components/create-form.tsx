@@ -97,7 +97,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<ErrorKey | null>(null);
   const [invalid, setInvalid] = useState<Set<number>>(new Set());
-  const [preset, setPreset] = useState<Template | null>("wallets");
+  const [preset, setPreset] = useState<Template>("wallets");
   const [done, setDone] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const savedRules = useRef<Partial<Record<Template, Draft[][]>>>({});
@@ -134,7 +134,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
   function selectTemplate(next: Template) {
     if (preset === next) return;
-    if (preset) savedRules.current[preset] = clauses;
+    savedRules.current[preset] = clauses;
     setClauses(savedRules.current[next] ?? TEMPLATES[next]());
     setPreset(next);
     setInvalid(new Set());
@@ -494,7 +494,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                 id={`${ids}-file`}
                 type="file"
                 aria-invalid={contentError || undefined}
-                className="peer sr-only"
+                className="sr-only"
                 onChange={(e) => {
                   if (e.target.files?.[0]) setFile(e.target.files[0]);
                   e.target.value = "";
@@ -651,10 +651,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
           note={note}
           hasContent={kind === "text" ? !!text.trim() : !!file?.size}
           rules={clauses.map((clause) => clause.map((d) => describe(d, lang)))}
-          tone={preset ?? "custom"}
+          tone={clauses.length > 1 || clauses[0]!.length > (preset === "expiring" ? 2 : 1) ? "custom" : preset}
         />
         <Button type="submit" variant="primary" busy={busy} className="mt-6 h-14 w-full text-base">
-          {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : t.connect}
+          {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : tr ? "Cüzdan bağla ve devam et" : "Connect wallet to continue"}
           {!busy && <span aria-hidden>↗</span>}
         </Button>
         {error && !contentError && <div className="mt-3"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
@@ -718,7 +718,7 @@ function CondRow({
     authorized: tr ? "Geçerli bir token sözleşmesi gir." : "Enter a valid token contract.",
     role: tr ? "Sözleşme adresini ve rol adını kontrol et." : "Check the contract address and role name.",
     timeBefore: tr ? "Bitiş, şu andan ve başlangıçtan sonra olmalı." : "End after both the start time and now.",
-    timeAfter: tr ? "Geçerli bir başlangıç seç. Bitiş varsa daha erken olmalı." : "Choose a valid start before the end time.",
+    timeAfter: tr ? "Geçerli bir başlangıç seç. Başlangıç, bitişten önce olmalı." : "Choose a valid start before the end time.",
   };
   return (
     <div className="grid gap-2">
@@ -760,26 +760,43 @@ function CondRow({
         />
       )}
       {d.type === "balance" && (
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
-          <input
-            value={d.token}
-            onChange={(e) => onChange({ token: e.target.value })}
-            placeholder={t.tokenPlaceholder}
-            aria-label={t.tokenPlaceholder}
-            className="field font-mono text-sm"
-            aria-invalid={inv}
-            spellCheck={false}
-          />
-          <input
-            value={d.min}
-            onChange={(e) => onChange({ min: e.target.value })}
-            placeholder={t.minPlaceholder}
-            aria-label={t.minPlaceholder}
-            inputMode="decimal"
-            className="field tabular-nums"
-            aria-invalid={inv}
-          />
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="grid gap-1.5 text-sm font-bold">
+              Token
+              <select
+                className="field"
+                value={d.token === XLM ? "xlm" : "custom"}
+                onChange={(e) => onChange({ token: e.target.value === "xlm" ? XLM : "" })}
+              >
+                <option value="xlm">XLM</option>
+                <option value="custom">{tr ? "Diğer" : "Other"}</option>
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm font-bold">
+              {t.minPlaceholder}
+              <input
+                value={d.min}
+                onChange={(e) => onChange({ min: e.target.value })}
+                placeholder={t.minPlaceholder}
+                inputMode="decimal"
+                className="field tabular-nums"
+                aria-invalid={inv}
+              />
+            </label>
+          </div>
+          {d.token !== XLM && (
+            <input
+              value={d.token}
+              onChange={(e) => onChange({ token: e.target.value })}
+              placeholder={t.tokenPlaceholder}
+              aria-label={t.tokenPlaceholder}
+              className="field font-mono text-sm"
+              aria-invalid={inv}
+              spellCheck={false}
+            />
+          )}
+        </>
       )}
       {d.type === "authorized" && (
         <input

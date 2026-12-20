@@ -2,9 +2,8 @@
   display: grid;
   align-items: start;
   gap: 2rem;
-  container-type: inline-size;
 }
-.editor { min-width: 0; }
+.editor { min-width: 0; container-type: inline-size; }
 .editor fieldset {
   min-width: 0;
   margin-top: 1.75rem;
@@ -28,7 +27,8 @@
   font: 500 .875rem var(--font-mono);
 }
 .tabs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   position: relative;
   background: var(--paper-2);
   padding: 3px;
@@ -47,7 +47,6 @@
 .tabs[data-file="true"]::before { translate: 100% 0; }
 .tabs button {
   position: relative;
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -92,16 +91,19 @@
   line-height: 1.22;
   letter-spacing: -.015em;
   font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   border: 1px solid var(--rule-strong);
   border-radius: 16px;
   background: var(--paper-2);
   padding: .875rem;
   transition: background 200ms, border-color 200ms, transform 200ms var(--ease-out-quart);
 }
-.templates button:nth-child(1) { --tone: var(--seal-text); }
-.templates button:nth-child(2) { --tone: var(--lilac); }
+.templates button:nth-child(1) { --tone: var(--lilac); }
+.templates button:nth-child(2) { --tone: var(--seal-text); }
 .templates button:nth-child(3) { --tone: var(--sun); }
-.templates button:nth-child(4) { --tone: var(--pink); }
+.templates button:nth-child(4) { --tone: #809bff; }
 .templates svg { color: var(--tone); margin-bottom: .65rem; }
 .templates button:hover { transform: translateY(-2px); border-color: var(--tone); }
 .templates button:active { transform: scale(.97); }
@@ -122,10 +124,18 @@
   text-align: center;
 }
 .review { min-width: 0; scroll-margin-top: 6rem; }
-@container (width < 540px) {
+@container (width < 520px) {
   .templates { grid-template-columns: repeat(2, 1fr); }
   .templates button { padding: .75rem; }
   .tabs button { padding-inline: .55rem; }
+}
+@container (width < 340px) {
+  .tabs { width: 100%; }
+}
+.workspace:has(.message textarea:focus) .review :global(.blink) {
+  animation: none;
+  transform: scaleY(.11);
+  transition: transform 220ms var(--ease-out-quart);
 }
 @media (min-width: 1024px) {
   .workspace { grid-template-columns: minmax(0, 1.25fr) minmax(22rem, 1fr); gap: clamp(2.5rem, 6vw, 6rem); }

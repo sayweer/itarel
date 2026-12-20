@@ -25,9 +25,9 @@ export function Header({ lang }: { lang: Lang }) {
   const mono = "font-mono text-[13px] uppercase tracking-[0.06em]";
   return (
     <header className="sticky top-0 z-30 bg-paper/80 backdrop-blur-md">
-      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center gap-5 px-5 md:px-20">
+      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center gap-2 px-3 min-[360px]:gap-3 min-[360px]:px-5 lg:gap-5 lg:px-20">
         <Link href="/" className="flex items-center gap-3 rounded-md" aria-label="itarel">
-          <Lockup className="h-8 w-auto md:h-10" />
+          <Lockup className="h-6 w-auto min-[360px]:h-8 lg:h-10" />
         </Link>
         {/* Hap biçimli gezinti: bulunulan sayfa dolu hapla işaretlenir. */}
         <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-paper-2 p-1.5 md:flex">
@@ -72,7 +72,7 @@ export function Header({ lang }: { lang: Lang }) {
               onClick={connect}
               disabled={connecting}
               aria-busy={connecting || undefined}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-seal px-5 text-[15px] font-bold whitespace-nowrap text-seal-ink transition-[background-color,transform] duration-150 hover:bg-seal-hover active:scale-[0.97] disabled:opacity-60"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-seal px-3 text-sm min-[360px]:px-5 min-[360px]:text-[15px] font-bold whitespace-nowrap text-seal-ink transition-[background-color,transform] duration-150 hover:bg-seal-hover active:scale-[0.97] disabled:opacity-60"
             >
               {connecting && <Spinner />}
               {t.connect}

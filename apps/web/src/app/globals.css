@@ -504,33 +504,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   animation: float 5s ease-in-out infinite;
 }
 
-/* Şablon kartları: her şablon markanın bir zemininde. Seçili olan kalkar ve halkalanır. */
-.tpl {
-  border-radius: 20px;
-  border: 2px solid transparent;
-  padding: 16px;
-  text-align: left;
-  transition:
-    transform 150ms var(--ease-out-quart),
-    box-shadow 150ms var(--ease-out-quart),
-    border-color 150ms;
-}
-.tpl:hover {
-  transform: translateY(-3px);
-}
-.tpl:active {
-  transform: scale(0.97);
-}
-.tpl-wallets { background: var(--orange); color: #ffffff; }
-.tpl-holders { background: var(--lilac); color: var(--black); }
-.tpl-capsule { background: var(--sun); color: var(--black); }
-.tpl-expiring { background: var(--blue); color: #ffffff; }
-.tpl-on {
-  transform: translateY(-3px);
-  border-color: var(--ink);
-  box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink);
-}
-
 /* Fedai arada bir göz kırpar. */
 @keyframes blink {
   0%, 93%, 100% { transform: scaleY(1); }
