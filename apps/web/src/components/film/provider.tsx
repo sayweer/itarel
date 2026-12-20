@@ -51,7 +51,9 @@ export function FilmProvider({ lang, children }: { lang: Lang; children: ReactNo
       lock: t.land.devForm.lock,
       check: t.land.devCheck,
       open: t.land.devOpen,
+      checking: t.land.tryWait,
       opened: t.tour.opened,
+      shut: t.land.devShut,
     }),
     [t],
   );

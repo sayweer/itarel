@@ -1,13 +1,17 @@
 import * as THREE from "three";
 import { MARK_PATH } from "../brand";
 import { clamp01, DEV, devPhase, devTyped, lerp, smooth } from "./beats";
-import { paintLaptop, paintLink, paintPhone, paintRadial, type Copy, type Fonts } from "./paint";
+import { paintLaptop, paintLink, paintPhone, paintRadial, type Copy, type Fonts, type PhoneState } from "./paint";
+import { getStory, storyBal, storyOk } from "./story";
 
 /*
-  İki ekran sahnesi. Lacivert bir altlığın üstünde kapalı bir dizüstü durur; kaydırdıkça kapağı açılır,
-  ekranı yanar, sır yazılır (tuşlar basılır), kilitlenir. Ekrandan bir link kopup havalanır; altlıkta
-  yatan telefon yerden kalkıp dikilir, link ona konar ve sır telefonda açılır. Ekranlar tuvale boyanan
-  dokulardır (paint.ts). Sahne ekranın ortasında durur, metin üstündedir (devices.tsx).
+  İki ekran sahnesi. Lacivert bir altlığın üstünde kapalı bir dizüstü durur. Sahne, kapı sahnesinden
+  kesilmeden devralınır: masa, kapaktaki işaretin çevresinde büyür (`grow`) ve fedai o işarete konar.
+  Kamera işaretten geri çekilir, kapak açılır, ekran yanar, sır yazılır (tuşlar basılır), kilitlenir.
+  Ekrandan bir link kopup havalanır; altlıkta yatan telefon yerden kalkıp dikilir, link ona konar.
+  Telefonda ne olacağını ziyaretçinin seçimi belirler (story.ts): kural tutuyorsa sır açılır, tutmuyorsa
+  telefon başını sallar ve kilitli kalır. Son perdede kamera yukarı döner, masa kadrajdan çıkar; sayfa
+  davetiyeyi bir karta çevirir (devices.tsx). Ekranlar tuvale boyanan dokulardır (paint.ts).
 */
 const svgToShapes = (d: string) => {
   // İşaretin alt yolları: dış konturlar ve delikler ShapePath'in kendi iç içelik kuralıyla ayrılır.
@@ -56,16 +60,22 @@ const PHONE_AT = new THREE.Vector3(2.5, 1.34, 1.05);
 /** Telefonun altlıkta yattığı yer. */
 const PHONE_REST = new THREE.Vector3(2.55, PHONE.t / 2 + 0.004, 0.5);
 
-/** Kamera yolu: tepeden kapalı kapak → önden açık ekran → ekrana yaklaş → geri çekil → telefona dön ve yaklaş. */
+/** Kapaktaki işaretin boyu. */
+const LOGO_H = 0.62;
+/** Kamera yolu: kapaktaki işaretin tepesi → geri çekil, masa görünür → önden açık ekran → ekrana yaklaş →
+    geri çekil → telefona dön ve yaklaş → kart telefondan çıkınca yukarı dön, masa kadrajdan çıkar. */
 /** `far`: dik ekranda kameranın ne kadar geri çekildiği (dar ekrana geniş sahne sığsın diye). */
 const SHOTS: { p: number; pos: [number, number, number]; look: [number, number, number]; far: number }[] = [
-  { p: 0, pos: [0.7, 9.8, 2.5], look: [0.7, 0.1, 0.3], far: 1.75 },
+  { p: DEV.reveal[0], pos: [0, 4.3, 1.1], look: [0, 0.28, 0], far: 1 },
+  { p: DEV.reveal[1], pos: [0.7, 9.8, 2.5], look: [0.7, 0.1, 0.3], far: 1.75 },
   { p: DEV.open[1], pos: [0, 3.3, 7.4], look: [0, 0.95, -0.3], far: 1.6 },
   { p: DEV.type[1], pos: [-0.4, 2.1, 5.6], look: [0.05, 1.06, -0.9], far: 1.6 },
   { p: DEV.link[0], pos: [0.9, 2.6, 8.4], look: [0.9, 1.0, -0.1], far: 1.75 },
   { p: DEV.link[1], pos: [1.9, 2.1, 7], look: [1.6, 1.15, 0.3], far: 1.5 },
-  { p: 0.94, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
-  { p: 1, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
+  { p: DEV.pocket + 0.04, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
+  { p: DEV.card[0] + (DEV.card[1] - DEV.card[0]) * 0.3, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
+  { p: DEV.card[1], pos: [3.5, 2.5, 8.2], look: [2.5, 6.6, 0], far: 0.95 },
+  { p: 1, pos: [3.5, 2.5, 8.2], look: [2.5, 6.6, 0], far: 0.95 },
 ];
 
 export interface DeskFrame {
@@ -76,6 +86,11 @@ export interface DeskFrame {
   /** İmleç, -1..1. */
   px: number;
   py: number;
+  /** Devir: masanın büyüklüğü ve ışığı (0 → 1). */
+  grow: number;
+  light: number;
+  /** Fedai kapağa kondu: işaret artık kapağın üstündedir. */
+  landed: boolean;
 }
 
 export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
@@ -101,7 +116,8 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
   key.position.set(-4, 8, 6);
   const rim = new THREE.DirectionalLight(0xff8a4c, 1.6);
   rim.position.set(5, 3, -6);
-  group.add(key, rim, new THREE.HemisphereLight(0xc9d2ff, 0x10131c, 0.7));
+  const sky = new THREE.HemisphereLight(0xc9d2ff, 0x10131c, 0.7);
+  group.add(key, rim, sky);
 
   // ── Altlık ──
   const mat = new THREE.Mesh(keep(slab(6.3, 3.9, 0.06, 0.34)).rotateX(-Math.PI / 2), keep(new THREE.MeshStandardMaterial({ color: 0x273d69, roughness: 0.82 })));
@@ -160,7 +176,7 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
   // Kapağın sırtındaki işaret: kapak kapalıyken kameraya düz görünecek yönde.
   const logoMat = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd53e0f).multiplyScalar(1.5), side: THREE.DoubleSide }));
   const logo = new THREE.Mesh(keep(new THREE.ShapeGeometry(svgToShapes(MARK_PATH), 8)), logoMat);
-  const LOGO = 0.62 / 242;
+  const LOGO = LOGO_H / 242;
   logo.scale.set(LOGO, LOGO, LOGO);
   logo.position.set(-128 * LOGO, LID.l / 2 - 121 * LOGO, -LID.t - 0.002);
   const screenLight = new THREE.PointLight(0xffe4d2, 0, 7, 1.6);
@@ -191,18 +207,23 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
   const sparks = Array.from({ length: 14 }, () => new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }))));
   rig.add(linkSprite, ...sparks);
 
-  let shown = { typed: -1, chips: -1, linked: false, opened: false, first: true };
-  const repaint = (typed: number, chips: number, linked: boolean, opened: boolean) => {
-    if (shown.first || typed !== shown.typed || chips !== shown.chips || linked !== shown.linked) {
-      paintLaptop(lap.x, lap.w, lap.h, copy, o.fonts, { typed, chips, linked });
+  let shown = { typed: -1, chips: -1, linked: false, state: "idle" as PhoneState, min: -1, bal: -1, first: true };
+  const repaint = (typed: number, chips: number, linked: boolean, state: PhoneState, min: number, bal: number) => {
+    if (shown.first || typed !== shown.typed || chips !== shown.chips || linked !== shown.linked || min !== shown.min) {
+      paintLaptop(lap.x, lap.w, lap.h, copy, o.fonts, { typed, chips, linked, min });
       lap.tex.needsUpdate = true;
     }
-    if (shown.first || opened !== shown.opened) {
-      paintPhone(ph.x, ph.w, ph.h, copy, o.fonts, { opened });
+    if (shown.first || state !== shown.state || min !== shown.min || bal !== shown.bal) {
+      paintPhone(ph.x, ph.w, ph.h, copy, o.fonts, { state, min, bal });
       ph.tex.needsUpdate = true;
     }
-    shown = { typed, chips, linked, opened, first: false };
+    shown = { typed, chips, linked, state, min, bal, first: false };
   };
+  /** Telefonun sonuca tepkisi: açılınca sevinir (cheer), kilitli kalınca başını sallar (nope); 1'den 0'a. */
+  let cheer = 0;
+  let nope = 0;
+  /** Fedainin konacağı yer: kapaktaki işaretin merkezi (dünya koordinatı) ve o anki boyu. */
+  const landing = { pos: new THREE.Vector3(), size: LOGO_H };
 
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
@@ -216,11 +237,29 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
     const { p, t } = f;
     const open = smooth(DEV.open[0], DEV.open[1], p);
     const phase = devPhase(p);
+    tappable = p > DEV.pocket && p < DEV.card[0];
+    carding = p >= DEV.card[0] && p < DEV.card[1];
     const typed = devTyped(p, copy.sample.length);
     const typing = clamp01((p - DEV.type[0]) / (DEV.type[1] - DEV.type[0]));
     // Yeni bir harf yazıldıysa bir tuş basılır.
     if (!shown.first && typed > shown.typed && phase === 0) press[(typed * 7 + 3) % press.length] = 1;
-    repaint(typed, typing > 0.75 ? 2 : typing > 0.5 ? 1 : 0, phase >= 1, phase === 3);
+    // Telefonda ne görüneceğini ziyaretçinin kuralı ve cüzdanı belirler.
+    const st = getStory();
+    const state: PhoneState = phase < 2 || st.attempt === "idle" ? "idle" : st.attempt === "checking" ? "checking" : storyOk(st) ? "open" : "shut";
+    if (!shown.first && state !== shown.state) {
+      if (state === "open") cheer = 1;
+      if (state === "shut") nope = 1;
+    }
+    repaint(typed, typing > 0.75 ? 2 : typing > 0.5 ? 1 : 0, phase >= 1, state, st.min, storyBal(st));
+    cheer = Math.max(0, cheer - f.dt / 0.7);
+    nope = Math.max(0, nope - f.dt / 0.6);
+
+    // Devir: masa, kapaktaki işaretin çevresinde büyür; ışıkları kapı sahnesinden devralır.
+    group.scale.setScalar(Math.max(0.001, f.grow));
+    logo.visible = f.landed;
+    key.intensity = 2.6 * f.light;
+    rim.intensity = 1.6 * f.light;
+    sky.intensity = 0.7 * f.light;
 
     lid.rotation.x = lerp(Math.PI / 2, -0.27, open);
     const lit = smooth(0.45, 0.85, open);
@@ -237,8 +276,10 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
 
     // Telefon altlıkta ekranı kapalı yatar; link yola çıkınca yerden kalkar, dikilir ve ekranı yanar.
     phone.position.lerpVectors(PHONE_REST, PHONE_AT, rise);
-    phone.position.y += Math.sin(rise * Math.PI) * 0.25 + Math.sin(t * 1.4) * 0.03 * rise;
-    phone.rotation.set(lerp(-Math.PI / 2, -0.1, rise), -0.42 * rise, lerp(0.22, 0, rise) + Math.sin(t * 1.1) * 0.012 * rise);
+    phone.position.y += Math.sin(rise * Math.PI) * 0.25 + Math.sin(t * 1.4) * 0.03 * rise + Math.sin((1 - cheer) * Math.PI) * (cheer > 0 ? 0.16 : 0);
+    // Fedai bakarken telefon titrer; kilitli kalınca "hayır" der gibi iki yana döner.
+    const wiggle = (state === "checking" ? Math.sin(t * 34) * 0.015 : 0) + Math.sin((1 - nope) * Math.PI * 4) * 0.2 * nope;
+    phone.rotation.set(lerp(-Math.PI / 2, -0.1, rise), -0.42 * rise + wiggle, lerp(0.22, 0, rise) + Math.sin(t * 1.1) * 0.012 * rise);
     phoneMat.color.setScalar(0.03 + 0.87 * smooth(0.3, 0.85, rise));
     phoneShadow.position.set(phone.position.x, 0.004, phone.position.z - 0.25 * rise);
     phoneShadow.scale.set(lerp(1.15, 1.7, rise), 1, lerp(1.95, 1, rise));
@@ -271,8 +312,41 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
       sp.scale.setScalar(0.07 + k * 0.12);
       (sp.material as THREE.SpriteMaterial).opacity = k * 0.9;
     });
+    lid.updateWorldMatrix(true, false);
+    lid.localToWorld(landing.pos.set(0, LID.l / 2, -LID.t - 0.012));
+    landing.size = LOGO_H * group.scale.x;
     return { lit };
   }
+
+  /** Işın telefona değiyor mu (telefon dikilmiş ve açılmayı beklerken). */
+  const caster = new THREE.Raycaster();
+  let tappable = false;
+  const hit = (r: THREE.Ray) => {
+    if (!tappable) return false;
+    caster.ray.copy(r);
+    return caster.intersectObject(phoneBody, false).length > 0;
+  };
+  /** Telefondaki davetiye bandının ekrandaki yeri (CSS pikseli); telefon dikilmemişse null. */
+  const corner = new THREE.Vector3();
+  const BAND = { x: PHONE.sw / 2 - (28 / PHONE.px[0]) * PHONE.sw, top: PHONE.sh / 2 - (100 / PHONE.px[1]) * PHONE.sh, bottom: PHONE.sh / 2 - (480 / PHONE.px[1]) * PHONE.sh };
+  function band(camera: THREE.Camera, w: number, h: number) {
+    if (!tappable && !carding) return null;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [cx, cy] of [[-BAND.x, BAND.top], [BAND.x, BAND.top], [-BAND.x, BAND.bottom], [BAND.x, BAND.bottom]] as const) {
+      phoneScreen.localToWorld(corner.set(cx, cy, 0)).project(camera);
+      const px = (corner.x * 0.5 + 0.5) * w;
+      const py = (-corner.y * 0.5 + 0.5) * h;
+      x0 = Math.min(x0, px);
+      x1 = Math.max(x1, px);
+      y0 = Math.min(y0, py);
+      y1 = Math.max(y1, py);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  let carding = false;
 
   const pos = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -297,6 +371,9 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
     update,
     cam,
     pool: new THREE.Vector3(0, 0, 0.8),
+    landing,
+    hit,
+    band,
     setCopy(next: Copy) {
       copy = next;
       shown.first = true;

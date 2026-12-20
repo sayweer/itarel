@@ -12,12 +12,17 @@ export interface Copy {
   secret: string;
   rule: string;
   /** Kuralın düz cümlesi: "100 XLM ve üstü tutanlar". */
-  ruleText: string;
+  ruleText: (min: number) => string;
   lock: string;
-  check: string;
+  /** "Sende 250 XLM var". */
+  check: (bal: number) => string;
   open: string;
+  checking: string;
   opened: string;
+  shut: string;
 }
+/** Telefondaki deneme: bekliyor · fedai bakıyor · açıldı · kilitli kaldı. */
+export type PhoneState = "idle" | "checking" | "open" | "shut";
 export interface Fonts {
   sans: string;
   mono: string;
@@ -66,7 +71,7 @@ function mark(x: X, X0: number, Y0: number, h: number, color: string) {
 }
 
 /** Dizüstü ekranı: link oluşturma formu. `typed` yazılan harf sayısı, `chips` görünen kural sayısı. */
-export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { typed: number; chips: number; linked: boolean }) {
+export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { typed: number; chips: number; linked: boolean; min: number }) {
   x.fillStyle = "#101013";
   x.fillRect(0, 0, W, H);
 
@@ -122,7 +127,7 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
   x.fillText(c.rule, 1000, 208);
   x.font = `700 36px ${f.mono}`;
   if (s.chips > 0) {
-    const label = "XLM ≥ 100";
+    const label = `XLM ≥ ${s.min}`;
     x.fillStyle = C.lilac;
     pill(x, 1000, 240, x.measureText(label).width + 64, 78);
     x.fill();
@@ -132,7 +137,7 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
   if (s.chips > 1) {
     x.fillStyle = C.cream;
     x.font = `700 34px ${f.sans}`;
-    lines(x, c.ruleText, 520).forEach((row, i) => x.fillText(row, 1004, 386 + i * 46));
+    lines(x, c.ruleText(s.min), 520).forEach((row, i) => x.fillText(row, 1004, 386 + i * 46));
   }
   x.font = `700 32px ${f.mono}`;
   // Üç anahtar payı: kilitlenince yanar.
@@ -162,8 +167,11 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
 }
 
 /** Telefon ekranı: okuyanın gördüğü link sayfası (app/l/[id]): turuncu noktalı bant, bandın kenarından
-    bakan fedai, kural, şifreli metin ve Aç düğmesi. */
-export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { opened: boolean }) {
+    bakan fedai, kural, ziyaretçinin bakiyesi, şifreli metin ve Aç düğmesi. Sonuç ziyaretçinin seçtiği
+    kurala ve cüzdana göre boyanır. */
+export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { state: PhoneState; min: number; bal: number }) {
+  const opened = s.state === "open";
+  const shut = s.state === "shut";
   x.fillStyle = C.black;
   x.fillRect(0, 0, W, H);
   x.fillStyle = "#232328";
@@ -202,14 +210,16 @@ export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { o
   x.stroke();
   x.fillStyle = C.cream;
   x.font = `800 33px ${f.sans}`;
-  x.fillText(c.ruleText, 68, 696);
+  x.fillText(c.ruleText(s.min), 68, 696);
+  // Bakiye: sonuç belli olana dek nötr, sonra ✓ ya da ✕.
   x.font = `700 26px ${f.mono}`;
-  const cw = x.measureText(`✓ ${c.check}`).width + 44;
-  x.fillStyle = C.sun;
+  const check = `${opened ? "✓ " : shut ? "✕ " : ""}${c.check(s.bal)}`;
+  const cw = x.measureText(check).width + 44;
+  x.fillStyle = opened ? C.sun : shut ? C.pink : "#2a2a30";
   pill(x, 40, 758, cw, 56);
   x.fill();
-  x.fillStyle = C.black;
-  x.fillText(`✓ ${c.check}`, 62, 795);
+  x.fillStyle = opened || shut ? C.black : C.cream;
+  x.fillText(check, 62, 795);
 
   // Sır
   x.setLineDash([12, 10]);
@@ -218,16 +228,16 @@ export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { o
   x.stroke();
   x.setLineDash([]);
   x.font = `600 30px ${f.mono}`;
-  x.fillStyle = s.opened ? C.cream : "rgb(245 240 232 / 0.4)";
-  lines(x, s.opened ? c.sample : c.cipher, W - 140).slice(0, 4).forEach((row, i) => x.fillText(row, 70, 902 + i * 46));
+  x.fillStyle = opened ? C.cream : "rgb(245 240 232 / 0.4)";
+  lines(x, opened ? c.sample : c.cipher, W - 140).slice(0, 4).forEach((row, i) => x.fillText(row, 70, 902 + i * 46));
 
-  x.fillStyle = s.opened ? C.sun : C.orange;
+  x.fillStyle = opened ? C.sun : shut ? "#26262b" : s.state === "checking" ? "#8a2c10" : C.orange;
   pill(x, 40, 1106, W - 80, 116);
   x.fill();
   x.textAlign = "center";
-  x.fillStyle = s.opened ? C.black : "#ffffff";
+  x.fillStyle = opened ? C.black : shut ? C.pink : "#ffffff";
   x.font = `800 44px ${f.sans}`;
-  x.fillText(s.opened ? `✓ ${c.opened}` : c.open, W / 2, 1179);
+  x.fillText(opened ? `✓ ${c.opened}` : shut ? `✕ ${c.shut}` : s.state === "checking" ? c.checking : c.open, W / 2, 1179);
   x.textAlign = "left";
 }
 

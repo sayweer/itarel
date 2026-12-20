@@ -388,17 +388,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   transform: none;
 }
 
-/* Akan dev satırlar: içerik iki kez yazılır, yarısı kadar kayar. Hız ve yön satıra göre (--dur, --dir). */
-@keyframes marquee {
-  to { transform: translateX(-50%); }
-}
-.line-row > div {
-  animation: marquee var(--dur, 40s) linear infinite;
-  animation-direction: var(--dir, normal);
-}
-.line-row:hover > div {
-  animation-play-state: paused;
-}
 /* Açılış başlığı: her satır kendi maskesinin altından yükselir. */
 @keyframes line-up {
   from { transform: translateY(108%); }
@@ -514,20 +503,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
 .float {
   animation: float 5s ease-in-out infinite;
 }
-/* Renkli kart: üstüne gelince kalkar, resmi hafifçe büyür. */
-.pop {
-  transition: transform 200ms var(--ease-out-quart);
-}
-.pop:hover,
-.pop:focus-visible {
-  transform: translateY(-6px);
-}
-.pop .pop-art > * {
-  transition: transform 400ms var(--ease-out-quart);
-}
-.pop:hover .pop-art > * {
-  transform: scale(1.06) rotate(-2deg);
-}
 
 /* Şablon kartları: her şablon markanın bir zemininde. Seçili olan kalkar ve halkalanır. */
 .tpl {
@@ -576,7 +551,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   .blink,
   .live-dot,
   .stamp-slam,
-  .line-row > div,
   .float {
     animation: none;
   }

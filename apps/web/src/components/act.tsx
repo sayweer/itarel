@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { MARK_PATH } from "./brand";
 import { useFilm } from "./film/provider";
+import { storyOk, useStory } from "./film/story";
 
 /*
   Fikir perdesi: ekrana sabitlenir. Solda sırayla beliren üç kısa cümle, sağda binlerce parçacık.
+  Cümleler ziyaretçinin kapıdaki seçimini taşır (film/story.ts): ikincisi cüzdanının girip girmediğini,
+  üçüncüsü koyduğu kuralı söyler.
   Film oynuyorsa (film/door.ts) parçacıklar üç boyutlu fedainin kendisidir: ilk cümlede gürültüye
   dağılır, ikincide toplanmaya başlar, üçüncüde tamamlanır ve kapı aydınlanır; bu bileşen yalnızca
   metni çizer. Film yoksa aşağıdaki iki boyutlu tuval aynı hikâyeyi anlatır: dağınık noktalar marka
@@ -32,6 +35,8 @@ const ease = (t: number) => 1 - (1 - t) ** 3;
 export function Act({ lang }: { lang: Lang }) {
   const tl = dicts[lang].land;
   const mode = useFilm();
+  const story = useStory();
+  const lines = tl.manifesto(story.min, story.bal, storyOk(story));
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const progress = useRef(0);
@@ -156,8 +161,8 @@ export function Act({ lang }: { lang: Lang }) {
         {mode === "2d" && <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />}
         <div className="relative mx-auto w-full max-w-[1440px] px-5 md:px-20">
           <div className="relative h-[3.2em] text-[clamp(2.25rem,6.4vw,6.25rem)] leading-[0.95] font-extrabold tracking-[-0.05em] motion-reduce:h-auto motion-reduce:space-y-[0.45em] motion-reduce:text-[clamp(1.875rem,4.2vw,3.75rem)] lg:max-w-[52%]">
-            {tl.manifesto.map((line, i) => (
-              <p key={line} className={`say absolute inset-x-0 top-0 max-w-[11ch] text-balance motion-reduce:static motion-reduce:max-w-none motion-reduce:translate-y-0! lg:top-1/2 lg:-translate-y-1/2 ${i === said ? "on" : i < said ? "past" : ""}`}>
+            {lines.map((line, i) => (
+              <p key={i} className={`say absolute inset-x-0 top-0 max-w-[11ch] text-balance motion-reduce:static motion-reduce:max-w-none motion-reduce:translate-y-0! lg:top-1/2 lg:-translate-y-1/2 ${i === said ? "on" : i < said ? "past" : ""}`}>
                 {line.split(" ").map((word, w) => (
                   <span key={w} className="inline-block overflow-hidden pb-[0.12em] align-top">
                     <span className="say-word inline-block" style={{ transitionDelay: `${w * 55}ms` }}>
@@ -169,8 +174,8 @@ export function Act({ lang }: { lang: Lang }) {
             ))}
           </div>
           <ol aria-hidden className="mt-6 flex gap-2 motion-reduce:hidden lg:mt-10">
-            {tl.manifesto.map((line, i) => (
-              <li key={line} className={`h-1 rounded-full transition-[width,background-color] duration-500 ${i === said ? "w-12 bg-orange" : "w-4 bg-rule-strong"}`} />
+            {lines.map((_, i) => (
+              <li key={i} className={`h-1 rounded-full transition-[width,background-color] duration-500 ${i === said ? "w-12 bg-orange" : "w-4 bg-rule-strong"}`} />
             ))}
           </ol>
         </div>

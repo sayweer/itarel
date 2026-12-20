@@ -3,15 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { MARK_PATH } from "./brand";
+import { getStory, useStory } from "./film/story";
 
 /*
   Kapı sahnesi: ürünün tek cümlelik özeti, hareketli. Yaratıklar soldan sıraya girer, her birinin
-  başının üstünde bakiyesi yazar. Kapıdaki fedai kurala bakar: 100 ve üstü içeri girer, gerisi geri
-  döner. İmleç yaklaşınca yaratıklar zıplar. "Hareketi azalt" açıksa tek, anlatan bir kare çizilir.
+  başının üstünde bakiyesi yazar. Kapıdaki fedai ziyaretçinin seçtiği kurala bakar (film/story.ts): tutan içeri girer,
+  gerisi geri döner. İmleç yaklaşınca yaratıklar zıplar. "Hareketi azalt" açıksa tek, anlatan bir kare çizilir.
 */
 
-/** Kuralın eşiği; sahnedeki rozet (`land.sceneRule`) aynı sayıyı söyler. */
-const THRESHOLD = 100;
 const BALANCES = [250, 12, 480, 100, 0, 35, 1200, 64, 150, 8, 310, 90] as const;
 
 type State = "walk" | "judge" | "enter" | "leave";
@@ -34,6 +33,7 @@ export function DoorScene({ lang }: { lang: Lang }) {
   const tl = dicts[lang].land;
   const canvas = useRef<HTMLCanvasElement>(null);
   const [tally, setTally] = useState({ in: 0, out: 0 });
+  const { min } = useStory();
 
   useEffect(() => {
     const cv = canvas.current;
@@ -159,7 +159,7 @@ export function DoorScene({ lang }: { lang: Lang }) {
           const alpha = c.state === "enter" ? Math.max(0, 1 - c.t / 0.7) : leaving ? Math.min(1, (c.x + size) / size) : Math.min(1, (c.x + size) / size);
           const top = drawCreature(c, leaving ? BLACK : WHITE, leaving ? size * 0.34 : 0, alpha, leaving ? 1.08 : 1);
           pill(c.x, top - 8, String(c.balance), leaving ? BLACK : WHITE, leaving ? WHITE : SHADE, alpha);
-          const ok = c.balance >= THRESHOLD;
+          const ok = c.balance >= getStory().min;
           const verdict = (c.state === "judge" && c.t > 0.3) || (c.state !== "walk" && c.state !== "judge" && c.t < 0.5);
           if (verdict) {
             const r = size * 0.2;
@@ -212,7 +212,7 @@ export function DoorScene({ lang }: { lang: Lang }) {
             c.t = 0;
           }
         } else if (c.state === "judge" && c.t > 0.75) {
-          const ok = c.balance >= THRESHOLD;
+          const ok = c.balance >= getStory().min;
           c.state = ok ? "enter" : "leave";
           c.t = 0;
           setTally((n) => (ok ? { ...n, in: n.in + 1 } : { ...n, out: n.out + 1 }));
@@ -288,12 +288,12 @@ export function DoorScene({ lang }: { lang: Lang }) {
   return (
     <div className="relative">
       <div className="ground ground-orange overflow-hidden rounded-[40px]">
-        <canvas ref={canvas} role="img" aria-label={tl.sceneAlt} className="block h-[300px] w-full font-mono sm:h-[380px]" />
+        <canvas ref={canvas} role="img" aria-label={tl.sceneAlt(min)} className="block h-[300px] w-full font-mono sm:h-[380px]" />
       </div>
       {/* Yüzen rozetler: kural ve sayaç. */}
       <p className="float absolute -top-4 left-4 flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-2xl border-2 border-rule-strong bg-paper-2 px-4 py-2.5 text-[13.5px] font-bold text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.8)] sm:-left-6">
         <span aria-hidden className="live-dot size-2 shrink-0 rounded-full bg-orange" />
-        {tl.sceneRule}
+        {tl.sceneRule(min)}
       </p>
       <p aria-hidden className="float absolute -bottom-5 right-4 flex gap-4 rounded-2xl border-2 border-rule-strong bg-paper-2 px-4 py-2.5 text-[13.5px] font-bold text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.8)] [animation-delay:-2.5s] sm:-right-5">
         <span>

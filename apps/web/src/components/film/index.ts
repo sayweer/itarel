@@ -4,16 +4,20 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { clamp01 } from "./beats";
+import { clamp01, DEV, lerp, smooth } from "./beats";
 import { buildDesk } from "./desk";
 import { buildDoor, type Guest } from "./door";
 import type { Copy, Fonts } from "./paint";
+import { filmRects, tryOpen } from "./story";
 
 /*
   Turun filmi: sayfanın arkasında duran tek bir WebGL tuvali. İki sahnesi var, kapı (door.ts) ve iki
   ekran (desk.ts); hangisinin oynayacağını ve nereye kadar ilerlediğini sayfadaki `[data-shot]`
-  bölümlerinin kaydırma konumu belirler. Kaydırma değerleri yumuşatılarak okunur, bu yüzden tekerlek
-  kesik kesik dönse de kamera akar. Hiçbir çekim ekranda değilken kare çizilmez.
+  bölümlerinin kaydırma konumu belirler. Sahneler arasında kesme yoktur: iki ekran bölümü ekrana
+  girerken (bir ekran boyu kaydırma) kapı yere iner, fedai dizüstünün kapağındaki işarete konar, masa
+  onun altında büyür ve kamera bir pozdan ötekine süzülür (`hand`). Kaydırma değerleri yumuşatılarak
+  okunur, bu yüzden tekerlek kesik kesik dönse de kamera akar. Tuval tıklama almaz; fedaiye ve telefona
+  dokunma pencereden dinlenir ve ışınla sınanır. Hiçbir çekim ekranda değilken kare çizilmez.
 */
 export interface FilmOptions {
   copy: Copy;
@@ -21,7 +25,7 @@ export interface FilmOptions {
   onGuest: (g: Guest) => void;
 }
 
-const SHOTS = ["hero", "noise", "devices", "finale"] as const;
+const SHOTS = ["hero", "noise", "devices"] as const;
 type Shot = (typeof SHOTS)[number];
 /** Sayfanın zemin rengi (#0e0e10) ve onun ton eşlemesinden önceki karşılığı: nötr ton eşlemesi koyu
     tonları daha da koyulttuğu için sahne bu açık griyle boyanır, ekrana sayfanın rengi olarak çıkar. */
@@ -111,6 +115,32 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   };
   window.addEventListener("pointermove", onMove, { passive: true });
 
+  // Dokunma: sayfanın kendi düğmelerine, linklerine ve karta gelen tıklamalar sahneye geçmez.
+  const caster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const target = (x: number, y: number): "guardian" | "phone" | null => {
+    if (!w || !h) return null;
+    caster.setFromCamera(ndc.set((x / w) * 2 - 1, -((y / h) * 2 - 1)), camera);
+    if (door.group.visible && door.hit(caster.ray)) return "guardian";
+    if (desk.group.visible && desk.hit(caster.ray)) return "phone";
+    return null;
+  };
+  const busy = (e: Event) => e.target instanceof Element && !!e.target.closest("a, button, input, textarea, select, label, [data-card]");
+  const onClick = (e: MouseEvent) => {
+    if (busy(e)) return;
+    const hit = target(e.clientX, e.clientY);
+    if (hit === "guardian") door.poke();
+    else if (hit === "phone") tryOpen();
+  };
+  window.addEventListener("click", onClick);
+  let hot = false;
+  const onHover = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    const next = !busy(e) && target(e.clientX, e.clientY) !== null;
+    if (next !== hot) document.documentElement.style.cursor = (hot = next) ? "pointer" : "";
+  };
+  window.addEventListener("pointermove", onHover, { passive: true });
+
   const els: Partial<Record<Shot, HTMLElement | null>> = {};
   /** Açılışta sahneye ayrılan alan (`[data-stage]`) ve altına oturan panel; kamera sahneyi buraya sığdırır. */
   let stageEl: HTMLElement | null = null;
@@ -136,7 +166,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     return { on: r.bottom > 0 && r.top < vh, pin: clamp01(-r.top / Math.max(1, r.height - vh)), out: clamp01(-r.top / Math.max(1, r.height)), enter: clamp01((vh - r.top) / vh) };
   };
 
-  const cur = { heroOut: 0, act: 0, dev: 0, finale: 0 };
+  const cur = { heroOut: 0, act: 0, dev: 0, hand: 0 };
+  const from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), ox: 0, oy: 0 };
   let first = true;
   let last = performance.now();
   let frame = 0;
@@ -151,9 +182,9 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     const hero = measure(els.hero);
     const noise = measure(els.noise);
     const dev = measure(els.devices);
-    const fin = measure(els.finale);
-    if (!hero.on && !noise.on && !dev.on && !fin.on) {
+    if (!hero.on && !noise.on && !dev.on) {
       first = true;
+      filmRects.band = null;
       return;
     }
     if (!w || !h) return;
@@ -164,43 +195,58 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     cur.heroOut += (hero.out - cur.heroOut) * k;
     cur.act += (noise.pin - cur.act) * k;
     cur.dev += (dev.pin - cur.dev) * k;
-    cur.finale += (fin.enter - cur.finale) * k;
+    cur.hand += ((dev.on ? dev.enter : 0) - cur.hand) * k;
     pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 6);
     pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 6);
 
     const t = (now - start) / 1000;
     const portrait = w / h < 0.85;
+    const hand = cur.hand > 0.999 ? 1 : cur.hand < 0.001 ? 0 : cur.hand;
     camera.fov = portrait ? 44 : 30;
-    // Metin zeminin üstüne bindiği yerde (dik ekran, masaya tepeden bakış) noktalar kısılır; yatay
-    // ekranda metin solda durur, noktalar yalnızca o yanda söner.
-    floorMat.uniforms.uDots!.value = portrait || dev.on ? 0.4 : 0.9;
-    floorMat.uniforms.uSide!.value = portrait || dev.on ? 0 : 1;
     camera.aspect = w / h;
-    const onDesk = dev.on;
-    door.group.visible = !onDesk;
-    desk.group.visible = onDesk;
+    // Metin zeminin üstüne bindiği yerde (dik ekran, masa sahnesi) noktalar kısılır; yatay ekranda
+    // metin solda durur, noktalar yalnızca o yanda söner. Son perdede zemin büsbütün sadeleşir.
+    const calm = smooth(DEV.card[0], DEV.card[1], cur.dev);
+    floorMat.uniforms.uDots!.value = (portrait ? 0.4 : lerp(0.9, 0.4, hand)) * (1 - calm);
+    floorMat.uniforms.uSide!.value = portrait ? 0 : 1 - hand;
+    door.group.visible = hand < 1;
+    desk.group.visible = hand > 0.2;
 
-    let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number };
-    if (onDesk) {
-      const f = { t, dt, p: cur.dev, portrait, px: pointer.x, py: pointer.y };
-      const s = desk.update(f);
-      shot = desk.cam(f);
-      floorMat.uniforms.uPool!.value.copy(desk.pool);
-      floorMat.uniforms.uGlow!.value = s.lit * 0.5;
-    } else {
-      const f = { t, dt, heroOut: cur.heroOut, act: cur.act, actOn: noise.on, finale: cur.finale, finaleOn: fin.on && !hero.on && !noise.on, px: pointer.x, py: pointer.y, pointed: pointer.moved, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
-      shot = door.cam(f);
+    // Masa her karede güncellenir: fedainin konacağı yer (kapaktaki işaret) ondan okunur.
+    const grow = smooth(0.2, 0.96, hand);
+    const df = { t, dt, p: cur.dev, portrait, px: pointer.x, py: pointer.y, grow: 1 - (1 - grow) ** 3, light: smooth(0.25, 0.9, hand), landed: hand >= 0.985 };
+    const ds = desk.update(df);
+    const deskShot = desk.cam(df);
+    let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number } = deskShot;
+    let glow = ds.lit * 0.5;
+    if (hand < 1) {
+      const f = { t, dt, heroOut: cur.heroOut, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
+      const doorShot = door.cam(f);
+      // Devirde kamera iki poz arasında süzülür; fedai de aynı eğriyle indiği için kadrajın ortasında kalır.
+      const e = smooth(0.06, 0.94, hand);
+      from.pos.copy(doorShot.pos).lerp(deskShot.pos, e);
+      from.look.copy(doorShot.look).lerp(deskShot.look, e);
+      from.look.y += Math.sin(e * Math.PI) * 0.7;
+      from.ox = lerp(doorShot.ox, deskShot.ox, e);
+      from.oy = lerp(doorShot.oy, deskShot.oy, e);
+      shot = from;
+      // Parçacıkların boyu kameraya bağlı: sahne güncellenmeden önce kamera yerine konur.
       camera.position.copy(shot.pos);
       camera.lookAt(shot.look);
       camera.setViewOffset(w, h, -shot.ox * w, -shot.oy * h, w, h);
       camera.updateMatrixWorld();
       const s = door.update(f);
-      floorMat.uniforms.uPool!.value.copy(door.pool);
-      floorMat.uniforms.uGlow!.value = s.power;
+      glow = lerp(s.power, glow, e);
+      floorMat.uniforms.uPool!.value.copy(door.pool).lerp(desk.pool, e);
+    } else {
+      floorMat.uniforms.uPool!.value.copy(desk.pool);
     }
+    floorMat.uniforms.uGlow!.value = glow;
     camera.position.copy(shot.pos);
     camera.lookAt(shot.look);
     camera.setViewOffset(w, h, -shot.ox * w, -shot.oy * h, w, h);
+    camera.updateMatrixWorld();
+    filmRects.band = hand < 1 ? null : desk.band(camera, w, h);
 
     if (composer) composer.render(dt);
     else renderer.render(scene, camera);
@@ -216,6 +262,10 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointermove", onHover);
+      window.removeEventListener("click", onClick);
+      document.documentElement.style.cursor = "";
+      filmRects.band = null;
       door.dispose();
       desk.dispose();
       floor.geometry.dispose();

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { BlobRefInfo, Cond, Rule } from "@itarel/sdk";
 import { Asset, StrKey } from "@stellar/stellar-sdk";
 import { client, errorKey, signTx, signUploadChallenge, uploadBlob } from "@/lib/browser";
@@ -66,6 +66,16 @@ const TEMPLATES: Record<Template, () => Draft[][]> = {
   expiring: () => [[draft("anyOf"), { ...draft("timeBefore"), date: localInput(Date.now() + WEEK) }]],
 };
 type Template = "wallets" | "holders" | "capsule" | "expiring";
+/** Turdaki karttan gelen başlangıç: `?tpl=holders&min=200&note=Kulis`. Tanımadığı sorguda null döner. */
+function fromTour(q: URLSearchParams): { tpl: Template; rule: Draft[][]; note: string } | null {
+  const tpl = q.get("tpl");
+  if (!tpl || !Object.hasOwn(TEMPLATES, tpl)) return null;
+  const rule = TEMPLATES[tpl as Template]();
+  const min = q.get("min");
+  if (tpl === "holders" && min && /^\d{1,6}$/.test(min)) rule[0]![0]!.min = min;
+  return { tpl: tpl as Template, rule, note: (q.get("note") ?? "").slice(0, 80) };
+}
+const noSubscribe = () => () => {};
 /** Şablon kartlarının çizgi simgeleri (32 birim): iki kişi, jeton, kum saati, işaretli takvim. */
 const TEMPLATE_ICON: Record<Template, string> = {
   wallets: "M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 26c0-4.4 3.6-8 8-8s8 3.6 8 8M22 6.5a4 4 0 0 1 0 7.5M24 18.5c2.4 1.3 4 4 4 7.5",
@@ -96,6 +106,20 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const contentError = error === "empty" || error === "too_big" || error === "blob_failed";
   const doneRef = useRef<HTMLElement>(null);
   const ids = useId();
+
+  // Turdaki davetiye kartından gelen ziyaretçi için başlık ve kural hazır gelir. Sorgu yalnızca tarayıcıda
+  // okunur (sunucuda boştur); ilk okunduğunda form bir kez ona göre kurulur.
+  const query = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
+  const [seeded, setSeeded] = useState("");
+  if (query !== seeded) {
+    setSeeded(query);
+    const seed = fromTour(new URLSearchParams(query));
+    if (seed) {
+      setClauses(seed.rule);
+      setPreset(seed.tpl);
+      setNote(seed.note);
+    }
+  }
 
   useEffect(() => {
     if (done) doneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
