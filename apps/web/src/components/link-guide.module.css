@@ -150,9 +150,11 @@
   background: var(--accent);
   transition: transform 220ms var(--ease-out-quart);
 }
-.board button:hover { transform: translateY(-2px); }
-.board button:active { transform: scale(.97); }
-.board button:hover svg { transform: translateX(3px); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .board button:hover { transform: translateY(-2px); }
+  .board button:active { transform: scale(.97); }
+  .board button:hover svg { transform: translateX(3px); }
+}
 .drawing { display: block; width: 100%; max-height: 19rem; margin: 1.5rem auto .65rem; }
 .drawing text { font: 700 28px var(--font-caveat), cursive; stroke: none; fill: currentColor; }
 .drawing .mono { font: 600 17px var(--font-mono), monospace; }
