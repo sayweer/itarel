@@ -57,9 +57,9 @@ export function DoorScene({ lang }: { lang: Lang }) {
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      size = w < 640 ? 46 : 64;
-      doorX = w < 640 ? w * 0.62 : w * 0.76;
-      ground = h - (w < 640 ? 34 : 44);
+      size = w < 480 ? 46 : 60;
+      doorX = w * 0.62;
+      ground = h - (w < 480 ? 40 : 64);
     };
     resize();
 
@@ -106,9 +106,9 @@ export function DoorScene({ lang }: { lang: Lang }) {
     const pill = (x: number, y: number, text: string, bg: string, fg: string, alpha: number) => {
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `700 ${w < 640 ? 10 : 12}px ${font}`;
+      ctx.font = `700 ${w < 480 ? 10 : 12}px ${font}`;
       const tw = ctx.measureText(text).width + 14;
-      const ph = w < 640 ? 18 : 21;
+      const ph = w < 480 ? 18 : 21;
       ctx.fillStyle = bg;
       ctx.beginPath();
       ctx.roundRect(x - tw / 2, y - ph, tw, ph, ph / 2);
@@ -287,17 +287,20 @@ export function DoorScene({ lang }: { lang: Lang }) {
 
   return (
     <div className="relative">
-      <p className="mx-auto mb-3 flex w-fit max-w-full items-center gap-2 rounded-full bg-black px-4 py-2 text-[13px] font-bold text-white sm:absolute sm:top-2 sm:left-[76%] sm:mb-0 sm:-translate-x-1/2 sm:text-[14px] sm:whitespace-nowrap">
+      <div className="ground ground-orange overflow-hidden rounded-[40px]">
+        <canvas ref={canvas} role="img" aria-label={tl.sceneAlt} className="block h-[300px] w-full font-mono sm:h-[380px]" />
+      </div>
+      {/* Yüzen rozetler: kural ve sayaç. */}
+      <p className="float absolute -top-4 left-4 flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-2xl border-2 border-rule-strong bg-paper-2 px-4 py-2.5 text-[13.5px] font-bold text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.8)] sm:-left-6">
         <span aria-hidden className="live-dot size-2 shrink-0 rounded-full bg-orange" />
         {tl.sceneRule}
       </p>
-      <canvas ref={canvas} role="img" aria-label={tl.sceneAlt} className="block h-[220px] w-full font-mono sm:h-[280px]" />
-      <p className="absolute bottom-1 left-5 flex gap-4 font-mono text-[12px] font-bold md:left-20" aria-hidden>
+      <p aria-hidden className="float absolute -bottom-5 right-4 flex gap-4 rounded-2xl border-2 border-rule-strong bg-paper-2 px-4 py-2.5 text-[13.5px] font-bold text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.8)] [animation-delay:-2.5s] sm:-right-5">
         <span>
-          {tally.in} {tl.sceneIn}
+          <span className="text-sun tabular-nums">{tally.in}</span> {tl.sceneIn}
         </span>
-        <span className="text-black">
-          {tally.out} {tl.sceneOut}
+        <span>
+          <span className="text-pink tabular-nums">{tally.out}</span> {tl.sceneOut}
         </span>
       </p>
     </div>
