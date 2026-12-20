@@ -14,7 +14,8 @@ export function Header({ lang }: { lang: Lang }) {
   const t = dicts[lang];
   const { address, connecting, connect } = useWallet();
   // Linklerim sayfası kendi verisini yeniler ve görüldü işaretler; rozet orada sormaz.
-  const onLinks = usePathname() === "/links";
+  const path = usePathname();
+  const onLinks = path === "/links";
   const fresh = useNewOpens(address, lang, !onLinks);
 
   useEffect(() => {
@@ -23,23 +24,33 @@ export function Header({ lang }: { lang: Lang }) {
 
   const mono = "font-mono text-[13px] uppercase tracking-[0.06em]";
   return (
-    <header className="sticky top-0 z-30 bg-paper/75 backdrop-blur-md">
-      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center gap-6 px-5 md:px-20">
+    <header className="sticky top-0 z-30 bg-paper/80 backdrop-blur-md">
+      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center gap-5 px-5 md:px-20">
         <Link href="/" className="flex items-center gap-3 rounded-md" aria-label="itarel">
           <Lockup className="h-8 w-auto md:h-10" />
         </Link>
-        <nav aria-label="itarel" className="ml-auto hidden items-center gap-1 md:flex">
+        {/* Hap biçimli gezinti: bulunulan sayfa dolu hapla işaretlenir. */}
+        <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-paper-2 p-1.5 md:flex">
           {[
-            ["/?tour=1", t.navHow],
             ["/app", t.navLock],
-            ...(address ? [["/links", t.navLinks]] : [["/app#trust", t.navTrust]]),
-          ].map(([href, label]) => (
-            <Link key={href} href={href} className={`${mono} rounded-full px-3.5 py-2 text-ink-3 transition-colors hover:text-ink`}>
-              {label}
-            </Link>
-          ))}
+            ...(address ? [["/links", t.navLinks]] : []),
+            ["/stats", t.navStats],
+            ["/?tour=1", t.navHow],
+          ].map(([href, label]) => {
+            const on = href === path;
+            return (
+              <Link
+                key={href}
+                href={href!}
+                aria-current={on ? "page" : undefined}
+                className={`rounded-full px-4 py-2 text-[15px] font-bold transition-colors ${on ? "bg-ink text-paper" : "text-ink-3 hover:text-ink"}`}
+              >
+                {label}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="ml-auto flex items-center gap-2 md:ml-2">
+        <div className="ml-auto flex items-center gap-2">
           <LangSwitch lang={lang} />
           {address ? (
             <Link
@@ -61,7 +72,7 @@ export function Header({ lang }: { lang: Lang }) {
               onClick={connect}
               disabled={connecting}
               aria-busy={connecting || undefined}
-              className={`${mono} inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-seal px-5 text-seal-ink transition-[background-color,transform] duration-150 hover:bg-seal-hover active:scale-[0.97] disabled:opacity-60`}
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-seal px-5 text-[15px] font-bold whitespace-nowrap text-seal-ink transition-[background-color,transform] duration-150 hover:bg-seal-hover active:scale-[0.97] disabled:opacity-60"
             >
               {connecting && <Spinner />}
               {t.connect}

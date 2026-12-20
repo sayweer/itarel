@@ -254,7 +254,7 @@ body {
 
 /* Kart: koul'un #111 / 28px kartı. */
 .card {
-  border: 1px solid var(--rule);
+  border: 2px solid var(--rule-strong);
   background: var(--paper-2);
   border-radius: 28px;
 }
@@ -547,6 +547,33 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
 }
 .vs-row.on {
   opacity: 1;
+}
+
+/* Şablon kartları: her şablon markanın bir zemininde. Seçili olan kalkar ve halkalanır. */
+.tpl {
+  border-radius: 20px;
+  border: 2px solid transparent;
+  padding: 16px;
+  text-align: left;
+  transition:
+    transform 150ms var(--ease-out-quart),
+    box-shadow 150ms var(--ease-out-quart),
+    border-color 150ms;
+}
+.tpl:hover {
+  transform: translateY(-3px);
+}
+.tpl:active {
+  transform: scale(0.97);
+}
+.tpl-wallets { background: var(--orange); color: #ffffff; }
+.tpl-holders { background: var(--navy); color: #ffffff; }
+.tpl-capsule { background: var(--cream); color: var(--black); }
+.tpl-expiring { background: var(--paper-3); color: var(--ink); border-color: var(--rule-strong); }
+.tpl-on {
+  transform: translateY(-3px);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink);
 }
 
 /* Sert gölgeli kart: açık zeminde basılı etiket gibi durur, üstüne gelince kalkar. */

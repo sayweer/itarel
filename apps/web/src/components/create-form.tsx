@@ -65,6 +65,13 @@ const TEMPLATES: Record<Template, () => Draft[][]> = {
   expiring: () => [[draft("anyOf"), { ...draft("timeBefore"), date: localInput(Date.now() + WEEK) }]],
 };
 type Template = "wallets" | "holders" | "capsule" | "expiring";
+/** Şablon kartlarının çizgi simgeleri (32 birim): iki kişi, jeton, kum saati, işaretli takvim. */
+const TEMPLATE_ICON: Record<Template, string> = {
+  wallets: "M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 26c0-4.4 3.6-8 8-8s8 3.6 8 8M22 6.5a4 4 0 0 1 0 7.5M24 18.5c2.4 1.3 4 4 4 7.5",
+  holders: "M16 28a12 12 0 1 0 0-24 12 12 0 0 0 0 24zM16 21a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
+  capsule: "M9 4h14M9 28h14M10 4v5c0 3 6 5 6 7s-6 4-6 7v5M22 4v5c0 3-6 5-6 7s6 4 6 7v5",
+  expiring: "M6 8h20v18H6zM6 14h20M11 4v6M21 4v6M12 20l3 3 5-6",
+};
 
 type Phase = "idle" | "encrypt" | "sign" | "confirm" | "upload";
 
@@ -449,25 +456,30 @@ export function CreateForm({ lang }: { lang: Lang }) {
         <p aria-hidden className="eyebrow">
           <span className="text-seal-text">02</span> · {t.formWho}
         </p>
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t.templatesLabel}>
-          {(Object.keys(TEMPLATES) as Template[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={preset === k}
-              onClick={() => {
-                setClauses(TEMPLATES[k]());
-                setPreset(k);
-                setInvalid(new Set());
-                setError(null);
-              }}
-              className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] ${
-                preset === k ? "border-ink bg-ink text-paper" : "border-rule-strong hover:border-ink-3 hover:bg-rule"
-              }`}
-            >
-              {t.templates[k].label}
-            </button>
-          ))}
+        <p className="mt-3 text-sm font-semibold text-ink-2">{t.templatesLabel}</p>
+        <div className="mt-2 grid grid-cols-2 gap-2.5" role="group" aria-label={t.templatesLabel}>
+          {(Object.keys(TEMPLATES) as Template[]).map((k) => {
+            const on = preset === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setClauses(TEMPLATES[k]());
+                  setPreset(k);
+                  setInvalid(new Set());
+                  setError(null);
+                }}
+                className={`tpl tpl-${k} ${on ? "tpl-on" : ""}`}
+              >
+                <svg viewBox="0 0 32 32" aria-hidden className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={TEMPLATE_ICON[k]} />
+                </svg>
+                <span className="mt-3 block text-[15px] leading-tight font-extrabold tracking-[-0.01em]">{t.templates[k].label}</span>
+              </button>
+            );
+          })}
         </div>
         {preset && <p className="mt-2 text-sm text-ink-3">{t.templates[preset].hint}</p>}
         <div className="mt-4 space-y-3">

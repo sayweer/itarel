@@ -22,8 +22,8 @@ async function Workspace() {
   return (
     <Shell lang={lang}>
       <section className="pt-6 sm:pt-10">
-        <h1 className="rise font-serif text-[clamp(2.75rem,6vw,4.75rem)] leading-[0.95]">{t.appTitle}</h1>
-        <p className="rise mt-4 max-w-[52ch] text-[1.125rem] leading-relaxed text-ink-3 [animation-delay:60ms]">{t.appLede}</p>
+        <h1 className="rise display">{t.appTitle}</h1>
+        <p className="rise mt-5 max-w-[52ch] text-[1.1875rem] leading-relaxed text-ink-2 [animation-delay:60ms]">{t.appLede}</p>
       </section>
 
       <ConnectStrip lang={lang} />
@@ -33,11 +33,12 @@ async function Workspace() {
       </section>
 
       <section id="trust" className="mt-28 scroll-mt-28">
-        <h2 className="section-title">{t.trustTitle}</h2>
+        <h2 className="display">{t.trustTitle}</h2>
         <p className="mt-4 max-w-[60ch] text-[1.0625rem] leading-relaxed text-ink-3">{t.trustLede}</p>
         <ul className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[t.know1, t.know2, t.know3, t.know4, t.know5, t.know6].map((k) => (
-            <li key={k} className="card p-6 text-[0.9375rem] leading-relaxed text-ink-2">
+          {[t.know1, t.know2, t.know3, t.know4, t.know5, t.know6].map((k, i) => (
+            <li key={k} className="card p-6 text-[1rem] leading-relaxed text-ink-2">
+              <span aria-hidden className="hand mb-2 block text-[1.75rem] text-seal-text">{i + 1}</span>
               {k}
             </li>
           ))}

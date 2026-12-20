@@ -27,7 +27,6 @@ const en = {
 
   navHow: "How it works",
   navLock: "Lock",
-  navTrust: "Trust",
   navLinks: "My links",
   linksTitle: "My links",
   linksLede: "Secrets you locked, and the wallets that opened them. Read from on-chain events.",
@@ -400,7 +399,6 @@ const tr: Dict = {
 
   navHow: "Nasıl çalışır",
   navLock: "Kilitle",
-  navTrust: "Güven",
   navLinks: "Linklerim",
   linksTitle: "Linklerim",
   linksLede: "Kilitlediğin sırlar ve onları açan cüzdanlar. Zincirdeki olaylardan okunur.",
