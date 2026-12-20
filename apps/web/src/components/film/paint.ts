@@ -169,7 +169,7 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
 /** Telefon ekranı: okuyanın gördüğü link sayfası (app/l/[id]): turuncu noktalı bant, bandın kenarından
     bakan fedai, kural, ziyaretçinin bakiyesi, şifreli metin ve Aç düğmesi. Sonuç ziyaretçinin seçtiği
     kurala ve cüzdana göre boyanır. */
-export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { state: PhoneState; min: number; bal: number }) {
+export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { state: PhoneState; min: number; bal: number; lifted: boolean }) {
   const opened = s.state === "open";
   const shut = s.state === "shut";
   x.fillStyle = C.black;
@@ -178,25 +178,37 @@ export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { s
   pill(x, W / 2 - 80, 28, 160, 42);
   x.fill();
 
-  // Bant
-  x.save();
-  pill(x, 28, 100, W - 56, 380, 40);
-  x.clip();
-  x.fillStyle = C.orange;
-  x.fillRect(0, 0, W, H);
-  x.fillStyle = "rgb(0 0 0 / 0.13)";
-  for (let yy = 112; yy < 480; yy += 24) for (let xx = 40 + ((yy / 24) % 2) * 12; xx < W - 28; xx += 24) x.fillRect(xx, yy, 5, 5);
-  x.restore();
-  mark(x, 62, 132, 54, "#ffffff");
+  // Bant: davetiye. Kart olarak ekrandan çıktıysa (`lifted`) yerinde boş bir yuva kalır.
   x.textBaseline = "alphabetic";
-  x.fillStyle = "#ffffff";
-  x.font = `800 58px ${f.sans}`;
-  const title = lines(x, c.note, W - 130);
-  title.forEach((row, i) => x.fillText(row, 62, 268 + i * 62));
-  x.fillStyle = "rgb(255 255 255 / 0.78)";
-  x.font = `600 23px ${f.mono}`;
-  x.fillText("itarel.xyz/l/7Qk2…", 62, 284 + title.length * 62);
-  mark(x, W - 236, 372, 176, C.cream);
+  if (s.lifted) {
+    x.fillStyle = "#151518";
+    pill(x, 28, 100, W - 56, 380, 40);
+    x.fill();
+    x.setLineDash([14, 12]);
+    x.strokeStyle = "rgb(255 255 255 / 0.2)";
+    x.lineWidth = 3;
+    pill(x, 31, 103, W - 62, 374, 38);
+    x.stroke();
+    x.setLineDash([]);
+  } else {
+    x.save();
+    pill(x, 28, 100, W - 56, 380, 40);
+    x.clip();
+    x.fillStyle = C.orange;
+    x.fillRect(0, 0, W, H);
+    x.fillStyle = "rgb(0 0 0 / 0.13)";
+    for (let yy = 112; yy < 480; yy += 24) for (let xx = 40 + ((yy / 24) % 2) * 12; xx < W - 28; xx += 24) x.fillRect(xx, yy, 5, 5);
+    x.restore();
+    mark(x, 62, 132, 54, "#ffffff");
+    x.fillStyle = "#ffffff";
+    x.font = `800 58px ${f.sans}`;
+    const title = lines(x, c.note, W - 130);
+    title.forEach((row, i) => x.fillText(row, 62, 268 + i * 62));
+    x.fillStyle = "rgb(255 255 255 / 0.78)";
+    x.font = `600 23px ${f.mono}`;
+    x.fillText("itarel.xyz/l/7Qk2…", 62, 284 + title.length * 62);
+    mark(x, W - 236, 372, 176, C.cream);
+  }
 
   // Kural
   x.fillStyle = "rgb(245 240 232 / 0.55)";
@@ -241,10 +253,10 @@ export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { s
   x.textAlign = "left";
 }
 
-/** Kapıdaki cüzdanın bakiye etiketi. `tone`: sırada, içeri alındı, geri çevrildi. */
-export function paintTag(x: X, W: number, H: number, f: Fonts, balance: number, tone: "idle" | "yes" | "no") {
+/** Meydandaki silüetin bakiye etiketi. `tone`: bekliyor, içeri alındı, geri çevrildi; `mine` ziyaretçinin kendisi. */
+export function paintTag(x: X, W: number, H: number, f: Fonts, balance: number, tone: "idle" | "yes" | "no", mine = false) {
   x.clearRect(0, 0, W, H);
-  x.fillStyle = tone === "yes" ? C.sun : tone === "no" ? "#26262b" : "#ffffff";
+  x.fillStyle = tone === "yes" ? C.sun : tone === "no" ? "#26262b" : mine ? C.lilac : "#ffffff";
   pill(x, 4, 4, W - 8, H - 8);
   x.fill();
   x.fillStyle = tone === "no" ? C.pink : C.black;

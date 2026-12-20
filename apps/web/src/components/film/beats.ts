@@ -22,3 +22,8 @@ export const DEV = { reveal: [0, 0.07], open: [0.06, 0.19], type: [0.2, 0.34], l
 /** 0 yazılıyor · 1 kilitlendi, link çıktı · 2 telefon geldi, açmayı dene · 3 kart */
 export const devPhase = (p: number) => (p > DEV.card[0] ? 3 : p > DEV.pocket ? 2 : p > DEV.linked ? 1 : 0);
 export const devTyped = (p: number, len: number) => Math.round(clamp01((p - DEV.type[0]) / (DEV.type[1] - DEV.type[0])) * len);
+
+/** Kart perdesinin bu kadarı boyunca kamera telefonda bekler: kart telefondan ayrılırken kadraj kıpırdamaz. */
+export const CARD_HOLD = 0.45;
+/** Davetiye kartının en boy oranı; telefondaki bant ve sayfadaki kart aynı oranı kullanır. */
+export const CARD_ASPECT = 1.54;

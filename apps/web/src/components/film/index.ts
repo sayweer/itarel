@@ -5,6 +5,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { clamp01, DEV, lerp, smooth } from "./beats";
+import { CHECK } from "./crowd";
 import { buildDesk } from "./desk";
 import { buildDoor, type Guest } from "./door";
 import type { Copy, Fonts } from "./paint";
@@ -17,7 +18,8 @@ import { filmRects, tryOpen } from "./story";
   girerken (bir ekran boyu kaydırma) kapı yere iner, fedai dizüstünün kapağındaki işarete konar, masa
   onun altında büyür ve kamera bir pozdan ötekine süzülür (`hand`). Kaydırma değerleri yumuşatılarak
   okunur, bu yüzden tekerlek kesik kesik dönse de kamera akar. Tuval tıklama almaz; fedaiye ve telefona
-  dokunma pencereden dinlenir ve ışınla sınanır. Hiçbir çekim ekranda değilken kare çizilmez.
+  dokunma, meydandaki silüetleri tutup sürükleme pencereden dinlenir ve ışınla sınanır. Zemin de buradadır:
+  kapağın altındaki ateş çukuru için delinir (`uHole`). Hiçbir çekim ekranda değilken kare çizilmez.
 */
 export interface FilmOptions {
   copy: Copy;
@@ -42,7 +44,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   const scene = new THREE.Scene();
   // Arka plan rengi yalnızca çıktı geçişinde (geniş ekran) ton eşlemesinden geçer.
   scene.background = new THREE.Color(mobile ? PAPER : BG);
-  scene.fog = new THREE.Fog(BG, 16, 44);
+  const fog = new THREE.Fog(BG, 16, 44);
+  scene.fog = fog;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = env.texture;
@@ -51,11 +54,14 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
 
   // Zemin: markanın noktalı dokusu. Noktalar uzakta söner, kapının ışığı düşen yerde turuncuya döner.
   const floorMat = new THREE.ShaderMaterial({
-    uniforms: { uPool: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uDots: { value: 1 }, uBg: { value: new THREE.Color(BG) }, uRes: { value: new THREE.Vector2(1, 1) }, uSide: { value: 0 } },
+    uniforms: { uPool: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uDots: { value: 1 }, uBg: { value: new THREE.Color(BG) }, uRes: { value: new THREE.Vector2(1, 1) }, uSide: { value: 0 }, uHole: { value: new THREE.Vector3() }, uHeat: { value: 0 } },
     vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform vec3 uBg; uniform vec2 uRes; uniform float uSide; varying vec3 vW;
+      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform vec3 uBg; uniform vec2 uRes; uniform float uSide; uniform vec3 uHole; uniform float uHeat; varying vec3 vW;
       void main(){
+        // Kapağın altındaki çukur: zemin orada delinir (x, z, yarı kenar).
+        vec2 hole = abs(vW.xz - uHole.xy);
+        if (max(hole.x, hole.y) < uHole.z) discard;
         vec2 cell = fract(vW.xz / 0.44) - 0.5;
         float d = length(cell);
         float aa = fwidth(d);
@@ -69,8 +75,10 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
         q.y *= q.y > 0.0 ? 0.42 : 1.6;
         float pool = exp(-length(q) * 0.55) * uGlow;
         vec3 glow = vec3(1.0, 0.36, 0.1);
-        vec3 col = uBg + glow * pool * 0.09;
-        col = mix(col, vec3(0.17, 0.17, 0.19) + glow * pool * 0.75, dotMask * clamp(far * 1.5, 0.0, 1.0) * uDots * quiet);
+        // Kapak açılınca çukurun ateşi çevresindeki zemine vurur.
+        float ember = exp(-length(vW.xz - uHole.xy) * 0.9) * uHeat;
+        vec3 col = uBg + glow * (pool * 0.09 + ember * 0.5);
+        col = mix(col, vec3(0.17, 0.17, 0.19) + glow * (pool * 0.75 + ember * 1.6), dotMask * clamp(far * 1.5, 0.0, 1.0) * uDots * quiet);
         gl_FragColor = vec4(mix(uBg, col, far), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -107,54 +115,103 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
 
-  const pointer = { x: 0, y: 0, tx: 0, ty: 0, moved: false };
+  /** İmleç: `x/y` yumuşatılmış (-1..1), `cx/cy` ham ekran konumu; `inside` imleç sayfanın üstündeyse doğrudur. */
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0, cx: 0, cy: 0, moved: false, inside: false, touch: false };
   const onMove = (e: PointerEvent) => {
     pointer.tx = (e.clientX / window.innerWidth) * 2 - 1;
     pointer.ty = -((e.clientY / window.innerHeight) * 2 - 1);
+    pointer.cx = e.clientX;
+    pointer.cy = e.clientY;
+    pointer.touch = e.pointerType !== "mouse";
+    pointer.inside = true;
     pointer.moved = true;
   };
   window.addEventListener("pointermove", onMove, { passive: true });
+  const onLeave = () => (pointer.inside = false);
+  document.documentElement.addEventListener("pointerleave", onLeave);
 
   // Dokunma: sayfanın kendi düğmelerine, linklerine ve karta gelen tıklamalar sahneye geçmez.
   const caster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const target = (x: number, y: number): "guardian" | "phone" | null => {
-    if (!w || !h) return null;
+  const rayAt = (x: number, y: number) => {
     caster.setFromCamera(ndc.set((x / w) * 2 - 1, -((y / h) * 2 - 1)), camera);
-    if (door.group.visible && door.hit(caster.ray)) return "guardian";
-    if (desk.group.visible && desk.hit(caster.ray)) return "phone";
+    return caster.ray;
+  };
+  const target = (x: number, y: number): "person" | "guardian" | "phone" | null => {
+    if (!w || !h) return null;
+    const ray = rayAt(x, y);
+    if (door.group.visible && door.over(ray)) return "person";
+    if (door.group.visible && door.hit(ray)) return "guardian";
+    if (desk.group.visible && desk.hit(ray)) return "phone";
     return null;
   };
   const busy = (e: Event) => e.target instanceof Element && !!e.target.closest("a, button, input, textarea, select, label, [data-card]");
+  const root = document.documentElement;
+  // Silüeti tutma: basılınca imlecin altındaki silüet ele alınır, bırakılana dek imleci izler. Elde biri
+  // varken sayfa kaymaz ve metin seçilmez; bırakmanın ardından gelen tıklama sahneye geçmez.
+  let grabbed = -1;
+  let dropped = false;
+  const onDown = (e: PointerEvent) => {
+    dropped = false;
+    if (e.button !== 0 || grabbed !== -1 || busy(e) || !w || !h || !door.group.visible) return;
+    if (!door.grab(rayAt(e.clientX, e.clientY))) return;
+    grabbed = e.pointerId;
+    onMove(e);
+    root.style.cursor = "grabbing";
+    root.style.userSelect = "none";
+  };
+  const onUp = (e: PointerEvent) => {
+    if (e.pointerId !== grabbed) return;
+    grabbed = -1;
+    dropped = true;
+    door.release();
+    root.style.cursor = root.style.userSelect = "";
+    hot = "";
+    if (pointer.touch) pointer.inside = false;
+  };
+  const hold = (e: Event) => {
+    if (grabbed !== -1 && e.cancelable) e.preventDefault();
+  };
+  window.addEventListener("pointerdown", onDown);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+  window.addEventListener("mousedown", hold);
+  window.addEventListener("touchstart", hold, { passive: false });
+  window.addEventListener("touchmove", hold, { passive: false });
   const onClick = (e: MouseEvent) => {
-    if (busy(e)) return;
+    if (dropped || busy(e)) return;
     const hit = target(e.clientX, e.clientY);
     if (hit === "guardian") door.poke();
     else if (hit === "phone") tryOpen();
   };
   window.addEventListener("click", onClick);
-  let hot = false;
+  let hot = "";
   const onHover = (e: PointerEvent) => {
-    if (e.pointerType !== "mouse") return;
-    const next = !busy(e) && target(e.clientX, e.clientY) !== null;
-    if (next !== hot) document.documentElement.style.cursor = (hot = next) ? "pointer" : "";
+    if (e.pointerType !== "mouse" || grabbed !== -1) return;
+    const hit = busy(e) ? null : target(e.clientX, e.clientY);
+    const next = hit === "person" ? "grab" : hit ? "pointer" : "";
+    if (next !== hot) root.style.cursor = hot = next;
   };
   window.addEventListener("pointermove", onHover, { passive: true });
 
   const els: Partial<Record<Shot, HTMLElement | null>> = {};
-  /** Açılışta sahneye ayrılan alan (`[data-stage]`) ve altına oturan panel; kamera sahneyi buraya sığdırır. */
+  /** Açılışta meydana ayrılan alan (`[data-stage]`) ve dar ekranda onun alt kenarına binen seçim paneli
+      (`[data-stage-foot]`); kamera meydanı panelin üstünde kalan yere sığdırır. */
   let stageEl: HTMLElement | null = null;
+  let footEl: HTMLElement | null = null;
   const find = () => {
     SHOTS.forEach((s) => (els[s] = document.querySelector<HTMLElement>(`[data-shot="${s}"]`)));
     stageEl = document.querySelector<HTMLElement>("[data-stage]");
+    footEl = document.querySelector<HTMLElement>("[data-stage-foot]");
   };
   const stage = () => {
     if (!stageEl) return null;
     // Belge koordinatları: sayfa kayarken kadraj değişmez.
     const r = stageEl.getBoundingClientRect();
-    const foot = stageEl.firstElementChild?.getBoundingClientRect();
+    const foot = footEl?.getBoundingClientRect();
+    const over = foot && foot.top > r.top && foot.top < r.bottom && foot.left < r.right && foot.right > r.left;
     const top = r.top + window.scrollY;
-    const bottom = (foot ? foot.top : r.bottom) + window.scrollY - 8;
+    const bottom = (over ? foot.top - 8 : r.bottom) + window.scrollY;
     if (bottom - top < 60 || r.width < 60) return null;
     return { cx: (r.left + r.width / 2) / w, cy: (top + bottom) / 2 / h, w: r.width / w, h: (bottom - top) / h };
   };
@@ -167,6 +224,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   };
 
   const cur = { heroOut: 0, act: 0, dev: 0, hand: 0 };
+  const hole = floorMat.uniforms.uHole!.value as THREE.Vector3;
   const from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), ox: 0, oy: 0 };
   let first = true;
   let last = performance.now();
@@ -220,7 +278,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number } = deskShot;
     let glow = ds.lit * 0.5;
     if (hand < 1) {
-      const f = { t, dt, heroOut: cur.heroOut, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
+      const f = { t, dt, heroOut: cur.heroOut, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
       const doorShot = door.cam(f);
       // Devirde kamera iki poz arasında süzülür; fedai de aynı eğriyle indiği için kadrajın ortasında kalır.
       const e = smooth(0.06, 0.94, hand);
@@ -235,12 +293,22 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       camera.lookAt(shot.look);
       camera.setViewOffset(w, h, -shot.ox * w, -shot.oy * h, w, h);
       camera.updateMatrixWorld();
+      // Meydan imleci ham konumundan okur; dokunmatikte yalnızca elde bir silüet varken.
+      if (hero.on && pointer.inside && (!pointer.touch || grabbed !== -1)) f.ray = rayAt(pointer.cx, pointer.cy);
       const s = door.update(f);
+      hole.set(CHECK.x, CHECK.z, s.hole);
+      floorMat.uniforms.uHeat!.value = s.heat;
       glow = lerp(s.power, glow, e);
       floorMat.uniforms.uPool!.value.copy(door.pool).lerp(desk.pool, e);
     } else {
       floorMat.uniforms.uPool!.value.copy(desk.pool);
+      hole.z = 0;
+      floorMat.uniforms.uHeat!.value = 0;
     }
+    // Açılışta kamera uzaktadır: sis geri çekilir, meydan soluk görünmez.
+    const high = 1 - smooth(0.1, 0.8, cur.heroOut);
+    fog.near = 16 + high * 22;
+    fog.far = 44 + high * 30;
     floorMat.uniforms.uGlow!.value = glow;
     camera.position.copy(shot.pos);
     camera.lookAt(shot.look);
@@ -264,7 +332,14 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointermove", onHover);
       window.removeEventListener("click", onClick);
-      document.documentElement.style.cursor = "";
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("mousedown", hold);
+      window.removeEventListener("touchstart", hold);
+      window.removeEventListener("touchmove", hold);
+      root.removeEventListener("pointerleave", onLeave);
+      root.style.cursor = root.style.userSelect = "";
       filmRects.band = null;
       door.dispose();
       desk.dispose();

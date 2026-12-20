@@ -49,11 +49,11 @@ export function Landing({ lang }: { lang: Lang }) {
 }
 
 /**
-  Kapıyı kur ve dene. Ziyaretçi kuralı ve kendi cüzdanını seçer; film oynuyorsa leylak bir cüzdan kapıya
-  düşer ve kararı fedai verir, oynamıyorsa sonuç doğrudan yazılır. Kural değişince seçili cüzdan kapıya
-  yeniden gider. Seçim sayfanın geri kalanında hatırlanır.
+  Kapıyı kur ve dene. Ziyaretçi kuralı ve kendi cüzdanını seçer; film oynuyorsa leylak bir silüet meydana
+  düşer ve kararı korumalar verir, oynamıyorsa sonuç doğrudan yazılır. Kural değişince seçili cüzdan
+  kapıya yeniden gider. Seçim sayfanın geri kalanında hatırlanır.
 */
-function TryDoor({ lang, floating }: { lang: Lang; floating: boolean }) {
+function TryDoor({ lang, className }: { lang: Lang; className: string }) {
   const tl = dicts[lang].land;
   const guest = useGuest();
   const story = useStory();
@@ -61,16 +61,18 @@ function TryDoor({ lang, floating }: { lang: Lang; floating: boolean }) {
   /** Fedainin verdiği karar; fedai yoksa (film oynamıyor ya da henüz hazır değil) kararı seçimin kendisi söyler. */
   const ok = guest ? guest.ok : story.bal === null ? undefined : storyOk(story);
   const bal = guest ? guest.bal : story.bal;
-  const said = ok === undefined || bal == null ? tl.tryHint : ok === null ? tl.tryWait : ok ? tl.tryYes(bal) : tl.tryNo(bal, story.min);
+  /** Film oynuyorsa sahne bir meydandır: tutup sürükleme, korumalar ve kapak ancak orada anlatılır. */
+  const plaza = useFilm() === "3d";
+  const said = ok === undefined || bal == null ? (plaza ? tl.plaza.hint : tl.tryHint) : ok === null ? (plaza ? tl.plaza.wait : tl.tryWait) : ok ? tl.tryYes(bal) : (plaza ? tl.plaza.no : tl.tryNo)(bal, story.min);
   const chip = "h-10 rounded-full px-3 font-mono text-[13px] font-bold whitespace-nowrap transition-[background-color,color,scale,opacity] duration-150 active:scale-95 disabled:opacity-45 sm:px-3.5";
-  /** Dar ekranda etiket üstte, üç seçenek satırı eşit paylaşır. */
-  const row = "flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-1";
-  const group = "flex gap-1.5 max-sm:[&>*]:flex-1";
-  const label = "text-[13px] font-bold whitespace-nowrap text-ink-3 max-sm:px-1 max-sm:text-[12px]";
+  /** Panel darsa (telefon, dar sütun) etiket üstte durur, üç seçenek satırı eşit paylaşır. */
+  const row = "flex items-center justify-between gap-3 @max-[27rem]:flex-col @max-[27rem]:items-stretch @max-[27rem]:gap-1";
+  const group = "flex gap-1.5 @max-[27rem]:[&>*]:flex-1";
+  const label = "text-[13px] font-bold whitespace-nowrap text-ink-3 @max-[27rem]:px-1 @max-[27rem]:text-[12px]";
   return (
-    <div className={floating ? "absolute inset-x-0 bottom-0 flex flex-col items-start gap-2 lg:bottom-[3%] lg:items-end" : "mt-8 flex flex-col items-start gap-2"}>
-      <p className="sr-only">{tl.sceneAlt(story.min)}</p>
-      <div className="flex w-full max-w-[27rem] flex-col gap-2 rounded-[24px] border-2 border-rule-strong bg-paper-2/85 p-3 backdrop-blur sm:p-2.5 sm:pl-4">
+    <div data-stage-foot className={`@container flex flex-col items-start gap-2 ${className}`}>
+      <p className="sr-only">{(plaza ? tl.plaza.alt : tl.sceneAlt)(story.min)}</p>
+      <div className="flex w-full max-w-[27rem] flex-col gap-2 rounded-[24px] border-2 border-rule-strong bg-paper-2/85 p-3 backdrop-blur @min-[27rem]:p-2.5 @min-[27rem]:pl-4">
         <div className={row}>
           <span className={label}>{tl.ruleLabel}</span>
           <div role="group" aria-label={tl.ruleLabel} className={group}>
@@ -113,7 +115,7 @@ function TryDoor({ lang, floating }: { lang: Lang; floating: boolean }) {
           </div>
         </div>
       </div>
-      <p aria-live="polite" className={`min-h-[2.8em] max-w-[25rem] px-1 text-[13.5px] leading-snug font-bold sm:min-h-[1.4em] sm:max-w-none ${ok === false ? "text-pink" : ok ? "text-sun" : "text-ink-2"}`}>
+      <p aria-live="polite" className={`min-h-[2.8em] max-w-[27rem] px-1 text-[13.5px] leading-snug font-bold ${ok === false ? "text-pink" : ok ? "text-sun" : "text-ink-2"}`}>
         {said}
       </p>
     </div>
@@ -159,22 +161,26 @@ function Tour({ lang }: { lang: Lang }) {
           </div>
         </header>
 
-        <section data-chapter className={`${wrap} grid flex-1 pb-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-16 lg:pt-6 lg:pb-16 ${film ? "gap-6 pt-0 max-lg:grid-rows-[minmax(0,1fr)_auto]" : "items-center gap-14 pt-8"}`}>
-          <div>
-            <h1 className="font-serif text-[clamp(2.75rem,14vw,3.75rem)] leading-[0.9] tracking-[-0.06em] sm:text-[clamp(4rem,7.4vw,7.25rem)]">
-              {tt.hookTitle.map((line, i) => (
-                <span key={line} className="block overflow-hidden pb-[0.1em]">
-                  <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
-                    {line}
+        {/* Geniş ekranda metin ve seçimler solda, meydan sağda durur. Dar ekranda meydan üstte kalır,
+            seçimler onun alt kenarına biner (film kadrajı onların üstüne sığdırır), metin altta. */}
+        <section data-chapter className={`${wrap} grid flex-1 pb-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-10 lg:pt-6 lg:pb-12 ${film ? "gap-6 pt-0 max-lg:grid-rows-[minmax(0,1fr)_auto]" : "items-center gap-x-14 pt-8"}`}>
+          <div className="max-lg:contents">
+            <div className={film ? "max-lg:row-start-2" : undefined}>
+              <h1 className="font-serif text-[clamp(2.75rem,14vw,3.75rem)] leading-[0.9] tracking-[-0.06em] sm:text-[clamp(3.25rem,5.6vw,5.5rem)] sm:whitespace-nowrap">
+                {tt.hookTitle.map((line, i) => (
+                  <span key={line} className="block overflow-hidden pb-[0.1em]">
+                    <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
+                      {line}
+                    </span>
                   </span>
-                </span>
-              ))}
-            </h1>
-            <p className="rise mt-5 max-w-[34ch] text-[clamp(1.0625rem,1.5vw,1.375rem)] leading-[1.45] text-ink-2 [animation-delay:260ms] sm:mt-7">{tl.heroBody}</p>
-            {!film && <TryDoor lang={lang} floating={false} />}
+                ))}
+              </h1>
+              <p className="rise mt-5 max-w-[34ch] text-[clamp(1.0625rem,1.5vw,1.375rem)] leading-[1.45] text-ink-2 [animation-delay:260ms] sm:mt-7">{tl.heroBody}</p>
+            </div>
+            <TryDoor lang={lang} className={`${mode === "pending" ? "invisible" : ""} ${film ? "z-10 max-lg:col-start-1 max-lg:row-start-1 max-lg:self-end lg:mt-9" : "mt-8 max-lg:mb-10"}`} />
           </div>
           {film ? (
-            <div data-stage className="relative order-first min-h-[40svh] lg:order-none lg:h-full lg:min-h-[460px]">{mode === "3d" && <TryDoor lang={lang} floating />}</div>
+            <div data-stage className="min-h-[40svh] max-lg:col-start-1 max-lg:row-start-1 lg:h-full lg:min-h-[460px]" />
           ) : (
             <div className="rise [animation-delay:200ms]">
               <DoorScene lang={lang} />

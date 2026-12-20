@@ -2,19 +2,23 @@ import * as THREE from "three";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
 import { MARK_PATH } from "../brand";
-import { clamp01, lerp, NOISE, noiseAt, smooth } from "./beats";
-import { paintRadial, paintTag, type Fonts } from "./paint";
+import { lerp, NOISE, noiseAt, smooth } from "./beats";
+import { buildCrowd, CHECK } from "./crowd";
+import { paintRadial, type Fonts } from "./paint";
 import { getStory } from "./story";
 
 /*
-  Kapı sahnesi. Markanın işareti üç boyutlu bir fedai olur ve ışıklı bir kapının önünde durur;
-  küçük cüzdanlar bakiyeleriyle sıraya girer. Bakiyesi kuralı tutan kapıdan içeri seker, tutmayan
-  kapı dışarı edilir. Fedai gelene eğilip bakar, onaylarken başını sallar, geri çevirirken "hayır" der.
-  Ziyaretçi de kendi cüzdanını gönderebilir (`knock`): leylak rengi bir cüzdan kapının önüne düşer ve
-  aynı denetimden geçer; kuralı da ziyaretçi seçer (story.ts). Fedaiye dokununca irkilip tepki verir
-  (`poke`). Sahne iki yerde oynar: açılış (kuyruk işler) ve gürültü perdesi (fedai parçacıklara dağılıp
-  yeniden toplanır). Perde bitince sahne kesilmez: kapı yere iner, fedai küçülüp yatarak dizüstünün
-  kapağındaki işarete konar (`hand`, 0 → 1) ve masa sahnesi (desk.ts) onun altında büyür.
+  Kapı sahnesi, yukarıdan izlenen bir meydan. Işıklı kapının önünde bir kapak, kapağın iki yanında
+  işaret biçimli iki nöbetçi, kapının yanında da markanın üç boyutlu işareti olan fedai durur. Meydanda
+  insan silüetleri dolaşır ve sıraya girer (crowd.ts): bakiyesi kuralı tutan kapıdan içeri seker,
+  tutmayanın altındaki kapak açılır ve ateşe düşer. Fedai gelene eğilip bakar, onaylarken başını
+  sallar, geri çevirirken "hayır" der; nöbetçiler ona eşlik eder. Ziyaretçi silüetleri tutup korumalara
+  sürükleyebilir, kendi cüzdanını da gönderebilir (`knock`): leylak bir silüet meydana düşer ve aynı
+  denetimden geçer; kuralı da ziyaretçi seçer (story.ts). Fedaiye dokununca irkilip tepki verir (`poke`).
+  Sahne iki yerde oynar: açılış (meydan işler, kamera yukarıdadır) ve gürültü perdesi (kamera fedainin
+  hizasına iner, fedai parçacıklara dağılıp yeniden toplanır). Perde bitince sahne kesilmez: kapı yere
+  iner, fedai küçülüp yatarak dizüstünün kapağındaki işarete konar (`hand`, 0 → 1) ve masa sahnesi
+  (desk.ts) onun altında büyür.
 */
 const PARTS = MARK_PATH.split(/(?=M)/);
 const svg = new SVGLoader();
@@ -27,26 +31,22 @@ function markGeo(d: string, depth: number, bevel: number, seg: number) {
   return g;
 }
 
-/** Fedai 2,15 birim boyunda; cüzdanlar 0,8. İşaretin y ekseni aşağı baktığı için ölçek y'de eksi. */
+/** Fedai 2,15 birim boyunda; nöbetçiler 1,45. İşaretin y ekseni aşağı baktığı için ölçek y'de eksi. */
 const BIG = 2.15 / 242;
-const SMALL = 0.8 / 242;
+const SMALL = 1.45 / 242;
 const PORTAL = new THREE.Vector3(-0.45, 0, -2.3);
 const POST = new THREE.Vector3(2.05, 0, -0.55);
-/** Kuyruk sağdan, fedainin önündeki zeminden yürür; fedai yukarıda süzüldüğü için önü kapanmaz. */
-const START = new THREE.Vector3(8.8, 0, 5.1);
-const CHECK = new THREE.Vector3(0.3, 0, 3.4);
-const GAP = 1.6;
 /** Fedainin süzüldüğü yükseklik (gövdesinin ortası). */
 const HOVER = 1.9;
-/** Ziyaretçinin gönderdiği cüzdanın durduğu yer: kapının önü, kuyruğun yolunun dışı. */
-const GUEST_AT = new THREE.Vector3(-1.1, 0, 3.5);
+/** Nöbetçilerin yerdeki yerleri: kapağın iki yanı. */
+const SENTRIES = [new THREE.Vector3(CHECK.x - 1.95, 0, CHECK.z + 0.1), new THREE.Vector3(CHECK.x + 1.95, 0, CHECK.z + 0.1)];
+/** Açılışta kameranın yerden açısı (radyan) ve kadraja sığması gereken meydan: genişlik, ekrandaki
+    yükseklik ve bakılan nokta. Dik ekranda meydan daralır, kapının üstü kadrajın dışında kalabilir. */
+const ELEV = 1.0;
+const PLAZA = { wide: { w: 10, h: 9.9, x: -0.45, z: 1.25 }, narrow: { w: 6.7, h: 7, x: -0.2, z: 2.2 } };
 /** Gürültü perdesinde kameranın fedaiye baktığı yön (x ekseninden açı) ve fedainin ona dönüşü. */
 const ACT_ANGLE = Math.atan2(POST.z - PORTAL.z, POST.x - PORTAL.x);
 const ACT_YAW = Math.PI / 2 - ACT_ANGLE;
-/** Açılışta kadraja sığması gereken sahne: kapı, fedai ve denetim noktası (genişlik × yükseklik). */
-const SCENE = { w: 5.3, h: 4.8 };
-const BALANCES = [250, 12, 1200, 40, 100, 3, 640, 75, 310, 0, 5000, 99];
-
 const ORANGE = 0xd53e0f;
 const PALETTE = ["#f5f0e8", "#b8a4ff", "#ffc83d", "#ff8fb8", "#7c97ff"];
 
@@ -85,6 +85,12 @@ export interface DoorFrame {
   px: number;
   py: number;
   pointed: boolean;
+  /** İmlecin o anki ışını (meydan için, yumuşatılmamış); imleç yoksa null. */
+  ray: THREE.Ray | null;
+  /** Dokunmatik ekran: silüetlerin etiketleri hep açık durur. */
+  touch: boolean;
+  /** Ekranın CSS pikseliyle yüksekliği: etiketler buna göre boylanır. */
+  viewH: number;
   portrait: boolean;
   /** Açılışta sahneye ayrılan alan, ekrana oranla: merkezi ve boyu. Sayfa henüz ölçülmediyse null. */
   stage: { cx: number; cy: number; w: number; h: number } | null;
@@ -92,25 +98,11 @@ export interface DoorFrame {
   bufferH: number;
 }
 
-/** Ziyaretçinin cüzdanının durumu: yolda mı, karar ne (henüz yoksa null). */
+/** Ziyaretçinin silüetinin durumu: yolda mı, karar ne (henüz yoksa null). */
 export interface Guest {
   busy: boolean;
   bal: number;
   ok: boolean | null;
-}
-
-interface Mini {
-  root: THREE.Group;
-  body: THREE.Group;
-  mat: THREE.MeshStandardMaterial;
-  tag: THREE.Sprite;
-  tex: THREE.CanvasTexture;
-  bal: number;
-  /** Yol üstündeki mesafe; denetim noktası yolun sonu. */
-  s: number;
-  /** 0 yürüyor · 1 denetleniyor · 2 içeri · 3 dışarı */
-  state: 0 | 1 | 2 | 3;
-  clock: number;
 }
 
 export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest) => void }) {
@@ -283,61 +275,20 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   dust.visible = false;
   guardian.add(dust);
 
-  // ── Cüzdanlar ──
-  const miniGeo = keep(markGeo(MARK_PATH, 40, 0, 3));
-  const lane = new THREE.Vector3().subVectors(CHECK, START);
-  const LENGTH = lane.length();
-  lane.normalize();
-  // Cüzdanlar yürürken yüzlerini kameraya verir, kapıya doğru hafifçe döner.
-  const yaw = -0.5;
-  const makeMini = (): Mini => {
-    const mat = keep(new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.78 }));
-    const body = new THREE.Group();
-    const mesh = new THREE.Mesh(miniGeo, mat);
-    mesh.scale.set(SMALL, -SMALL, SMALL);
-    body.add(mesh);
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 104;
-    const tex = keep(new THREE.CanvasTexture(canvas));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    // Etiket ışıma eşiğinin altında kalsın diye biraz kısılır; yoksa yazı parlamada kaybolur.
-    const tag = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xd9d9d9 })));
-    tag.scale.set(0.84, 0.34, 1);
-    const shadow = new THREE.Mesh(blobGeo, blobMat);
-    shadow.position.y = 0.012;
-    shadow.scale.set(1.25, 1, 0.7);
+  // ── Nöbetçiler: kapağın iki yanında, işaretin küçük hâli ──
+  const sentryGeo = keep(markGeo(MARK_PATH, 30, 4, o.mobile ? 3 : 6));
+  const sentries = SENTRIES.map((at, i) => {
     const root = new THREE.Group();
-    root.add(body, tag, shadow);
-    group.add(root);
-    return { root, body, mat, tag, tex, bal: 0, s: 0, state: 0, clock: 0 };
-  };
-  const minis: Mini[] = [];
-  const MINIS = o.mobile ? 5 : 7;
-  for (let i = 0; i < MINIS; i++) minis.push(makeMini());
-  const guest = makeMini();
-  guest.root.visible = false;
-  /** Ziyaretçinin cüzdanı: -1 yok · 0 düşüyor · 1 denetleniyor · 2 içeri · 3 dışarı */
-  let gs: -1 | 0 | 1 | 2 | 3 = -1;
-  let nextBalance = 0;
-  const label = (m: Mini, tone: "idle" | "yes" | "no") => {
-    const c = m.tex.image as HTMLCanvasElement;
-    paintTag(c.getContext("2d")!, c.width, c.height, o.fonts, m.bal, tone);
-    m.tex.needsUpdate = true;
-  };
-  const enqueue = (m: Mini, s: number) => {
-    m.bal = BALANCES[nextBalance++ % BALANCES.length]!;
-    m.s = s;
-    m.state = 0;
-    m.clock = 0;
-    m.mat.color.set(0xe6dfd3);
-    m.mat.emissive.set(0x000000);
-    m.body.scale.setScalar(1);
-    m.body.rotation.set(0, yaw, 0);
-    label(m, "idle");
-  };
-  // Sahne açılırken kuyruk yarı yolda başlar: ilk karar hemen görülür.
-  minis.forEach((m, i) => enqueue(m, LENGTH - 2.2 - i * GAP));
+    root.rotation.order = "YXZ";
+    const mesh = new THREE.Mesh(sentryGeo, skin);
+    mesh.scale.set(SMALL, -SMALL, SMALL);
+    root.add(mesh);
+    const shadow = new THREE.Mesh(blobGeo, blobMat);
+    shadow.position.set(at.x, 0.012, at.z);
+    group.add(root, shadow);
+    return { root, shadow, at, side: i ? 1 : -1 };
+  });
+
   /** Fedainin tepkisi: 1'den 0'a söner; işareti içeri (+) ya da dışarı (-). */
   let react = 0;
   /** Baş sallama (onay) ve "hayır" (ret): 1'den 0'a sayar. */
@@ -354,31 +305,25 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   /** Dokunulunca irkilme: 1'den 0'a sayar. */
   let poked = 0;
   let rule = getStory().min;
-  /** Karar: cüzdanı boyar, etiketini çevirir, fedaiyi tepkiye geçirir. */
-  const judge = (m: Mini) => {
-    const yes = m.bal >= rule;
-    m.mat.color.set(yes ? 0xffc83d : 0x3a3a41);
-    label(m, yes ? "yes" : "no");
-    react = yes ? 1 : -1;
-    if (yes) nod = 1;
-    else shake = 1;
-    return yes;
-  };
-  const endGuest = (ok: boolean | null) => {
-    gs = -1;
-    guest.root.visible = false;
-    o.onGuest({ busy: false, bal: guest.bal, ok });
-  };
+  let guestBal = 0;
+  const crowd = buildCrowd({
+    fonts: o.fonts,
+    mobile: o.mobile,
+    guards: [...SENTRIES, new THREE.Vector3(POST.x, 0, POST.z)],
+    portal: PORTAL,
+    // Karar: fedai ve nöbetçiler tepki verir; ziyaretçinin kendi silüetiyse sayfaya da bildirilir.
+    onJudge(yes, mine, bal) {
+      react = yes ? 1 : -1;
+      if (yes) nod = 1;
+      else shake = 1;
+      if (mine) o.onGuest({ busy: true, bal, ok: yes });
+    },
+    onGuestEnd: (ok) => o.onGuest({ busy: false, bal: guestBal, ok }),
+  });
+  group.add(crowd.group);
   function knock(bal: number) {
-    if (gs !== -1 || !live) return;
-    guest.bal = bal;
-    guest.clock = 0;
-    gs = 0;
-    guest.mat.color.set(0xb8a4ff);
-    guest.mat.emissive.set(0x000000);
-    guest.body.scale.setScalar(1);
-    guest.body.rotation.set(0, 0.3, 0);
-    label(guest, "idle");
+    if (!crowd.knock(bal)) return;
+    guestBal = bal;
     o.onGuest({ busy: true, bal, ok: null });
   }
 
@@ -423,114 +368,15 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     doorLight.intensity = 3.2 * power;
     (haze.material as THREE.SpriteMaterial).opacity = (0.16 + power * 0.1) * (1 - sink);
 
-    // ── Kuyruk ── Yalnızca açılışta işler. Açılış yukarı kaydıkça cüzdanlar küçülüp çekilir:
-    // kamera gürültü perdesine giderken tam kuyruğun geldiği yoldan geçer.
-    const crowd = 1 - smooth(0.08, 0.36, f.heroOut);
-    const queueOn = crowd > 0.01;
-    live = crowd > 0.6;
-    let ahead: Mini | undefined;
+    // ── Meydan ── Yalnızca açılışta işler. Açılış yukarı kaydıkça kalabalık küçülüp çekilir:
+    // kamera gürültü perdesine inerken meydanın içinden geçer.
+    const plaza = 1 - smooth(0.08, 0.36, f.heroOut);
+    live = plaza > 0.6;
+    const tan = Math.tan((f.camera.fov * Math.PI) / 360) * 2;
+    const tagH = Math.min(0.8, Math.max(0.3, (26 * tan * f.camera.position.distanceTo(CHECK)) / f.viewH));
+    const cs = crowd.update({ t, dt, crowd: plaza, ray: f.ray, portrait: f.portrait, rule, tagH, touch: f.touch });
     /** Fedainin baktığı yer (gözler için -1..1); kimse denetlenmiyorsa null. */
-    let gaze: [number, number] | null = null;
-    // Ziyaretçinin cüzdanı gelirken kuyruk bekler: sahne tek bir karara bakar.
-    const hold = gs === 0 || gs === 1;
-    for (const m of minis) {
-      m.root.visible = queueOn;
-      if (!queueOn) continue;
-      m.root.scale.setScalar(crowd);
-      m.clock += dt;
-      if (m.state === 0) {
-        const limit = hold ? m.s : ahead && ahead.state <= 1 ? ahead.s - GAP : LENGTH;
-        const before = m.s;
-        m.s = Math.min(limit, m.s + dt * 1.9);
-        const moving = m.s - before > 1e-4;
-        m.root.position.copy(START).addScaledVector(lane, m.s);
-        m.body.position.y = 0.4 + (moving ? Math.abs(Math.sin(m.s * 2.6)) * 0.15 : 0);
-        m.body.rotation.z = moving ? Math.sin(m.s * 2.6) * 0.07 : 0;
-        if (m.s >= LENGTH) {
-          m.state = 1;
-          m.clock = 0;
-        }
-      } else if (m.state === 1) {
-        gaze = [-0.9, -0.55];
-        if (m.clock > 0.7) {
-          m.state = judge(m) ? 2 : 3;
-          m.clock = 0;
-        }
-      } else if (m.state === 2) {
-        // İçeri: kapıya doğru seker, ışığın içinde küçülür.
-        const e = clamp01(m.clock / 1.1);
-        m.root.position.lerpVectors(CHECK, PORTAL, e);
-        m.body.position.y = 0.4 + Math.abs(Math.sin(e * Math.PI * 2.5)) * 0.22;
-        m.body.rotation.y = lerp(yaw, -Math.PI, e);
-        m.body.scale.setScalar(1 - e * 0.45);
-        m.mat.emissive.setRGB(e * 0.9, e * 0.6, e * 0.15);
-        if (e >= 1) enqueue(m, Math.min(minis.reduce((a, b) => Math.min(a, b.state === 0 ? b.s : a), LENGTH) - GAP, -1));
-      } else {
-        // Dışarı: fedai fırlatır; kuyruğun üstünden yay çizip geldiği yöne, sahnenin dışına uçar.
-        const e = clamp01(m.clock / 1.15);
-        m.root.position.copy(CHECK).addScaledVector(lane, -e * 10);
-        m.body.position.y = 0.4 + Math.sin(e * Math.PI) * 2.3 + e * 1.2;
-        m.body.rotation.z = -e * 9;
-        if (e >= 1) enqueue(m, Math.min(minis.reduce((a, b) => Math.min(a, b.state === 0 ? b.s : a), LENGTH) - GAP, -1));
-      }
-      m.tag.position.y = m.body.position.y + 0.72;
-      m.tag.visible = m.state !== 2 || m.clock < 0.6;
-      (m.root.children[2] as THREE.Mesh).visible = m.state < 2;
-      if (m.state <= 1) ahead = m;
-    }
-    // Sıra, yoldaki mesafeye göre önden arkaya gezilmeli.
-    minis.sort((a, b) => b.s - a.s);
-
-    // ── Ziyaretçinin cüzdanı ──
-    if (gs !== -1 && !queueOn) endGuest(null);
-    if (gs !== -1) {
-      const g = guest;
-      g.root.visible = true;
-      g.root.scale.setScalar(crowd);
-      g.clock += dt;
-      g.root.position.copy(GUEST_AT);
-      if (gs === 0) {
-        // Yukarıdan düşer, yere değince bir kez yaylanır.
-        const e = clamp01(g.clock / 0.6);
-        const land = e < 0.68 ? (1 - e / 0.68) ** 2 * 4.4 : Math.sin(((e - 0.68) / 0.32) * Math.PI) * 0.2;
-        g.body.position.y = 0.4 + land;
-        g.body.scale.set(1, 1 - Math.exp(-(((e - 0.7) / 0.07) ** 2)) * 0.3, 1);
-        if (e >= 1) {
-          gs = 1;
-          g.clock = 0;
-        }
-      } else if (gs === 1) {
-        gaze = [-1, -0.62];
-        g.body.position.y = 0.4;
-        g.body.rotation.z = Math.sin(g.clock * 16) * 0.03;
-        if (g.clock > 0.85) {
-          const yes = judge(g);
-          gs = yes ? 2 : 3;
-          g.clock = 0;
-          g.body.rotation.z = 0;
-          o.onGuest({ busy: true, bal: g.bal, ok: yes });
-        }
-      } else if (gs === 2) {
-        const e = clamp01(g.clock / 1.05);
-        g.root.position.lerpVectors(GUEST_AT, PORTAL, e);
-        g.body.position.y = 0.4 + Math.abs(Math.sin(e * Math.PI * 3)) * 0.24;
-        g.body.rotation.y = lerp(0.3, Math.PI, e);
-        g.body.scale.setScalar(1 - e * 0.45);
-        g.mat.emissive.setRGB(e * 0.9, e * 0.6, e * 0.15);
-        if (e >= 1) endGuest(true);
-      } else {
-        // Geri çevrildi: takla atarak geri savrulur, yerde küçülüp kaybolur.
-        const e = clamp01(g.clock / 1.1);
-        g.root.position.set(GUEST_AT.x - e * 0.2, 0, GUEST_AT.z + e * 2.4);
-        g.body.position.y = 0.4 + Math.sin(Math.min(1, e * 1.5) * Math.PI) * 1.1;
-        g.body.rotation.z = Math.min(1, e * 1.5) * Math.PI * 2;
-        g.body.scale.setScalar(1 - smooth(0.6, 1, e));
-        if (e >= 1) endGuest(false);
-      }
-      g.tag.position.y = g.body.position.y + 0.72;
-      g.tag.visible = gs === 1 || ((gs === 2 || gs === 3) && g.clock < 0.7);
-      (g.root.children[2] as THREE.Mesh).visible = gs <= 1;
-    }
+    const gaze: [number, number] | null = cs.inspecting ? [-0.95, -0.6] : null;
 
     // ── Fedai ──
     react += (0 - react) * Math.min(1, dt * 2.6);
@@ -559,7 +405,9 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     // Gürültü perdesinde kamera yana geçer; fedai yüzünü ona döner.
     const turn = smooth(0.15, 1, f.heroOut) * ACT_YAW;
     yawBase += (lookX * 0.32 - 0.12 + turn - yawBase) * Math.min(1, dt * 4);
-    pitchBase += (-lookY * 0.1 + inspect * 0.08 - pitchBase) * Math.min(1, dt * 4);
+    // Açılışta kamera yukarıdadır: fedai yüzünü ona kaldırır.
+    const up = 1 - smooth(0.15, 0.9, f.heroOut);
+    pitchBase += (-lookY * 0.1 + inspect * 0.08 - up * 0.55 - pitchBase) * Math.min(1, dt * 4);
     guardian.rotation.y = yawBase + Math.sin((1 - shake) * Math.PI * 5) * 0.3 * shake;
     guardian.rotation.x = pitchBase + Math.sin((1 - nod) * Math.PI * 4) * 0.2 * nod;
     guardian.rotation.z = sway * 0.022 + inspect * 0.07 + lunge * 0.1;
@@ -581,6 +429,20 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     guardianShadow.position.set(guardian.position.x, 0.012, guardian.position.z);
     guardianShadow.scale.set(2.9 - bob * 4, 1, 1.3 - bob * 2).multiplyScalar(1 - land);
 
+    // ── Nöbetçiler ── Kapağa dönük durur; denetlenene eğilir, onayda zıplar, rette başlarını sallar.
+    for (const s of sentries) {
+      const { root } = s;
+      root.visible = s.shadow.visible = plaza > 0.01;
+      if (!root.visible) continue;
+      const beat = Math.sin(t * 1.5 + s.side);
+      root.position.set(s.at.x - s.side * inspect * 0.2, 0.86 + beat * 0.04 + Math.max(0, react) * 0.3, s.at.z);
+      // Açılış kayarken nöbetçiler fedaiye doğru çekilip onda erir: sahnede tek koruma kalır.
+      root.position.lerp(guardian.position, (1 - plaza) ** 2);
+      root.rotation.set(-0.72, -s.side * 0.2 + Math.sin((1 - shake) * Math.PI * 5) * 0.3 * shake, s.side * inspect * 0.2 + beat * 0.03);
+      root.scale.setScalar(plaza);
+      s.shadow.scale.set(1.7 * plaza, 1, 0.9 * plaza).multiplyScalar(plaza);
+    }
+
     // ── Parçacıklar ──
     solid.visible = !dusty;
     dust.visible = dusty;
@@ -594,7 +456,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       ray.setFromCamera(ndc.set(f.px, f.py), f.camera);
       if (f.pointed && ray.ray.intersectPlane(plane, point)) dustMat.uniforms.uPoint!.value.copy(guardian.worldToLocal(point));
     }
-    return { power };
+    return { power, hole: cs.hole, heat: cs.heat };
   }
 
   /** Kamera: açılıştan gürültü perdesine süzülür, perdede fedainin çevresinde hafifçe döner. */
@@ -604,27 +466,27 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     const far = f.portrait ? 1.3 : 1;
     const k = smooth(0.15, 1, f.heroOut);
     const orbit = f.actOn ? f.act * 0.55 : 0;
-    // Açılış: sahne, sayfanın ona ayırdığı alana sığacak uzaklıktan ve o alanın ortasına kaydırılarak çekilir.
-    let heroZ = 14 * far;
+    // Açılış: meydana yukarıdan bakılır; meydan, sayfanın ona ayırdığı alana sığacak uzaklıktan ve o
+    // alanın ortasına kaydırılarak çekilir.
+    const plaza = f.portrait ? PLAZA.narrow : PLAZA.wide;
+    let dist = f.portrait ? 17 : 22;
     let heroX = f.portrait ? 0 : 0.22;
     let heroY = f.portrait ? -0.2 : 0;
     if (f.stage) {
       const tan = Math.tan((f.camera.fov * Math.PI) / 360) * 2;
-      const dist = Math.max(SCENE.h / (tan * f.stage.h), SCENE.w / (tan * f.camera.aspect * f.stage.w));
-      heroZ = -0.6 + Math.min(27, Math.max(11, dist));
+      dist = Math.min(34, Math.max(11, plaza.h / (tan * f.stage.h), plaza.w / (tan * f.camera.aspect * f.stage.w)));
       heroX = f.stage.cx - 0.5;
-      // Öndeki cüzdanlar bakış noktasının altına düşer; sahne alanın içinde kalsın diye biraz yukarı alınır.
-      heroY = f.stage.cy - 0.5 - 0.045 * f.stage.h;
+      heroY = f.stage.cy - 0.5;
     }
     // Perdede kamera, kapı tam fedainin arkasında kalacak açıya geçer ve çevresinde hafifçe döner.
     const ang = ACT_ANGLE + (orbit - 0.27) * 0.5 + Math.sin(f.t * 0.3) * 0.025;
-    pos.set(lerp(-0.4, POST.x + Math.cos(ang) * 7.6 * far, k), lerp(2.0, 1.6, k), lerp(heroZ, POST.z + Math.sin(ang) * 7.6 * far, k));
-    // Açılışta kamera imleci hafifçe izler: sahnenin derinliği böyle hissedilir.
+    pos.set(lerp(plaza.x, POST.x + Math.cos(ang) * 7.6 * far, k), lerp(dist * Math.sin(ELEV), 1.6, k), lerp(plaza.z + dist * Math.cos(ELEV), POST.z + Math.sin(ang) * 7.6 * far, k));
+    // Açılışta kamera imleci hafifçe izler: meydanın derinliği böyle hissedilir.
     if (f.pointed) {
-      pos.x += f.px * 0.55 * (1 - k);
-      pos.y += f.py * 0.22 * (1 - k);
+      pos.x += f.px * 0.3 * (1 - k);
+      pos.z -= f.py * 0.2 * (1 - k);
     }
-    look.set(lerp(0.8, POST.x, k), lerp(1.5, HOVER, k), lerp(-0.6, POST.z, k));
+    look.set(lerp(plaza.x, POST.x, k), lerp(0, HOVER, k), lerp(plaza.z, POST.z, k));
     // Dik ekranda sahne açılışta üstte, başlığın üzerinde durur; perdede metnin altına iner.
     return { pos, look, ox: lerp(heroX, f.portrait ? 0 : 0.21, k), oy: lerp(heroY, f.portrait ? 0.2 : 0, k) };
   }
@@ -636,8 +498,16 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     knock,
     poke,
     hit,
+    /** Meydandaki silüetler: tutma, bırakma, imlecin altında tutulabilir biri var mı, elde biri var mı. */
+    grab: crowd.grab,
+    release: crowd.release,
+    over: crowd.over,
+    holding: crowd.holding,
     /** Zemindeki ışık havuzunun merkezi. */
     pool: new THREE.Vector3(PORTAL.x, 0, PORTAL.z),
-    dispose: () => disposables.forEach((d) => d.dispose()),
+    dispose() {
+      crowd.dispose();
+      disposables.forEach((d) => d.dispose());
+    },
   };
 }

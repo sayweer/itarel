@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
+import { CARD_HOLD } from "./film/beats";
 import { filmRects, useStory } from "./film/story";
 import { Guardian } from "./guardian";
 
 /*
   Son perde: telefondaki davetiye ekrandan çıkıp bir karta dönüşür ve tur ürüne bağlanır. Kart, filmin
-  bildirdiği yerden (telefondaki turuncu bant, film/story.ts `filmRects`) ekranın ortasına uçar; `flight`
+  bildirdiği dörtgenin (telefondaki turuncu bant, film/story.ts `filmRects`) tam üstünde, onunla aynı
+  perspektifte belirir; köşeleri oradan ekranın ortasındaki yerine süzülür. O sırada kamera telefonda
+  bekler (film/beats.ts `CARD_HOLD`), sonra kart kaynağını dondurur: kadraj dönerken yolu eğrilmez. `flight`
   (0 → 1) kaydırmayla sürülür, geri kaydırınca kart telefona döner. Yerine oturunca ziyaretçinindir:
   sürükleyip çevirebilir, başlığını yazabilir, kuralını dört hazır kuraldan seçebilir. Düğme oluşturma
   ekranını aynı başlık ve kuralla açar (create-form.tsx `tpl`, `note`, `min`). İlk kural ziyaretçinin
@@ -17,8 +20,25 @@ import { Guardian } from "./guardian";
 export const CARD_KINDS = ["holders", "wallets", "capsule", "expiring"] as const;
 const SKIN = ["ground ground-orange", "bg-lilac text-black", "bg-sun text-black", "bg-blue text-white"] as const;
 const MARK = ["text-cream", "text-black", "text-black", "text-white"] as const;
-const ease = (v: number) => 1 - (1 - v) ** 3;
+/** Kalkış ve konuş yumuşak, yol hızlı. */
+const ease = (v: number) => v * v * (3 - 2 * v);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+/** w × h boyundaki kutuyu (sol üst köşesi başlangıç) verilen dörtgene oturtan dönüşüm. Köşeler: sol üst,
+    sağ üst, sağ alt, sol alt. */
+function warp(w: number, h: number, q: number[]) {
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = q as [number, number, number, number, number, number, number, number];
+  const dx1 = x1 - x2;
+  const dx2 = x3 - x2;
+  const dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2;
+  const dy2 = y3 - y2;
+  const dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1 || 1e-6;
+  const g = (dx3 * dy2 - dx2 * dy3) / den;
+  const k = (dx1 * dy3 - dx3 * dy1) / den;
+  const m = [(x1 - x0 + g * x1) / w, (y1 - y0 + g * y1) / w, 0, g / w, (x3 - x0 + k * x3) / h, (y3 - y0 + k * y3) / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
+  return `matrix3d(${m.map((v) => +v.toFixed(6)).join(",")})`;
+}
 
 export function InviteCard({ lang, flight, live, onLeave }: { lang: Lang; flight: RefObject<number>; live: boolean; onLeave: () => void }) {
   const t = dicts[lang];
@@ -46,19 +66,34 @@ export function InviteCard({ lang, flight, live, onLeave }: { lang: Lang; flight
     let seen = false;
     let cur = flight.current;
     let prev = performance.now();
+    /** Uçuşun kaynağı: bandın köşeleri, ölçüldükleri ekran boyuyla. */
+    let src: { q: number[]; at: string } | null = null;
+    const q = new Array<number>(8);
     const frame = (now: number) => {
       raf = seen ? requestAnimationFrame(frame) : 0;
       const dt = Math.min(0.05, (now - prev) / 1000);
       prev = now;
       cur = still ? 1 : cur + (flight.current - cur) * (1 - Math.exp(-dt * 9));
       const e = ease(cur);
-      // Uçuş: bandın o anki yerinden kartın kendi yerine. Film yoksa kart aşağıdan, küçük gelir.
+      // Kaynak: kamera telefonda beklerken bandın canlı yeri; kamera dönmeye başlayınca son ölçüm tutulur.
       const rest = box.getBoundingClientRect();
-      const from = filmRects.band ?? { x: rest.x + rest.width * 0.3, y: window.innerHeight * 0.82, w: rest.width * 0.4, h: rest.height * 0.4 };
-      const tx = lerp(from.x + from.w / 2 - (rest.x + rest.width / 2), 0, e);
-      const ty = lerp(from.y + from.h / 2 - (rest.y + rest.height / 2), 0, e);
-      mover.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${lerp(Math.max(0.05, from.w / rest.width), 1, e).toFixed(4)})`;
-      mover.style.opacity = Math.min(1, cur / 0.1).toFixed(3);
+      const at = `${window.innerWidth}x${window.innerHeight}`;
+      const band = filmRects.band;
+      if (band && (flight.current <= CARD_HOLD || src?.at !== at)) src = { q: band.slice(), at };
+      if (cur > 0.9995) mover.style.transform = "none";
+      else {
+        // Film yoksa kart aşağıdan, küçük gelir.
+        const from = src?.at === at ? src.q : null;
+        const lift = Math.sin(e * Math.PI) * rest.height * 0.1;
+        for (let i = 0; i < 4; i++) {
+          const rx = i === 1 || i === 2 ? rest.width : 0;
+          const ry = i > 1 ? rest.height : 0;
+          q[i * 2] = lerp(from ? from[i * 2]! - rest.x : rest.width * 0.3 + rx * 0.4, rx, e);
+          q[i * 2 + 1] = lerp(from ? from[i * 2 + 1]! - rest.y : window.innerHeight * 0.82 - rest.y + ry * 0.4, ry, e) - lift;
+        }
+        mover.style.transform = warp(rest.width, rest.height, q);
+      }
+      mover.style.opacity = Math.min(1, cur / 0.04).toFixed(3);
       mover.style.visibility = cur < 0.004 ? "hidden" : "visible";
       // Dönüş: sürüklerken eli izler, bırakınca en yakın yüze yaylanır; boştayken hafifçe salınır.
       const k = still ? 1 : 1 - Math.exp(-dt * (r.drag ? 30 : 7));
@@ -66,7 +101,7 @@ export function InviteCard({ lang, flight, live, onLeave }: { lang: Lang; flight
       r.y += (r.ty - r.y) * k;
       const idle = r.drag || still ? 0 : e;
       const rx = r.x + Math.sin(now / 1700) * 2.5 * idle;
-      const ry = r.y + Math.sin(now / 2300) * 5 * idle - (1 - e) * 24;
+      const ry = r.y + Math.sin(now / 2300) * 5 * idle;
       face.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
     };
     const io = new IntersectionObserver(([en]) => {
@@ -122,8 +157,8 @@ export function InviteCard({ lang, flight, live, onLeave }: { lang: Lang; flight
 
   return (
     <div data-card inert={!live} className="flex flex-col items-center gap-5 [@media(max-height:560px)]:flex-row [@media(max-height:560px)]:gap-8">
-      <div ref={slot} className="aspect-[1.54] w-[min(86vw,440px)] lg:w-[clamp(420px,34vw,500px)] shrink-0 [perspective:1400px] [@media(max-height:560px)]:w-[min(44vw,62svh)]">
-        <div ref={fly} className="size-full will-change-transform motion-reduce:visible! motion-reduce:transform-none! motion-reduce:opacity-100!" style={{ opacity: 0, visibility: "hidden" }}>
+      <div ref={slot} className="aspect-[1.54] w-[min(86vw,440px)] lg:w-[clamp(420px,34vw,500px)] shrink-0 [@media(max-height:560px)]:w-[min(44vw,62svh)]">
+        <div ref={fly} className="size-full origin-top-left will-change-transform [perspective:1400px] motion-reduce:visible! motion-reduce:transform-none! motion-reduce:opacity-100!" style={{ opacity: 0, visibility: "hidden" }}>
           <div ref={card} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="relative size-full cursor-grab touch-pan-y select-none [transform-style:preserve-3d] active:cursor-grabbing">
             {/* Ön yüz: telefondaki bandın büyümüş hâli. */}
             <div className={`${faceBox} ${SKIN[kind]} flex flex-col p-[6%]`}>

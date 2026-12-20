@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { MARK_PATH } from "../brand";
-import { clamp01, DEV, devPhase, devTyped, lerp, smooth } from "./beats";
+import { CARD_ASPECT, CARD_HOLD, clamp01, DEV, devPhase, devTyped, lerp, smooth } from "./beats";
 import { paintLaptop, paintLink, paintPhone, paintRadial, type Copy, type Fonts, type PhoneState } from "./paint";
 import { getStory, storyBal, storyOk } from "./story";
 
@@ -73,7 +73,7 @@ const SHOTS: { p: number; pos: [number, number, number]; look: [number, number, 
   { p: DEV.link[0], pos: [0.9, 2.6, 8.4], look: [0.9, 1.0, -0.1], far: 1.75 },
   { p: DEV.link[1], pos: [1.9, 2.1, 7], look: [1.6, 1.15, 0.3], far: 1.5 },
   { p: DEV.pocket + 0.04, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
-  { p: DEV.card[0] + (DEV.card[1] - DEV.card[0]) * 0.3, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
+  { p: DEV.card[0] + (DEV.card[1] - DEV.card[0]) * CARD_HOLD, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
   { p: DEV.card[1], pos: [3.5, 2.5, 8.2], look: [2.5, 6.6, 0], far: 0.95 },
   { p: 1, pos: [3.5, 2.5, 8.2], look: [2.5, 6.6, 0], far: 0.95 },
 ];
@@ -207,17 +207,17 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
   const sparks = Array.from({ length: 14 }, () => new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }))));
   rig.add(linkSprite, ...sparks);
 
-  let shown = { typed: -1, chips: -1, linked: false, state: "idle" as PhoneState, min: -1, bal: -1, first: true };
-  const repaint = (typed: number, chips: number, linked: boolean, state: PhoneState, min: number, bal: number) => {
+  let shown = { typed: -1, chips: -1, linked: false, state: "idle" as PhoneState, min: -1, bal: -1, lifted: false, first: true };
+  const repaint = (typed: number, chips: number, linked: boolean, state: PhoneState, min: number, bal: number, lifted: boolean) => {
     if (shown.first || typed !== shown.typed || chips !== shown.chips || linked !== shown.linked || min !== shown.min) {
       paintLaptop(lap.x, lap.w, lap.h, copy, o.fonts, { typed, chips, linked, min });
       lap.tex.needsUpdate = true;
     }
-    if (shown.first || state !== shown.state || min !== shown.min || bal !== shown.bal) {
-      paintPhone(ph.x, ph.w, ph.h, copy, o.fonts, { state, min, bal });
+    if (shown.first || state !== shown.state || min !== shown.min || bal !== shown.bal || lifted !== shown.lifted) {
+      paintPhone(ph.x, ph.w, ph.h, copy, o.fonts, { state, min, bal, lifted });
       ph.tex.needsUpdate = true;
     }
-    shown = { typed, chips, linked, state, min, bal, first: false };
+    shown = { typed, chips, linked, state, min, bal, lifted, first: false };
   };
   /** Telefonun sonuca tepkisi: açılınca sevinir (cheer), kilitli kalınca başını sallar (nope); 1'den 0'a. */
   let cheer = 0;
@@ -250,7 +250,8 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
       if (state === "open") cheer = 1;
       if (state === "shut") nope = 1;
     }
-    repaint(typed, typing > 0.75 ? 2 : typing > 0.5 ? 1 : 0, phase >= 1, state, st.min, storyBal(st));
+    // Kart telefondan ayrılınca bandın yeri boş kalır: çıkan şey ekrandaki davetiyenin kendisidir.
+    repaint(typed, typing > 0.75 ? 2 : typing > 0.5 ? 1 : 0, phase >= 1, state, st.min, storyBal(st), p > DEV.card[0] + (DEV.card[1] - DEV.card[0]) * 0.03);
     cheer = Math.max(0, cheer - f.dt / 0.7);
     nope = Math.max(0, nope - f.dt / 0.6);
 
@@ -326,25 +327,20 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
     caster.ray.copy(r);
     return caster.intersectObject(phoneBody, false).length > 0;
   };
-  /** Telefondaki davetiye bandının ekrandaki yeri (CSS pikseli); telefon dikilmemişse null. */
+  /** Telefondaki davetiye bandının ekrandaki yeri (CSS pikseli): bandın içine, kartın en boy oranıyla
+      oturan dörtgenin dört köşesi (sol üst, sağ üst, sağ alt, sol alt). Telefon dikilmemişse null. */
   const corner = new THREE.Vector3();
-  const BAND = { x: PHONE.sw / 2 - (28 / PHONE.px[0]) * PHONE.sw, top: PHONE.sh / 2 - (100 / PHONE.px[1]) * PHONE.sh, bottom: PHONE.sh / 2 - (480 / PHONE.px[1]) * PHONE.sh };
+  const BAND = { x: PHONE.sw / 2 - (28 / PHONE.px[0]) * PHONE.sw, y: PHONE.sh / 2 - (290 / PHONE.px[1]) * PHONE.sh };
+  const BAND_H = BAND.x / CARD_ASPECT;
+  const quad: number[] = [];
   function band(camera: THREE.Camera, w: number, h: number) {
     if (!tappable && !carding) return null;
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (const [cx, cy] of [[-BAND.x, BAND.top], [BAND.x, BAND.top], [-BAND.x, BAND.bottom], [BAND.x, BAND.bottom]] as const) {
-      phoneScreen.localToWorld(corner.set(cx, cy, 0)).project(camera);
-      const px = (corner.x * 0.5 + 0.5) * w;
-      const py = (-corner.y * 0.5 + 0.5) * h;
-      x0 = Math.min(x0, px);
-      x1 = Math.max(x1, px);
-      y0 = Math.min(y0, py);
-      y1 = Math.max(y1, py);
-    }
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    [[-BAND.x, BAND.y + BAND_H], [BAND.x, BAND.y + BAND_H], [BAND.x, BAND.y - BAND_H], [-BAND.x, BAND.y - BAND_H]].forEach(([cx, cy], i) => {
+      phoneScreen.localToWorld(corner.set(cx!, cy!, 0)).project(camera);
+      quad[i * 2] = (corner.x * 0.5 + 0.5) * w;
+      quad[i * 2 + 1] = (-corner.y * 0.5 + 0.5) * h;
+    });
+    return quad;
   }
   let carding = false;
 

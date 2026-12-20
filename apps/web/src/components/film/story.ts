@@ -55,5 +55,6 @@ const subscribe = (fn: () => void) => {
 const initial: Story = { min: 100, bal: null, attempt: "idle" };
 export const useStory = () => useSyncExternalStore(subscribe, getStory, () => initial);
 
-/** Filmin sayfaya bildirdiği ekran ölçüleri (CSS pikseli, görünüm alanına göre): telefondaki davetiye bandı. */
-export const filmRects: { band: { x: number; y: number; w: number; h: number } | null } = { band: null };
+/** Filmin sayfaya bildirdiği ekran ölçüleri (CSS pikseli, görünüm alanına göre): telefondaki davetiye
+    bandının içine oturan kart biçimli dörtgenin köşeleri (sol üst, sağ üst, sağ alt, sol alt; x, y). */
+export const filmRects: { band: number[] | null } = { band: null };
