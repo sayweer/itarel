@@ -76,13 +76,51 @@ function fromTour(q: URLSearchParams): { tpl: Template; rule: Draft[][]; note: s
   return { tpl: tpl as Template, rule, note: (q.get("note") ?? "").slice(0, 80) };
 }
 const noSubscribe = () => () => {};
-/** Şablon kartlarının çizgi simgeleri (32 birim): iki kişi, jeton, kum saati, işaretli takvim. */
-const TEMPLATE_ICON: Record<Template, string> = {
-  wallets: "M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 26c0-4.4 3.6-8 8-8s8 3.6 8 8M22 6.5a4 4 0 0 1 0 7.5M24 18.5c2.4 1.3 4 4 4 7.5",
-  holders: "M16 28a12 12 0 1 0 0-24 12 12 0 0 0 0 24zM16 21a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
-  capsule: "M9 4h14M9 28h14M10 4v5c0 3 6 5 6 7s-6 4-6 7v5M22 4v5c0 3-6 5-6 7s6 4 6 7v5",
-  expiring: "M6 8h20v18H6zM6 14h20M11 4v6M21 4v6M12 20l3 3 5-6",
+const SHAPE: Record<Template, string> = {
+  wallets: "anyOf",
+  holders: "balance",
+  capsule: "timeAfter",
+  expiring: "anyOf,timeBefore",
 };
+
+function TemplateArt({ type }: { type: Template }) {
+  return (
+    <svg aria-hidden viewBox="0 0 48 44" fill="currentColor" stroke="var(--black)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      {type === "wallets" && (
+        <g transform="rotate(-10 24 22)">
+          <rect x="5" y="9" width="36" height="27" rx="5" />
+          <path fill="var(--cream)" d="M9 15V9L33 4l2 11Z" />
+          <rect x="5" y="14" width="37" height="24" rx="5" />
+          <path fill="var(--cream)" d="M43 21H33a5 5 0 0 0 0 10h10Z" />
+          <path d="M34 26h1" strokeWidth="3" />
+        </g>
+      )}
+      {type === "holders" && (
+        <g transform="rotate(18 24 22)">
+          <circle cx="21" cy="22" r="17" />
+          <circle cx="26" cy="21" r="17" />
+          <circle cx="26" cy="21" r="12" fill="none" />
+          <path d="m26 12 2.5 6.5L35 21l-6.5 2.5L26 30l-2.5-6.5L17 21l6.5-2.5Z" fill="var(--cream)" />
+        </g>
+      )}
+      {type === "capsule" && (
+        <g transform="rotate(-12 24 22)">
+          <path d="M11 6h26c0 12-10 12-10 16s10 4 10 16H11c0-12 10-12 10-16S11 18 11 6Z" fill="var(--cream)" />
+          <path d="M16 12h16l-8 8Zm-2 23 10-8 10 8Z" stroke="none" />
+          <rect x="8" y="3" width="32" height="5" rx="2.5" />
+          <rect x="8" y="36" width="32" height="5" rx="2.5" />
+        </g>
+      )}
+      {type === "expiring" && (
+        <g transform="rotate(10 24 22)">
+          <rect x="6" y="7" width="36" height="32" rx="5" fill="var(--cream)" />
+          <path d="M6 16v-5q0-4 5-4h26q5 0 5 4v5Z" />
+          <path d="M15 4v6m18-6v6M18 27l4 4 9-9" fill="none" strokeWidth="3.5" />
+        </g>
+      )}
+    </svg>
+  );
+}
 
 type Phase = "idle" | "encrypt" | "sign" | "confirm" | "upload";
 
@@ -102,6 +140,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const formRef = useRef<HTMLFormElement>(null);
   const savedRules = useRef<Partial<Record<Template, Draft[][]>>>({});
   const [checking, setChecking] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const [dragging, setDragging] = useState(false);
   const contentError = error === "empty" || error === "too_big" || error === "blob_failed";
   const doneRef = useRef<HTMLElement>(null);
@@ -407,6 +446,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
     );
   }
 
+  const custom = clauses.length !== 1 || clauses[0]!.map((d) => d.type).join(",") !== SHAPE[preset];
   const busy = phase !== "idle" || connecting || checking;
   const tr = lang === "tr";
   const tab = (k: "text" | "file", label: string) => (
@@ -429,6 +469,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
     <form
       ref={formRef}
       className={styles.workspace}
+      data-tone={custom ? "custom" : preset}
       onChange={() => setError(null)}
       onSubmit={(e) => {
         e.preventDefault();
@@ -439,10 +480,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
         {tr ? "Link oluştur" : "Create a link"}<span className="text-seal-text">.</span>
       </h1>
       <div className={styles.editor}>
-        <fieldset disabled={busy}>
+        <fieldset className={styles.content} disabled={busy}>
           <legend className="sr-only">{t.formWhat}</legend>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className={styles.heading}><span>01</span>{tr ? "İçerik" : "Content"}</h2>
+          <div className={styles.contentBar}>
             <div
               role="tablist"
               aria-label={t.formWhat}
@@ -462,6 +502,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
               {tab("text", t.tabText)}
               {tab("file", t.tabFile)}
             </div>
+            <span className="font-mono text-xs text-ink-3">
+              {kind === "text" ? formatBytes(new TextEncoder().encode(text).length, lang) : file && formatBytes(file.size, lang)}
+            </span>
           </div>
           {kind === "text" ? (
             <div className={styles.message}>
@@ -469,7 +512,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={tr ? "Gizli mesajını buraya yaz…" : "Write your secret message…"}
-                rows={4}
+                rows={3}
                 aria-label={t.tabText}
                 aria-invalid={contentError || undefined}
                 spellCheck={false}
@@ -479,11 +522,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   <rect x="3" y="8" width="14" height="10" rx="3" /><path d="M6 8V6a4 4 0 0 1 8 0v2M10 12v3" />
                 </svg>
                 {tr ? "Cihazında şifrelenir" : "Encrypted on your device"}
-                <span className="ml-auto font-mono">{formatBytes(new TextEncoder().encode(text).length, lang)}</span>
               </div>
             </div>
           ) : (
-            <div className="mt-3">
+            <div className="p-4">
               <input
                 id={`${ids}-file`}
                 type="file"
@@ -538,7 +580,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
         </fieldset>
 
         <div className="mt-5">
-          <label htmlFor={`${ids}-note`} className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold">
+          <label htmlFor={`${ids}-note`} className="flex flex-wrap items-center gap-x-2 text-sm font-bold">
+            <svg aria-hidden width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="10" cy="10" r="8" /><ellipse cx="10" cy="10" rx="3.5" ry="8" /><path d="M2 10h16" />
+            </svg>
             {t.formNote}
             <span className="font-normal text-ink-3">{tr ? "(isteğe bağlı)" : "(optional)"}</span>
             <span className="ml-auto font-mono text-xs font-normal text-ink-3">{new TextEncoder().encode(note).length}/280 B</span>
@@ -560,12 +605,20 @@ export function CreateForm({ lang }: { lang: Lang }) {
             aria-describedby={`${ids}-public`}
             className="field mt-2"
           />
-          <p id={`${ids}-public`} className="mt-2 text-sm text-ink-3">{t.notePlaceholder}.</p>
+          <p id={`${ids}-public`} className="sr-only">{t.notePlaceholder}.</p>
         </div>
 
-        <fieldset className="border-t border-rule-strong pt-6" disabled={busy}>
+        <fieldset disabled={busy}>
           <legend className="sr-only">{t.formWho}</legend>
-          <h2 className={styles.heading}><span>02</span>{t.formWho}?</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={styles.heading}>{t.formWho}?</h2>
+            <button className={styles.advanced} type="button" aria-pressed={advanced} onClick={() => setAdvanced(!advanced)}>
+              <svg aria-hidden width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+              </svg>
+              {tr ? "Gelişmiş" : "Advanced"}
+            </button>
+          </div>
           <div className={styles.templates} role="group" aria-label={t.templatesLabel}>
             {(Object.keys(TEMPLATES) as Template[]).map((k) => {
               const on = preset === k;
@@ -576,15 +629,13 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   aria-pressed={on}
                   onClick={() => selectTemplate(k)}
                 >
-                  <svg viewBox="0 0 32 32" aria-hidden className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={TEMPLATE_ICON[k]} />
-                  </svg>
-                  <span className="block max-w-[11ch]">{t.templates[k].label}</span>
+                  <TemplateArt type={k} />
+                  <span>{k === "expiring" ? (tr ? "Süreli erişim" : "Time limit") : t.templates[k].label}</span>
                 </button>
               );
             })}
           </div>
-          <div className="mt-4 space-y-3">
+          <div className={`${styles.conditions} mt-4 space-y-3`}>
             {clauses.map((clause, ci) => (
               <div key={clause[0]?.id ?? ci}>
                 {ci > 0 && (
@@ -601,6 +652,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
                       lang={lang}
                       d={d}
                       first={di === 0}
+                      advanced={advanced}
+                      custom={custom}
                       invalid={invalid.has(d.id)}
                       onChange={(p) => {
                         if (invalid.has(d.id)) setInvalid((prev) => {
@@ -613,7 +666,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                       onRemove={clauses.length > 1 || clause.length > 1 ? () => removeCond(ci, di) : undefined}
                     />
                   ))}
-                  {clause.length < MAX_CONDS && (
+                  {advanced && clause.length < MAX_CONDS && (
                     <button
                       type="button"
                       onClick={() => addCond(ci)}
@@ -627,14 +680,12 @@ export function CreateForm({ lang }: { lang: Lang }) {
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {clauses.length < MAX_CLAUSES ? (
+            {advanced && clauses.length < MAX_CLAUSES && (
               <Button type="button" variant="quiet" onClick={addClause} className="-ml-3">
                 + {t.addClause}
               </Button>
-            ) : (
-              <span />
             )}
-            <p className="text-sm text-ink-3">{t.creatorAlways}</p>
+            <p className="mt-2 text-sm text-ink-3">{t.creatorAlways}</p>
           </div>
         </fieldset>
       </div>
@@ -645,7 +696,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
           note={note}
           hasContent={kind === "text" ? !!text.trim() : !!file?.size}
           rules={clauses.map((clause) => clause.map((d) => describe(d, lang)))}
-          tone={clauses.length > 1 || clauses[0]!.length > (preset === "expiring" ? 2 : 1) ? "custom" : preset}
+          tone={custom ? "custom" : preset}
         />
         <div className={styles.actions}>
           <Button type="submit" variant="primary" busy={busy} className="h-14 w-full text-base">
@@ -693,6 +744,8 @@ function CondRow({
   lang,
   d,
   first,
+  advanced,
+  custom,
   invalid,
   onChange,
   onRemove,
@@ -700,6 +753,8 @@ function CondRow({
   lang: Lang;
   d: Draft;
   first: boolean;
+  advanced: boolean;
+  custom: boolean;
   invalid: boolean;
   onChange: (p: Partial<Draft>) => void;
   onRemove?: () => void;
@@ -718,38 +773,45 @@ function CondRow({
   };
   return (
     <div className="grid gap-2">
-      <div className="flex items-center gap-2">
-        {!first && <span className="eyebrow w-8 shrink-0 text-center">{t.condAnd}</span>}
-        <select
-          value={d.type}
-          onChange={(e) => onChange({ type: e.target.value as CondType })}
-          className="field flex-1 py-2"
-          aria-label={t.formWho}
-        >
-          {types.map((ty) => (
-            <option key={ty} value={ty}>
-              {t.condTypes[ty]}
-            </option>
-          ))}
-        </select>
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-sm text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger"
-            aria-label={t.removeCond}
+      {advanced ? (
+        <div className="flex items-center gap-2">
+          {!first && <span className="eyebrow w-8 shrink-0 text-center">{t.condAnd}</span>}
+          <select
+            value={d.type}
+            onChange={(e) => onChange({ type: e.target.value as CondType })}
+            className="field flex-1 py-2"
+            aria-label={t.formWho}
           >
-            ✕
-          </button>
-        )}
-      </div>
+            {types.map((ty) => (
+              <option key={ty} value={ty}>
+                {t.condTypes[ty]}
+              </option>
+            ))}
+          </select>
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="grid size-9 shrink-0 place-items-center rounded-full text-sm text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger"
+              aria-label={t.removeCond}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      ) : (custom || d.type === "timeAfter" || d.type === "timeBefore") && (
+        <p className="text-sm font-bold text-ink-2">
+          {!first && <span className="mr-2 text-ink-3">{t.condAnd}</span>}
+          {t.condTypes[d.type]}
+        </p>
+      )}
       {d.type === "anyOf" && (
         <textarea
           value={d.addresses}
           onChange={(e) => onChange({ addresses: e.target.value })}
           placeholder={t.addressesPlaceholder}
           aria-label={t.addressesPlaceholder}
-          rows={3}
+          rows={2}
           className="field font-mono text-sm"
           aria-invalid={inv}
           spellCheck={false}
