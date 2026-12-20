@@ -132,9 +132,29 @@
   --ok-soft: rgb(196 213 245 / 0.14);
 }
 
+/* Siyah zemin: kök değerler. Açık bir zeminin içine konan siyah blok renklerini buradan geri alır. */
 .ground-black {
+  color-scheme: dark;
   --ground: var(--black);
   --dot: var(--black);
+  --ink: #f5f0e8;
+  --ink-2: #cfc9bf;
+  --ink-3: #9d978d;
+  --rule: #24242a;
+  --rule-strong: #323239;
+  --paper-2: #17171a;
+  --paper-3: #202024;
+  --field: #1c1c20;
+  --seal: #d53e0f;
+  --seal-hover: #bc360c;
+  --seal-ink: #ffffff;
+  --seal-text: #f26b3f;
+  --seal-soft: rgb(213 62 15 / 0.16);
+  --ok: #9fb3da;
+  --ok-ink: #c5d1ea;
+  --ok-soft: rgb(159 179 218 / 0.12);
+  --danger: #ff5c7a;
+  --danger-soft: rgb(255 92 122 / 0.12);
 }
 
 /* Zeminin kendisi: düz renk ve kartın nokta dokusu (14 px ızgara). */
@@ -317,38 +337,237 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   animation: rise 700ms var(--ease-out-expo) both;
 }
 
-/* Tur: zemin değişince renkler kayıtlı değişkenler üzerinden yumuşakça akar. */
-.tour {
+/* ───────── Ana sayfa (components/landing.tsx) ───────── */
+
+/* El yazısı etiketler: şema notları ve sütun başlıkları. */
+.hand {
+  font-family: var(--font-caveat), cursive;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* Bölüm başlığı: sayfanın en iri yazısı. */
+.display {
+  font-weight: 800;
+  font-size: clamp(2.5rem, 6.2vw, 5rem);
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+/* Altı çizilerek beliren bağlantı. */
+.link-u {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat;
+  padding-bottom: 3px;
+  transition: background-size 250ms var(--ease-out-quart);
+}
+.link-u:hover,
+.link-u:focus-visible {
+  background-size: 100% 2px;
+}
+
+/* Görünür olunca yerine oturan öğe. */
+.rv {
+  opacity: 0;
+  transform: translateY(22px);
   transition:
-    --ground 700ms var(--ease-out-quart),
-    --dot 700ms var(--ease-out-quart),
-    --ink 500ms var(--ease-out-quart),
-    --ink-2 500ms var(--ease-out-quart),
-    --ink-3 500ms var(--ease-out-quart),
-    --rule 500ms var(--ease-out-quart),
-    --rule-strong 500ms var(--ease-out-quart),
-    --seal 500ms var(--ease-out-quart),
-    --seal-hover 500ms var(--ease-out-quart),
-    --seal-ink 500ms var(--ease-out-quart),
-    --seal-text 500ms var(--ease-out-quart);
+    opacity 700ms var(--ease-out-expo),
+    transform 700ms var(--ease-out-expo);
 }
-/* Alt çubuk içerik kayarken zemini taşır; noktalar onun altında söner. */
-.tour-foot {
-  background: linear-gradient(to top, var(--ground) 62%, transparent);
+.rv.on {
+  opacity: 1;
+  transform: none;
 }
-/* Bölüm girişi: gidiş yönünden kısa bir kayma. --dir: 1 ileri, -1 geri. */
-@keyframes tour-in {
-  from {
-    opacity: 0;
-    transform: translateX(calc(var(--dir, 1) * 32px));
-    filter: blur(6px);
+
+/* Akan şerit: içerik iki kez yazılır, yarısı kadar kayar. */
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+.marquee {
+  animation: marquee 38s linear infinite;
+}
+
+/* Canlı örnekte etkin adımın süre çubuğu. */
+@keyframes flow-bar {
+  from { transform: scaleX(0); }
+}
+.flow-bar {
+  animation: flow-bar linear both;
+}
+
+/* Hikâyenin omurgası: soluk çizgi, üstünde kaydırdıkça dolan turuncu çizgi (--p: 0..1). */
+.story::before,
+.story::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background: var(--rule-strong);
+}
+.story::after {
+  background: var(--seal);
+  transform-origin: top;
+  transform: scaleY(var(--p, 0));
+}
+.chapter {
+  position: relative;
+}
+/* Bölümün omurgadaki düğümü. */
+.chapter::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: -1px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--rule-strong);
+  background: var(--ground);
+  transition:
+    border-color 400ms,
+    background-color 400ms,
+    box-shadow 400ms;
+}
+.chapter.on::before {
+  border-color: var(--seal);
+  background: var(--seal);
+  box-shadow: 0 0 0 6px var(--seal-soft);
+}
+.chapter > * {
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 800ms var(--ease-out-expo),
+    transform 800ms var(--ease-out-expo);
+}
+.chapter > .art {
+  transition-delay: 120ms;
+}
+.chapter.on > * {
+  opacity: 1;
+  transform: none;
+}
+
+/* Şemaların kareli kâğıdı. */
+.grid-paper {
+  background-color: var(--stage);
+  background-image:
+    linear-gradient(var(--rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* El çizimi şemalar: çizgiler sırayla çizilir, yazılar ardından belirir. */
+.sk-line {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 900ms var(--ease-out-quart);
+}
+.sk-line.sk-accent {
+  stroke: var(--seal-text);
+}
+.sk-line.sk-dash {
+  stroke-dasharray: 0.03 0.03;
+  stroke-dashoffset: 0;
+  opacity: 0;
+  transition: opacity 600ms;
+}
+.sk-text {
+  fill: var(--ink);
+  stroke: none;
+  opacity: 0;
+  transition: opacity 500ms;
+}
+.sk-text.sk-accent {
+  fill: var(--seal-text);
+}
+.chapter.on .sk-line {
+  stroke-dashoffset: 0;
+}
+.chapter.on .sk-line.sk-dash {
+  opacity: 0.55;
+}
+.chapter.on .sk-text {
+  opacity: 1;
+}
+.sk g > :nth-child(1) { transition-delay: 200ms; }
+.sk g > :nth-child(2) { transition-delay: 340ms; }
+.sk g > :nth-child(3) { transition-delay: 480ms; }
+.sk g > :nth-child(4) { transition-delay: 620ms; }
+.sk g > :nth-child(5) { transition-delay: 760ms; }
+.sk g > :nth-child(6) { transition-delay: 900ms; }
+.sk g > :nth-child(7) { transition-delay: 1040ms; }
+.sk g > :nth-child(8) { transition-delay: 1180ms; }
+.sk g > :nth-child(9) { transition-delay: 1320ms; }
+.sk g > :nth-child(10) { transition-delay: 1460ms; }
+.sk g > :nth-child(11) { transition-delay: 1600ms; }
+.sk g > :nth-child(n + 12) { transition-delay: 1740ms; }
+
+/* Kaydırırken şema hafifçe süzülür (destekleyen tarayıcılarda). */
+@keyframes drift {
+  from { translate: 0 36px; rotate: -0.8deg; }
+  to { translate: 0 -36px; rotate: 0.8deg; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
+    .chapter > .art {
+      animation: drift linear both;
+      animation-timeline: view();
+    }
   }
 }
-.tour-in {
-  animation: tour-in 600ms var(--ease-out-expo) both;
+
+/* Karşılaştırma: eski yolun üstü kalemle çizilir, yenisinin tiki atılır. */
+.strike {
+  background: linear-gradient(var(--seal), var(--seal)) 0 58% / 0 2px no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-size 700ms var(--ease-out-quart) 150ms;
 }
-.tour-in-late {
-  animation: tour-in 700ms var(--ease-out-expo) 90ms both;
+.vs-row.on .strike {
+  background-size: 100% 2px;
+}
+.tick path {
+  stroke: var(--seal-text);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 450ms var(--ease-out-quart) 600ms;
+}
+.vs-row.on .tick path {
+  stroke-dashoffset: 0;
+}
+.vs-row {
+  opacity: 0.35;
+  transition: opacity 600ms;
+}
+.vs-row.on {
+  opacity: 1;
+}
+
+/* Sert gölgeli kart: açık zeminde basılı etiket gibi durur, üstüne gelince kalkar. */
+.brut {
+  background: #ffffff;
+  color: var(--black);
+  border: 2px solid var(--black);
+  border-radius: 24px;
+  box-shadow: 6px 6px 0 var(--black);
+  transition:
+    transform 150ms var(--ease-out-quart),
+    box-shadow 150ms var(--ease-out-quart);
+}
+.brut:hover,
+.brut:focus-visible {
+  transform: translate(-3px, -3px);
+  box-shadow: 9px 9px 0 var(--orange);
+}
+.brut:active {
+  transform: translate(3px, 3px);
+  box-shadow: 3px 3px 0 var(--black);
 }
 
 /* Fedai arada bir göz kırpar. */
@@ -367,19 +586,17 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
     scroll-behavior: auto;
   }
   .rise,
-  .tour-in,
-  .tour-in-late,
   .blink,
   .live-dot,
-  .stamp-slam {
+  .stamp-slam,
+  .marquee,
+  .flow-bar {
     animation: none;
   }
   *,
   *::before,
   *::after {
     transition-duration: 0ms !important;
-  }
-  .tour {
-    transition: none;
+    transition-delay: 0ms !important;
   }
 }

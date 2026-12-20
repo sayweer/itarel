@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
+import { Caveat, JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
 import { siteUrl } from "@/lib/config";
 import { LANG_COOKIE } from "@/lib/i18n";
 import "./globals.css";
 
 const sans = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin", "latin-ext"], display: "swap" });
 const mono = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin", "latin-ext"], display: "swap" });
+// El yazısı: ana sayfadaki şema notları.
+const hand = Caveat({ variable: "--font-caveat", subsets: ["latin", "latin-ext"], weight: "700", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -27,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${sans.variable} ${mono.variable} h-full antialiased`}
+      className={`${sans.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
