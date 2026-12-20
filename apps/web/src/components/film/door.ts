@@ -8,13 +8,11 @@ import { paintRadial, type Fonts } from "./paint";
 import { getStory, SCENARIO_ACCENT } from "./story";
 
 /*
-  İki avlulu anıtsal sınır suru ve açık geçiş eşiği:
-  - Solda tozlu, yıpranmış dış avlu ve kayaç sınır babaları; V-huni taş duvarlarla daralan tek sıra
-  - 3 katmanlı taş sur (koyu kaide, kumtaşı gövde, güneşli kireçtaşı taç) ve payandalar
-  - Metal kutu kapı yerine iki burç pilonu, tepelerinde kural renginde ışık kristalleri ve açık ışık eşiği
-  - Sağda ferah, mermer, çam/selvi ve zeytin bahçeli, turkuaz havuzlu, taş fenerli ve altın ışık zerreli iç avlu
-  - Sınırda mızraklı tek itarel fedaisi:
-    şartı sağlamayan kaçak sağ avluya atılırsa mızrağıyla üzerine koşup yakalar!
+  Ege Alacakaranlığı — Asimetrik anıtsal sınır suru, nokta atışı mızrak ve Akdeniz-klasik iç avlu:
+  - Uzak (kuzey, z < 0) duvarlar tam boy anıtsal ve mazgallı; yakın (güney, z > 0) duvarlar alçak kesitli parapet -> karakterler %100 görünür
+  - İki burç pilonu (kuzey yüksek kule, güney alçak kaide) + kural rengi kristaller ve açık ışık eşiği
+  - Sağ iç avluda klasik sütunlu pergola, iki katlı mermer çeşme ve su damlacıkları, turkuaz havuz, selviler, çiçek açmış begonvil/akasya, banklar, taş fenerler ve ateşböcekleri
+  - Sınırda mızraklı tek itarel fedaisi: gerçek vektör->kuaterniyon hizalama ile mızrağın sivri çelik ucu hedefe saplanır
 */
 const PARTS = MARK_PATH.split(/(?=M)/);
 const svg = new SVGLoader();
@@ -29,21 +27,25 @@ function markGeo(d: string, depth: number, bevel: number, seg: number) {
 const BIG = 1.85 / 242;
 const POST = new THREE.Vector3(2.65, 0, -1.08);
 const HOVER = 1.5;
-const ELEV = 0.54;
-const PLAZA = { wide: { w: 14.4, h: 5.2, x: 0.75, z: -0.1 }, narrow: { w: 11.4, h: 5.2, x: 1.45, z: -0.05 } };
+const ELEV = 0.62;
+const PLAZA = { wide: { w: 14.4, h: 5.2, x: 0.75, z: -0.55 }, narrow: { w: 11.4, h: 5.2, x: 1.45, z: -0.05 } };
 const ACT_ANGLE = 1.82;
 const ACT_YAW = Math.PI / 2 - ACT_ANGLE;
 const ORANGE = 0xd53e0f;
 const PALETTE = ["#f5f0e8", "#b8a4ff", "#ffc83d", "#ff8fb8", "#7c97ff"];
 
-const SKY_GROUND_DAY = new THREE.Color(0xc2cdc6);
+const SKY_GROUND_DAY = new THREE.Color(0x26324a);
 const SKY_GROUND_DARK = new THREE.Color(0x1a0d07);
-const SKY_TOP_DAY = new THREE.Color(0xf6faf8);
+const SKY_TOP_DAY = new THREE.Color(0x6f8ec4);
 const SKY_TOP_DARK = new THREE.Color(0xc9d2ff);
-const KEY_DAY = new THREE.Color(0xfff7ea);
+const KEY_DAY = new THREE.Color(0xffe4bc);
 const KEY_DARK = new THREE.Color(0xfff1e0);
-const RIM_DAY = new THREE.Color(0xb8d4cf);
+const RIM_DAY = new THREE.Color(0x7aa4e8);
 const RIM_DARK = new THREE.Color(0x9fb3ff);
+
+const UP_VEC = new THREE.Vector3(0, 1, 0);
+const REST_SPEAR_POS = new THREE.Vector3(0.88, -0.05, 0.25);
+const REST_SPEAR_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, 0, -0.18));
 
 function radialTexture(color: string) {
   const c = document.createElement("canvas");
@@ -92,37 +94,40 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     return x;
   };
 
-  // ── Işık ──
-  const key = new THREE.DirectionalLight(KEY_DAY.getHex(), 1.85);
+  // ── Işık (Ege Alacakaranlığı: sıcak altın ana ışık, serin alacakaranlık kenar ışığı, sığınak sıcaklığı) ──
+  const key = new THREE.DirectionalLight(KEY_DAY.getHex(), 1.95);
   key.position.set(-4, 12, 9);
-  const rim = new THREE.DirectionalLight(RIM_DAY.getHex(), 0.78);
-  rim.position.set(8, 6, -5);
+  const rim = new THREE.DirectionalLight(RIM_DAY.getHex(), 1.05);
+  rim.position.set(-7, 7, -8);
   const doorLight = new THREE.PointLight(0xff9b52, 4, 12, 1.8);
   doorLight.position.set(BORDER_X + 0.5, 2.0, 0);
-  const sky = new THREE.HemisphereLight(SKY_TOP_DAY.getHex(), SKY_GROUND_DAY.getHex(), 0.85);
-  group.add(key, rim, doorLight, sky);
+  const sanctuaryLight = new THREE.PointLight(0xffba63, 5.5, 15, 1.6);
+  sanctuaryLight.position.set(5.5, 2.4, -0.8);
+  const sky = new THREE.HemisphereLight(SKY_TOP_DAY.getHex(), SKY_GROUND_DAY.getHex(), 0.92);
+  group.add(key, rim, doorLight, sanctuaryLight, sky);
 
-  // ── Anıtsal Sınır Suru, Açık Eşik Pilonları ve Sağ İç Avlu Vahası ──
+  // ── Asimetrik Anıtsal Sınır Suru (kuzey tam boy + mazgal, güney alçak kesitli parapet -> %100 görünürlük) ──
   const archGroup = new THREE.Group();
-  const plinthMat = keep(new THREE.MeshStandardMaterial({ color: 0x6f6458, roughness: 0.94, metalness: 0.02 }));
-  const stoneMat = keep(new THREE.MeshStandardMaterial({ color: 0xb6a48c, roughness: 0.88, metalness: 0.02 }));
-  const capMat = keep(new THREE.MeshStandardMaterial({ color: 0xd8ccb8, roughness: 0.8, metalness: 0.01 }));
-  const bollardMat = keep(new THREE.MeshStandardMaterial({ color: 0x5c5853, roughness: 0.95, metalness: 0.04 }));
-  const slateMat = keep(new THREE.MeshStandardMaterial({ color: 0x2d3036, roughness: 0.65, metalness: 0.25 }));
+  const plinthMat = keep(new THREE.MeshStandardMaterial({ color: 0x3e3b3f, roughness: 0.94, metalness: 0.04 }));
+  const stoneMat = keep(new THREE.MeshStandardMaterial({ color: 0xb39f84, roughness: 0.88, metalness: 0.02 }));
+  const capMat = keep(new THREE.MeshStandardMaterial({ color: 0xd9cbb5, roughness: 0.8, metalness: 0.01 }));
+  const bollardMat = keep(new THREE.MeshStandardMaterial({ color: 0x464a54, roughness: 0.94, metalness: 0.05 }));
+  const slateMat = keep(new THREE.MeshStandardMaterial({ color: 0x262b36, roughness: 0.62, metalness: 0.3 }));
+  const goldTrimMat = keep(new THREE.MeshStandardMaterial({ color: 0xc89d4c, roughness: 0.36, metalness: 0.65 }));
 
   const addWall = (x: number, z: number, len: number, thick: number, height: number, yaw = 0) => {
     const wall = new THREE.Group();
     wall.position.set(x, 0, z);
     wall.rotation.y = yaw;
 
-    const plinthH = 0.16;
+    const plinthH = Math.min(0.16, height * 0.25);
     const plinth = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.06, plinthH, thick + 0.1)), plinthMat);
     plinth.position.y = plinthH / 2;
 
     const body = new THREE.Mesh(keep(new THREE.BoxGeometry(len, height, thick)), stoneMat);
     body.position.y = height / 2;
 
-    const capH = 0.09;
+    const capH = 0.08;
     const cap = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.08, capH, thick + 0.08)), capMat);
     cap.position.y = height + capH / 2;
 
@@ -130,35 +135,78 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     archGroup.add(wall);
   };
 
-  // Ana sınır suru (x = 1.65) — üstte başlığın arkasını ferah bırakmak için z = ±0.92 .. ±4.2 arasında
-  const surLen = 3.28;
-  addWall(BORDER_X, -2.56, 0.58, surLen, 0.96);
-  addWall(BORDER_X, 2.56, 0.58, surLen, 0.96);
+  const addLowCurb = (x: number, z: number, len: number, thick: number, yaw = 0, posts = 3) => {
+    const curb = new THREE.Group();
+    curb.position.set(x, 0, z);
+    curb.rotation.y = yaw;
 
-  // Sur boyunca oyma payandalar (z = ±2.1, ±3.6)
-  for (const bz of [-3.6, -2.1, 2.1, 3.6]) {
-    const bPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.94, 0.18, 0.44)), plinthMat);
-    bPlinth.position.set(BORDER_X, 0.09, bz);
-    const bBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.84, 1.0, 0.34)), stoneMat);
-    bBody.position.set(BORDER_X, 0.5, bz);
-    const bCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.92, 0.09, 0.42)), capMat);
-    bCap.position.set(BORDER_X, 1.045, bz);
+    const plinth = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.04, 0.08, thick + 0.08)), plinthMat);
+    plinth.position.y = 0.04;
+    const body = new THREE.Mesh(keep(new THREE.BoxGeometry(len, 0.16, thick)), stoneMat);
+    body.position.y = 0.16;
+    const cap = new THREE.Mesh(keep(new THREE.BoxGeometry(len + 0.06, 0.05, thick + 0.06)), capMat);
+    cap.position.y = 0.265;
+    curb.add(plinth, body, cap);
+
+    // Alçak taş babalar (görüşü kesmeden mimari sınır verir)
+    const postGeo = keep(new THREE.BoxGeometry(0.22, 0.34, thick + 0.06));
+    const postCapGeo = keep(new THREE.BoxGeometry(0.28, 0.05, thick + 0.1));
+    for (let i = 0; i < posts; i++) {
+      const px = -len / 2 + 0.16 + (i / Math.max(1, posts - 1)) * (len - 0.32);
+      const p = new THREE.Mesh(postGeo, stoneMat);
+      p.position.set(px, 0.17, 0);
+      const pc = new THREE.Mesh(postCapGeo, capMat);
+      pc.position.set(px, 0.365, 0);
+      curb.add(p, pc);
+    }
+    archGroup.add(curb);
+  };
+
+  // Kuzey (uzak, z < 0) ana sınır suru — tam boy anıtsal, payandalı ve mazgallı
+  addWall(BORDER_X, -2.695, 0.62, 3.31, 1.16);
+  for (const bz of [-3.55, -2.25]) {
+    const bPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.98, 0.2, 0.44)), plinthMat);
+    bPlinth.position.set(BORDER_X, 0.1, bz);
+    const bBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.88, 1.2, 0.34)), stoneMat);
+    bBody.position.set(BORDER_X, 0.6, bz);
+    const bCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.96, 0.09, 0.42)), capMat);
+    bCap.position.set(BORDER_X, 1.245, bz);
     archGroup.add(bPlinth, bBody, bCap);
   }
+  const merlonGeo = keep(new THREE.BoxGeometry(0.36, 0.2, 0.34));
+  const merlonCapGeo = keep(new THREE.BoxGeometry(0.4, 0.05, 0.38));
+  for (const mz of [-4.15, -3.65, -3.0, -2.35, -1.7]) {
+    const m = new THREE.Mesh(merlonGeo, stoneMat);
+    m.position.set(BORDER_X, 1.34, mz);
+    const mc = new THREE.Mesh(merlonCapGeo, capMat);
+    mc.position.set(BORDER_X, 1.465, mz);
+    archGroup.add(m, mc);
+  }
 
-  // Tek sıra dar koridor duvarları (-1.15 -> 1.38)
-  const corrLen = 2.54;
+  // Güney (yakın, z > 0) ana sınır suru — basamaklı alçak bağlantı + dış sur (karakterlerin önünü asla kapatmaz)
+  addWall(BORDER_X, 1.735, 0.54, 0.63, 0.46);
+  addWall(BORDER_X, 3.2, 0.58, 2.3, 0.76);
+  const sBPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.9, 0.16, 0.42)), plinthMat);
+  sBPlinth.position.set(BORDER_X, 0.08, 3.35);
+  const sBBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.8, 0.8, 0.34)), stoneMat);
+  sBBody.position.set(BORDER_X, 0.4, 3.35);
+  const sBCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.88, 0.08, 0.4)), capMat);
+  sBCap.position.set(BORDER_X, 0.84, 3.35);
+  archGroup.add(sBPlinth, sBBody, sBCap);
+
+  // Kuzey koridor ve V-huni duvarları (tam boy, karakterlerin arkasında güçlü çerçeve)
+  const corrLen = 2.43;
   const corrMidX = -1.15 + corrLen / 2;
-  addWall(corrMidX, -0.78, corrLen, 0.28, 0.78);
-  addWall(corrMidX, 0.78, corrLen, 0.28, 0.78);
-
-  // Açılı V-huni duvarları (-4.40, ±2.86) -> (-1.15, ±0.78)
+  addWall(corrMidX, -0.82, corrLen, 0.28, 0.86);
   const funDx = 3.25;
-  const funDz = 2.08;
+  const funDz = 2.04;
   const funLen = Math.hypot(funDx, funDz);
   const funYaw = Math.atan2(funDz, funDx);
-  addWall(-2.775, -1.82, funLen, 0.3, 0.78, -funYaw);
-  addWall(-2.775, 1.82, funLen, 0.3, 0.78, funYaw);
+  addWall(-2.775, -1.84, funLen, 0.3, 0.86, -funYaw);
+
+  // Güney koridor ve V-huni duvarları (alçak kesitli parapet -> %100 baş-ayak görünürlük)
+  addLowCurb(0.05, 0.84, 2.4, 0.26, 0, 3);
+  addLowCurb(-2.775, 1.85, funLen, 0.26, funYaw, 4);
 
   // Sol dış avlu kontrastı: iki yıpranmış koyu taş sınır babası
   const bollardBodyGeo = keep(new THREE.CylinderGeometry(0.14, 0.19, 0.54, 7));
@@ -171,48 +219,62 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     archGroup.add(b, bc);
   }
 
-  // Açık mimari geçiş pilonları (z = ±0.92) + tepelerinde yüzen kural kristalleri
+  // Asimetrik geçiş pilonları: kuzey yüksek burç kulesi + güney alçak kaide, tepelerinde kural rengi kristaller
   const beaconMat = keep(
     new THREE.MeshStandardMaterial({
       color: SCENARIO_ACCENT.holders,
       emissive: SCENARIO_ACCENT.holders,
-      emissiveIntensity: 1.25,
-      roughness: 0.22,
-      metalness: 0.15,
+      emissiveIntensity: 1.45,
+      roughness: 0.2,
+      metalness: 0.18,
     }),
   );
-  const crystals: THREE.Mesh[] = [];
   const crystalGeo = keep(new THREE.OctahedronGeometry(0.17, 0));
-  for (const pz of [-0.92, 0.92]) {
-    const pyPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.92, 0.18, 0.86)), plinthMat);
-    pyPlinth.position.set(BORDER_X, 0.09, pz);
-    const pyBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.78, 1.48, 0.72)), stoneMat);
-    pyBody.position.set(BORDER_X, 0.74, pz);
-    const pyFrieze = new THREE.Mesh(keep(new THREE.BoxGeometry(0.84, 0.08, 0.78)), plinthMat);
-    pyFrieze.position.set(BORDER_X, 1.42, pz);
-    const pyCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.9, 0.11, 0.84)), capMat);
-    pyCap.position.set(BORDER_X, 1.515, pz);
-    const pyPedestal = new THREE.Mesh(keep(new THREE.BoxGeometry(0.42, 0.08, 0.42)), slateMat);
-    pyPedestal.position.set(BORDER_X, 1.61, pz);
+  const crystals: { mesh: THREE.Mesh; baseY: number }[] = [];
 
-    const crystal = new THREE.Mesh(crystalGeo, beaconMat);
-    crystal.scale.set(0.85, 1.38, 0.85);
-    crystal.position.set(BORDER_X, 1.94, pz);
-    crystals.push(crystal);
-    archGroup.add(pyPlinth, pyBody, pyFrieze, pyCap, pyPedestal, crystal);
-  }
+  // Kuzey burç kulesi (z = -1.04)
+  const npPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.98, 0.2, 0.9)), plinthMat);
+  npPlinth.position.set(BORDER_X, 0.1, -1.04);
+  const npBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.86, 1.62, 0.78)), stoneMat);
+  npBody.position.set(BORDER_X, 0.81, -1.04);
+  const npBand = new THREE.Mesh(keep(new THREE.BoxGeometry(0.9, 0.07, 0.82)), goldTrimMat);
+  npBand.position.set(BORDER_X, 1.46, -1.04);
+  const npCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.98, 0.12, 0.9)), capMat);
+  npCap.position.set(BORDER_X, 1.66, -1.04);
+  const npPed = new THREE.Mesh(keep(new THREE.BoxGeometry(0.44, 0.08, 0.44)), slateMat);
+  npPed.position.set(BORDER_X, 1.76, -1.04);
+  const nCrystal = new THREE.Mesh(crystalGeo, beaconMat);
+  nCrystal.scale.set(0.88, 1.42, 0.88);
+  nCrystal.position.set(BORDER_X, 2.04, -1.04);
+  crystals.push({ mesh: nCrystal, baseY: 2.04 });
+  archGroup.add(npPlinth, npBody, npBand, npCap, npPed, nCrystal);
 
-  // Açık eşik: zeminde arduvaz eşik + ince tarayıcı ışık şeridi + saydam dikey ışık perdesi
-  const sill = new THREE.Mesh(keep(new THREE.BoxGeometry(0.44, 0.03, 1.34)), slateMat);
+  // Güney alçak kaide (z = +1.08) — denetim noktasındaki karakterin önünü asla kapatmaz
+  const spPlinth = new THREE.Mesh(keep(new THREE.BoxGeometry(0.8, 0.12, 0.76)), plinthMat);
+  spPlinth.position.set(BORDER_X, 0.06, 1.08);
+  const spBody = new THREE.Mesh(keep(new THREE.BoxGeometry(0.72, 0.42, 0.68)), stoneMat);
+  spBody.position.set(BORDER_X, 0.21, 1.08);
+  const spCap = new THREE.Mesh(keep(new THREE.BoxGeometry(0.8, 0.07, 0.76)), capMat);
+  spCap.position.set(BORDER_X, 0.455, 1.08);
+  const spPed = new THREE.Mesh(keep(new THREE.BoxGeometry(0.36, 0.05, 0.36)), slateMat);
+  spPed.position.set(BORDER_X, 0.515, 1.08);
+  const sCrystal = new THREE.Mesh(crystalGeo, beaconMat);
+  sCrystal.scale.set(0.68, 1.08, 0.68);
+  sCrystal.position.set(BORDER_X, 0.76, 1.08);
+  crystals.push({ mesh: sCrystal, baseY: 0.76 });
+  archGroup.add(spPlinth, spBody, spCap, spPed, sCrystal);
+
+  // Açık eşik: arduvaz eşik + ince ışık şeridi + saydam dikey ışık perdesi
+  const sill = new THREE.Mesh(keep(new THREE.BoxGeometry(0.46, 0.03, 1.44)), slateMat);
   sill.position.set(BORDER_X, 0.015, 0);
   const thresholdBeamMat = keep(
     new THREE.MeshBasicMaterial({
       color: SCENARIO_ACCENT.holders,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.96,
     }),
   );
-  const thresholdBeam = new THREE.Mesh(keep(new THREE.BoxGeometry(0.085, 0.015, 1.24)), thresholdBeamMat);
+  const thresholdBeam = new THREE.Mesh(keep(new THREE.BoxGeometry(0.085, 0.015, 1.38)), thresholdBeamMat);
   thresholdBeam.position.set(BORDER_X, 0.036, 0);
 
   const curtainMat = keep(
@@ -222,14 +284,14 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       side: THREE.DoubleSide,
       uniforms: {
         uColor: { value: new THREE.Color(SCENARIO_ACCENT.holders) },
-        uOpacity: { value: 0.18 },
+        uOpacity: { value: 0.2 },
         uTime: { value: 0 },
       },
       vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor; uniform float uOpacity; uniform float uTime; varying vec2 vUv;
         void main(){
-          float vert = (1.0 - smoothstep(0.0, 0.95, vUv.y)) * smoothstep(0.0, 0.06, vUv.y);
+          float vert = (1.0 - smoothstep(0.0, 0.94, vUv.y)) * smoothstep(0.0, 0.06, vUv.y);
           float side = smoothstep(0.0, 0.08, vUv.x) * smoothstep(0.0, 0.08, 1.0 - vUv.x);
           float scan = 0.72 + 0.28 * sin(vUv.y * 22.0 - uTime * 3.8);
           float a = vert * side * uOpacity * scan;
@@ -238,73 +300,137 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
         }`,
     }),
   );
-  const curtain = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.18, 1.32).rotateY(Math.PI / 2)), curtainMat);
-  curtain.position.set(BORDER_X, 0.68, 0);
+  const curtain = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.36, 1.28).rotateY(Math.PI / 2)), curtainMat);
+  curtain.position.set(BORDER_X, 0.66, 0);
   archGroup.add(sill, thresholdBeam, curtain);
 
-  // ── Sağ İç Avlu Vahası: Güneşli Mermer Çiçeklikler, Selviler, Zeytin Çalıları, Turkuaz Havuz, Fenerler ──
-  const marbleCurbMat = keep(new THREE.MeshStandardMaterial({ color: 0xece3d3, roughness: 0.78, metalness: 0.02 }));
-  const turfMat = keep(new THREE.MeshStandardMaterial({ color: 0x4d7d49, roughness: 0.92, metalness: 0 }));
+  // ── Sağ İç Avlu: Akdeniz-Klasik Sığınak (Sütunlu Pergola, İki Katlı Çeşme, Çiçeklikler, Banklar, Fenerler) ──
+  const marbleCurbMat = keep(new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.74, metalness: 0.02 }));
+  const marbleLightMat = keep(new THREE.MeshStandardMaterial({ color: 0xf5ede0, roughness: 0.68, metalness: 0.02 }));
+  const turfMat = keep(new THREE.MeshStandardMaterial({ color: 0x3b6e44, roughness: 0.92, metalness: 0 }));
   const trunkMat = keep(new THREE.MeshStandardMaterial({ color: 0x5c432e, roughness: 0.92, metalness: 0 }));
-  const cypressDarkMat = keep(new THREE.MeshStandardMaterial({ color: 0x2f5a38, roughness: 0.86, metalness: 0 }));
-  const cypressLightMat = keep(new THREE.MeshStandardMaterial({ color: 0x3f6f44, roughness: 0.84, metalness: 0 }));
-  const shrubDarkMat = keep(new THREE.MeshStandardMaterial({ color: 0x4b7c47, roughness: 0.88, metalness: 0 }));
-  const shrubLightMat = keep(new THREE.MeshStandardMaterial({ color: 0x5e8e52, roughness: 0.86, metalness: 0 }));
+  const cypressDarkMat = keep(new THREE.MeshStandardMaterial({ color: 0x25543a, roughness: 0.86, metalness: 0 }));
+  const cypressLightMat = keep(new THREE.MeshStandardMaterial({ color: 0x346d4c, roughness: 0.84, metalness: 0 }));
+  const shrubDarkMat = keep(new THREE.MeshStandardMaterial({ color: 0x3e7048, roughness: 0.88, metalness: 0 }));
+  const shrubLightMat = keep(new THREE.MeshStandardMaterial({ color: 0x528859, roughness: 0.86, metalness: 0 }));
+  const blossomMats = [
+    keep(new THREE.MeshStandardMaterial({ color: 0xe86a52, roughness: 0.72, metalness: 0 })),
+    keep(new THREE.MeshStandardMaterial({ color: 0xf2b34c, roughness: 0.72, metalness: 0 })),
+    keep(new THREE.MeshStandardMaterial({ color: 0xf08ca4, roughness: 0.72, metalness: 0 })),
+  ];
 
+  // Klasik sütunlu pergola (z = -3.45, x = 3.6..7.8, toplam yükseklik ≤ 1.92)
+  const stylobate = new THREE.Mesh(keep(new THREE.BoxGeometry(4.8, 0.18, 0.72)), marbleCurbMat);
+  stylobate.position.set(5.7, 0.09, -3.45);
+  const colShaftGeo = keep(new THREE.CylinderGeometry(0.105, 0.125, 1.36, 12));
+  const colBaseGeo = keep(new THREE.CylinderGeometry(0.16, 0.175, 0.08, 12));
+  const colCapGeo = keep(new THREE.BoxGeometry(0.32, 0.09, 0.32));
+  archGroup.add(stylobate);
+  for (let i = 0; i < 5; i++) {
+    const cx = 3.6 + i * 1.05;
+    const base = new THREE.Mesh(colBaseGeo, marbleLightMat);
+    base.position.set(cx, 0.22, -3.45);
+    const shaft = new THREE.Mesh(colShaftGeo, marbleLightMat);
+    shaft.position.set(cx, 0.94, -3.45);
+    const colCap = new THREE.Mesh(colCapGeo, goldTrimMat);
+    colCap.position.set(cx, 1.66, -3.45);
+    archGroup.add(base, shaft, colCap);
+  }
+  const architrave = new THREE.Mesh(keep(new THREE.BoxGeometry(4.92, 0.14, 0.42)), marbleLightMat);
+  architrave.position.set(5.7, 1.775, -3.45);
+  const pergolaSlatGeo = keep(new THREE.BoxGeometry(0.14, 0.065, 0.76));
+  for (let i = 0; i < 9; i++) {
+    const slat = new THREE.Mesh(pergolaSlatGeo, goldTrimMat);
+    slat.position.set(3.55 + i * 0.538, 1.88, -3.45);
+    archGroup.add(slat);
+  }
+  archGroup.add(architrave);
+
+  // Botanik mermer çiçeklikler
   const addPlanter = (x: number, z: number, w: number, d: number) => {
     const curb = new THREE.Mesh(keep(new THREE.BoxGeometry(w, 0.2, d)), marbleCurbMat);
     curb.position.set(x, 0.1, z);
-    const turf = new THREE.Mesh(keep(new THREE.BoxGeometry(w - 0.22, 0.04, d - 0.22)), turfMat);
+    const turf = new THREE.Mesh(keep(new THREE.BoxGeometry(w - 0.2, 0.04, d - 0.2)), turfMat);
     turf.position.set(x, 0.21, z);
     archGroup.add(curb, turf);
   };
-  addPlanter(5.4, -2.85, 3.9, 1.05);
-  addPlanter(5.6, 2.85, 4.2, 1.05);
+  addPlanter(5.4, -2.82, 4.4, 0.64);
+  addPlanter(5.6, 2.88, 4.8, 0.96);
 
   const addCypress = (x: number, z: number, s = 1) => {
     const tree = new THREE.Group();
     tree.position.set(x, 0.22, z);
     tree.scale.setScalar(s);
-    const trunk = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.055, 0.08, 0.48, 7)), trunkMat);
-    trunk.position.y = 0.24;
-    const t1 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.32, 0.92, 8)), cypressDarkMat);
-    t1.position.y = 0.78;
-    const t2 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.25, 0.86, 8)), cypressLightMat);
-    t2.position.y = 1.24;
-    const t3 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.16, 0.68, 8)), cypressLightMat);
-    t3.position.y = 1.66;
+    const trunk = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.05, 0.075, 0.42, 7)), trunkMat);
+    trunk.position.y = 0.21;
+    const t1 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.28, 0.82, 8)), cypressDarkMat);
+    t1.position.y = 0.7;
+    const t2 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.22, 0.74, 8)), cypressLightMat);
+    t2.position.y = 1.1;
+    const t3 = new THREE.Mesh(keep(new THREE.ConeGeometry(0.14, 0.58, 8)), cypressLightMat);
+    t3.position.y = 1.46;
     tree.add(trunk, t1, t2, t3);
     archGroup.add(tree);
   };
-  addCypress(4.15, -2.9, 0.96);
-  addCypress(5.55, -2.88, 1.12);
-  addCypress(6.85, -2.85, 0.92);
-  addCypress(4.45, 2.88, 0.94);
-  addCypress(6.55, 2.85, 1.06);
+  addCypress(3.75, -2.82, 0.94);
+  addCypress(5.05, -2.82, 1.06);
+  addCypress(6.35, -2.82, 0.96);
+  addCypress(7.25, -2.82, 0.88);
+  addCypress(4.35, 2.88, 0.9);
+  addCypress(6.85, 2.88, 1.02);
 
-  const shrubGeo = keep(new THREE.IcosahedronGeometry(0.26, 1));
+  const shrubGeo = keep(new THREE.IcosahedronGeometry(0.25, 1));
   const shrubs: [number, number, number, boolean][] = [
-    [3.82, -2.72, 0.95, true],
-    [4.85, -2.76, 1.15, false],
-    [6.18, -2.82, 0.98, true],
-    [7.05, -2.7, 0.82, false],
-    [3.92, 2.74, 1.0, false],
-    [5.48, 2.8, 1.18, true],
-    [7.15, 2.78, 0.9, false],
+    [3.35, -2.76, 0.85, true],
+    [4.42, -2.8, 1.05, false],
+    [5.72, -2.8, 0.96, true],
+    [6.85, -2.82, 0.84, false],
+    [7.48, -2.76, 0.78, true],
+    [3.68, 2.82, 0.96, false],
+    [4.95, 2.88, 1.12, true],
+    [5.72, 2.82, 0.9, false],
+    [6.28, 2.9, 1.04, true],
+    [7.48, 2.84, 0.88, false],
   ];
   for (const [sx, sz, ss, alt] of shrubs) {
     const sh = new THREE.Mesh(shrubGeo, alt ? shrubLightMat : shrubDarkMat);
-    sh.position.set(sx, 0.22 + 0.14 * ss, sz);
-    sh.scale.set(1.15 * ss, 0.78 * ss, 1.05 * ss);
+    sh.position.set(sx, 0.22 + 0.13 * ss, sz);
+    sh.scale.set(1.12 * ss, 0.76 * ss, 1.02 * ss);
     archGroup.add(sh);
   }
 
-  // Yükseltilmiş turkuaz-zümrüt yansımalı süs havuzu (bright marble coping)
-  const poolX = 5.1;
-  const poolZ = -1.68;
-  const poolCopingMat = keep(new THREE.MeshStandardMaterial({ color: 0xf1e9db, roughness: 0.72, metalness: 0.02 }));
-  const poolBorder = new THREE.Mesh(keep(new THREE.BoxGeometry(3.34, 0.16, 1.02)), poolCopingMat);
+  // 14 begonvil ve altın akasya çiçek demeti (yeşilliklerde ve sütun diplerinde)
+  const blossomGeo = keep(new THREE.DodecahedronGeometry(0.11, 0));
+  const blossoms: [number, number, number, number, number][] = [
+    [3.36, 0.44, -2.72, 0, 1.0],
+    [4.44, 0.46, -2.74, 1, 1.12],
+    [5.75, 0.45, -2.72, 2, 0.95],
+    [6.82, 0.43, -2.75, 0, 0.98],
+    [7.45, 0.42, -2.7, 1, 0.88],
+    [3.6, 0.42, -3.2, 2, 0.92],
+    [7.8, 0.42, -3.2, 0, 0.96],
+    [3.72, 0.44, 2.74, 0, 1.08],
+    [4.88, 0.47, 2.78, 1, 1.14],
+    [5.12, 0.4, 2.96, 2, 0.86],
+    [5.76, 0.43, 2.72, 0, 0.94],
+    [6.24, 0.46, 2.8, 1, 1.05],
+    [7.42, 0.44, 2.76, 2, 0.92],
+    [4.62, 0.38, -2.9, 2, 0.82],
+  ];
+  for (const [bx, by, bz, mIdx, bs] of blossoms) {
+    const bl = new THREE.Mesh(blossomGeo, blossomMats[mIdx]!);
+    bl.position.set(bx, by, bz);
+    bl.scale.setScalar(bs);
+    archGroup.add(bl);
+  }
+
+  // İki katlı mermer çeşme ve altın şeritli turkuaz-gök yansımalı havuz (x = 5.3, z = -1.72)
+  const poolX = 5.3;
+  const poolZ = -1.72;
+  const poolBorder = new THREE.Mesh(keep(new THREE.BoxGeometry(3.38, 0.16, 1.04)), marbleLightMat);
   poolBorder.position.set(poolX, 0.08, poolZ);
+  const poolTrim = new THREE.Mesh(keep(new THREE.BoxGeometry(3.12, 0.025, 0.78)), goldTrimMat);
+  poolTrim.position.set(poolX, 0.164, poolZ);
   const waterMat = keep(
     new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 } },
@@ -312,16 +438,18 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       fragmentShader: /* glsl */ `
         uniform float uTime; varying vec2 vUv;
         void main(){
-          float r1 = sin(vUv.x * 26.0 + uTime * 1.4) * cos(vUv.y * 14.0 - uTime * 1.1);
-          float r2 = sin((vUv.x + vUv.y) * 19.0 - uTime * 0.95);
-          float sh = (r1 + r2) * 0.5;
-          vec3 deep = vec3(0.14, 0.45, 0.48);
-          vec3 bright = vec3(0.46, 0.78, 0.78);
-          vec3 col = mix(deep, bright, smoothstep(-0.55, 0.9, sh) * 0.62 + 0.16);
-          float spark = pow(max(0.0, sin(vUv.x * 52.0 - uTime * 1.8) * cos(vUv.y * 28.0 + uTime * 1.4)), 14.0);
-          col += vec3(0.95, 0.86, 0.55) * spark * 0.42;
-          float rim = smoothstep(0.0, 0.12, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
-          col *= mix(0.72, 1.0, rim);
+          float r1 = sin(vUv.x * 28.0 + uTime * 1.6) * cos(vUv.y * 15.0 - uTime * 1.2);
+          float r2 = sin((vUv.x + vUv.y) * 21.0 - uTime * 1.05);
+          float caustic = smoothstep(-0.45, 0.92, (r1 + r2) * 0.5);
+          vec3 deep = vec3(0.08, 0.36, 0.44);
+          vec3 bright = vec3(0.28, 0.72, 0.76);
+          vec3 col = mix(deep, bright, caustic * 0.72 + 0.16);
+          float ring = abs(length((vUv - 0.5) * vec2(3.0, 1.0)) - fract(uTime * 0.42) * 0.85);
+          col += vec3(0.45, 0.82, 0.84) * (1.0 - smoothstep(0.0, 0.06, ring)) * 0.32;
+          float spark = pow(max(0.0, sin(vUv.x * 54.0 - uTime * 2.0) * cos(vUv.y * 28.0 + uTime * 1.5)), 12.0);
+          col += vec3(1.0, 0.84, 0.48) * spark * 0.65;
+          float rim = smoothstep(0.0, 0.1, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
+          col *= mix(0.68, 1.0, rim);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -329,41 +457,118 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     }),
   );
   const water = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.96, 0.68).rotateX(-Math.PI / 2)), waterMat);
-  water.position.set(poolX, 0.166, poolZ);
-  archGroup.add(poolBorder, water);
+  water.position.set(poolX, 0.178, poolZ);
 
-  // İç avlu yürüyüş yolu kenarında iki sıcak taş fener
+  // Merkezi iki katlı mermer çeşme
+  const fBase = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.18, 0.24, 0.34, 10)), marbleLightMat);
+  fBase.position.set(poolX, 0.3, poolZ);
+  const fBowl1 = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.36, 0.16, 0.11, 12)), marbleLightMat);
+  fBowl1.position.set(poolX, 0.48, poolZ);
+  const fCol = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.09, 0.11, 0.24, 10)), marbleLightMat);
+  fCol.position.set(poolX, 0.63, poolZ);
+  const fBowl2 = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.22, 0.1, 0.08, 12)), marbleLightMat);
+  fBowl2.position.set(poolX, 0.76, poolZ);
+  const fFinial = new THREE.Mesh(keep(new THREE.ConeGeometry(0.075, 0.16, 8)), goldTrimMat);
+  fFinial.position.set(poolX, 0.87, poolZ);
+  archGroup.add(poolBorder, poolTrim, water, fBase, fBowl1, fCol, fBowl2, fFinial);
+
+  // İki oyma mermer bank ((4.4, 2.14) ve (6.9, 2.14))
+  for (const bx of [4.4, 6.9]) {
+    const bz = 2.14;
+    const seat = new THREE.Mesh(keep(new THREE.BoxGeometry(0.96, 0.08, 0.32)), marbleLightMat);
+    seat.position.set(bx, 0.28, bz);
+    const legL = new THREE.Mesh(keep(new THREE.BoxGeometry(0.12, 0.24, 0.28)), marbleCurbMat);
+    legL.position.set(bx - 0.34, 0.12, bz);
+    const legR = new THREE.Mesh(keep(new THREE.BoxGeometry(0.12, 0.24, 0.28)), marbleCurbMat);
+    legR.position.set(bx + 0.34, 0.12, bz);
+    archGroup.add(seat, legL, legR);
+  }
+
+  // 3 sıcak taş fener (x = 3.15, 5.65, 8.1, z = +2.02)
   const lanternGlowMat = keep(
     new THREE.MeshStandardMaterial({
-      color: 0xffd078,
-      emissive: 0xffb84d,
-      emissiveIntensity: 1.35,
-      roughness: 0.3,
+      color: 0xffd584,
+      emissive: 0xffb242,
+      emissiveIntensity: 1.85,
+      roughness: 0.24,
     }),
   );
-  for (const lx of [3.4, 6.8]) {
-    const lz = 1.95;
+  for (const lx of [3.15, 5.65, 8.1]) {
+    const lz = 2.02;
     const base = new THREE.Mesh(keep(new THREE.BoxGeometry(0.28, 0.08, 0.28)), marbleCurbMat);
     base.position.set(lx, 0.04, lz);
-    const post = new THREE.Mesh(keep(new THREE.BoxGeometry(0.14, 0.42, 0.14)), stoneMat);
-    post.position.set(lx, 0.29, lz);
-    const core = new THREE.Mesh(keep(new THREE.BoxGeometry(0.16, 0.18, 0.16)), lanternGlowMat);
-    core.position.set(lx, 0.59, lz);
-    const roof = new THREE.Mesh(keep(new THREE.ConeGeometry(0.24, 0.16, 4)), capMat);
+    const post = new THREE.Mesh(keep(new THREE.BoxGeometry(0.13, 0.4, 0.13)), stoneMat);
+    post.position.set(lx, 0.28, lz);
+    const core = new THREE.Mesh(keep(new THREE.BoxGeometry(0.17, 0.19, 0.17)), lanternGlowMat);
+    core.position.set(lx, 0.575, lz);
+    const roof = new THREE.Mesh(keep(new THREE.ConeGeometry(0.25, 0.16, 4)), capMat);
     roof.rotation.y = Math.PI / 4;
-    roof.position.set(lx, 0.76, lz);
+    roof.position.set(lx, 0.745, lz);
     archGroup.add(base, post, core, roof);
   }
   group.add(archGroup);
 
-  // Sağ iç avluda süzülen 36 altın güneş zerresi
-  const MOTE_COUNT = 36;
+  // Çeşmeden fışkıran 28 parıltılı su damlacığı (parabolik yay)
+  const DROP_COUNT = 28;
+  const dropPhase = new Float32Array(DROP_COUNT);
+  const dropAngle = new Float32Array(DROP_COUNT);
+  const dropDummy = new Float32Array(DROP_COUNT * 3);
+  for (let i = 0; i < DROP_COUNT; i++) {
+    dropPhase[i] = i / DROP_COUNT;
+    dropAngle[i] = (i * 2.39996) % (Math.PI * 2);
+    dropDummy[i * 3] = poolX;
+    dropDummy[i * 3 + 1] = 0.85;
+    dropDummy[i * 3 + 2] = poolZ;
+  }
+  const dropsGeo = keep(new THREE.BufferGeometry());
+  dropsGeo.setAttribute("position", new THREE.BufferAttribute(dropDummy, 3));
+  dropsGeo.setAttribute("aPhase", new THREE.BufferAttribute(dropPhase, 1));
+  dropsGeo.setAttribute("aAngle", new THREE.BufferAttribute(dropAngle, 1));
+  const dropsMat = keep(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 1 },
+        uPx: { value: 800 },
+        uOrigin: { value: new THREE.Vector3(poolX, 0.94, poolZ) },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aPhase; attribute float aAngle;
+        uniform float uTime; uniform float uPx; uniform vec3 uOrigin;
+        varying float vLife;
+        void main(){
+          float p = fract(uTime * 0.95 + aPhase);
+          float r = p * 0.42;
+          vec3 pos = uOrigin + vec3(cos(aAngle) * r, 0.56 * p - 1.32 * p * p, sin(aAngle) * r * 0.72);
+          vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = max(2.0, (0.065 * (1.0 - p * 0.35)) * uPx / -mv.z);
+          vLife = sin(p * 3.14159);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uAlpha;
+        varying float vLife;
+        void main(){
+          float d = length(gl_PointCoord - 0.5);
+          float a = (1.0 - smoothstep(0.18, 0.5, d)) * vLife * uAlpha * 0.9;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(0.76, 0.96, 1.0, a);
+        }`,
+    }),
+  );
+  const drops = new THREE.Points(dropsGeo, dropsMat);
+  group.add(drops);
+
+  // Sağ iç avluda süzülen 44 altın ateşböceği zerresi
+  const MOTE_COUNT = 44;
   const moteBase = new Float32Array(MOTE_COUNT * 3);
   const motePhase = new Float32Array(MOTE_COUNT);
   for (let i = 0; i < MOTE_COUNT; i++) {
-    moteBase[i * 3] = 2.2 + Math.random() * 7.0;
-    moteBase[i * 3 + 1] = 0.3 + Math.random() * 2.3;
-    moteBase[i * 3 + 2] = -3.1 + Math.random() * 6.2;
+    moteBase[i * 3] = 2.2 + Math.random() * 7.4;
+    moteBase[i * 3 + 1] = 0.3 + Math.random() * 2.2;
+    moteBase[i * 3 + 2] = -3.2 + Math.random() * 6.2;
     motePhase[i] = Math.random() * Math.PI * 2;
   }
   const motesGeo = keep(new THREE.BufferGeometry());
@@ -383,24 +588,24 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
         uniform float uTime; uniform float uPx;
         varying float vTwinkle;
         void main(){
-          float drift = fract(uTime * 0.05 + aPhase * 0.159);
+          float drift = fract(uTime * 0.055 + aPhase * 0.159);
           vec3 p = position;
-          p.y = 0.3 + drift * 2.3;
-          p.x += sin(uTime * 0.7 + aPhase) * 0.18;
-          p.z += cos(uTime * 0.55 + aPhase * 1.3) * 0.16;
+          p.y = 0.28 + drift * 2.25;
+          p.x += sin(uTime * 0.72 + aPhase) * 0.2;
+          p.z += cos(uTime * 0.58 + aPhase * 1.3) * 0.18;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = max(2.2, (0.095 + 0.05 * sin(uTime * 1.6 + aPhase)) * uPx / -mv.z);
-          vTwinkle = sin(drift * 3.14159) * (0.65 + 0.35 * sin(uTime * 2.2 + aPhase * 2.0));
+          gl_PointSize = max(2.2, (0.095 + 0.05 * sin(uTime * 1.8 + aPhase)) * uPx / -mv.z);
+          vTwinkle = sin(drift * 3.14159) * (0.65 + 0.35 * sin(uTime * 2.4 + aPhase * 2.0));
         }`,
       fragmentShader: /* glsl */ `
         uniform float uAlpha;
         varying float vTwinkle;
         void main(){
           float d = length(gl_PointCoord - 0.5);
-          float a = (1.0 - smoothstep(0.15, 0.5, d)) * vTwinkle * uAlpha * 0.85;
+          float a = (1.0 - smoothstep(0.12, 0.5, d)) * vTwinkle * uAlpha * 0.9;
           if (a < 0.01) discard;
-          gl_FragColor = vec4(0.98, 0.82, 0.42, a);
+          gl_FragColor = vec4(1.0, 0.84, 0.44, a);
         }`,
     }),
   );
@@ -428,18 +633,27 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   face.position.z = -6;
   solid.add(head, eyes, torso, face);
 
-  // Mızrak (sağ tarafında tutar; saldırıda öne doğru yatay uzanır!)
+  // Mızrak (+Y ekseninde sivri elmas çelik uç: y = -1.15 .. +1.68)
   const spearGroup = new THREE.Group();
-  spearGroup.position.set(0.88, -0.1, 0.25);
-  const shaftMat = keep(new THREE.MeshStandardMaterial({ color: 0x26262c, roughness: 0.45, metalness: 0.65 }));
-  const bladeMat = keep(new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.24, metalness: 0.9 }));
-  const pennantMat = keep(new THREE.MeshStandardMaterial({ color: SCENARIO_ACCENT.holders, roughness: 0.72, side: THREE.DoubleSide }));
-  const shaft = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.032, 0.038, 2.5, 10)), shaftMat);
-  const collar = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.055, 0.048, 0.1, 10)), bladeMat);
-  collar.position.y = 1.24;
-  const blade = new THREE.Mesh(keep(new THREE.ConeGeometry(0.095, 0.48, 4)), bladeMat);
-  blade.scale.set(1, 1, 0.35);
-  blade.position.y = 1.5;
+  spearGroup.position.copy(REST_SPEAR_POS);
+  spearGroup.quaternion.copy(REST_SPEAR_QUAT);
+  const shaftMat = keep(new THREE.MeshStandardMaterial({ color: 0x20232b, roughness: 0.42, metalness: 0.68 }));
+  const guardGoldMat = keep(new THREE.MeshStandardMaterial({ color: 0xe4b853, roughness: 0.28, metalness: 0.85 }));
+  const bladeMat = keep(new THREE.MeshStandardMaterial({ color: 0xf2f6fc, roughness: 0.16, metalness: 0.92 }));
+  const pennantMat = keep(new THREE.MeshStandardMaterial({ color: SCENARIO_ACCENT.holders, roughness: 0.68, side: THREE.DoubleSide }));
+  const shaft = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.032, 0.038, 2.17, 10)), shaftMat);
+  shaft.position.y = -0.065;
+  const collar = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.058, 0.05, 0.1, 10)), guardGoldMat);
+  collar.position.y = 1.04;
+  const crossguard = new THREE.Mesh(keep(new THREE.BoxGeometry(0.24, 0.042, 0.048)), guardGoldMat);
+  crossguard.position.y = 1.04;
+  const bladeUpper = new THREE.Mesh(keep(new THREE.ConeGeometry(0.11, 0.58, 4)), bladeMat);
+  bladeUpper.scale.set(1, 1, 0.36);
+  bladeUpper.position.y = 1.39;
+  const bladeBase = new THREE.Mesh(keep(new THREE.ConeGeometry(0.11, 0.14, 4)), bladeMat);
+  bladeBase.rotation.z = Math.PI;
+  bladeBase.scale.set(1, 1, 0.36);
+  bladeBase.position.y = 1.09;
   const flagShape = new THREE.Shape();
   flagShape.moveTo(0, 0);
   flagShape.lineTo(-0.56, 0.14);
@@ -448,10 +662,20 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   flagShape.lineTo(0, -0.34);
   flagShape.closePath();
   const pennant = new THREE.Mesh(keep(new THREE.ShapeGeometry(flagShape)), pennantMat);
-  pennant.position.set(-0.02, 1.15, 0);
-  spearGroup.add(shaft, collar, blade, pennant);
+  pennant.position.set(-0.02, 0.94, 0);
+  spearGroup.add(shaft, collar, crossguard, bladeUpper, bladeBase, pennant);
   guardian.add(solid, spearGroup);
   guardian.position.copy(POST);
+
+  const guardianQuat = new THREE.Quaternion();
+  const invGuardianQuat = new THREE.Quaternion();
+  const spearOriginWorld = new THREE.Vector3();
+  const spearDirWorld = new THREE.Vector3();
+  const spearDirLocal = new THREE.Vector3();
+  const aimQuat = new THREE.Quaternion();
+  const targetSpearQuat = new THREE.Quaternion();
+  const targetSpearPos = new THREE.Vector3();
+  const curSpearPos = REST_SPEAR_POS.clone();
 
   const shadowTex = keep(radialTexture("rgb(24 18 12 / 0.34)"));
   const blobGeo = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
@@ -622,22 +846,30 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     // Devir: mimari ve mızrak yere inip gizlenir, ışıklar koyu sahneye döner.
     const sink = smooth(0, 0.5, f.hand);
     const dim = 1 - smooth(0.25, 0.9, f.hand);
+    const plaza = 1 - smooth(0.08, 0.36, f.heroOut);
     key.color.copy(KEY_DARK).lerp(KEY_DAY, f.theme);
-    key.intensity = lerp(2.1, 1.85, f.theme) * dim;
+    key.intensity = lerp(2.1, 1.95, f.theme) * dim;
     rim.color.copy(RIM_DARK).lerp(RIM_DAY, f.theme);
-    rim.intensity = lerp(1.1, 0.78, f.theme) * dim;
+    rim.intensity = lerp(1.1, 1.05, f.theme) * dim;
     sky.color.copy(SKY_TOP_DARK).lerp(SKY_TOP_DAY, f.theme);
     sky.groundColor.copy(SKY_GROUND_DARK).lerp(SKY_GROUND_DAY, f.theme);
-    sky.intensity = lerp(0.4, 0.85, f.theme) * dim;
+    sky.intensity = lerp(0.4, 0.92, f.theme) * dim;
+    sanctuaryLight.intensity = lerp(0, 5.5, f.theme) * plaza * dim;
     waterMat.uniforms.uTime!.value = t;
 
     const power = (1.1 + Math.max(0, react) * 0.4) * (1 - sink);
-    doorLight.intensity = lerp(2.6, 1.4, f.theme) * power;
+    doorLight.intensity = lerp(2.6, 1.6, f.theme) * power;
 
-    const plaza = 1 - smooth(0.08, 0.36, f.heroOut);
     archGroup.visible = plaza > 0.02;
     archGroup.position.y = -(1 - plaza) * 1.4;
     archGroup.scale.set(1, Math.max(0.01, plaza), 1);
+
+    drops.visible = plaza > 0.04;
+    if (drops.visible) {
+      dropsMat.uniforms.uTime!.value = t;
+      dropsMat.uniforms.uAlpha!.value = plaza;
+      dropsMat.uniforms.uPx!.value = f.bufferH * f.camera.projectionMatrix.elements[5]! * 0.5;
+    }
 
     motes.visible = plaza > 0.04;
     if (motes.visible) {
@@ -647,15 +879,15 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     }
 
     // Kristal işaretler ve açık ışık eşiği rengi + animasyonu
-    crystals.forEach((c, idx) => {
-      c.position.y = 1.94 + Math.sin(t * 2.1 + idx * 1.6) * 0.055;
-      c.rotation.y = t * 0.8 + idx * 0.9;
+    crystals.forEach(({ mesh, baseY }, idx) => {
+      mesh.position.y = baseY + Math.sin(t * 2.1 + idx * 1.6) * 0.05;
+      mesh.rotation.y = t * 0.8 + idx * 0.9;
     });
     ledHold = Math.max(0, ledHold - dt);
     const baseLed = ledHold > 0 ? ledTone : targetAccent;
     beaconMat.color.lerp(baseLed, Math.min(1, dt * 10));
     beaconMat.emissive.lerp(baseLed, Math.min(1, dt * 10));
-    beaconMat.emissiveIntensity = ledHold > 0 ? 1.95 : 1.15;
+    beaconMat.emissiveIntensity = ledHold > 0 ? 2.1 : 1.45;
     thresholdBeamMat.color.copy(beaconMat.color);
     curtainMat.uniforms.uColor!.value.copy(beaconMat.color);
     curtainMat.uniforms.uTime!.value = t;
@@ -666,23 +898,20 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     const cs = crowd.update({ t, dt, crowd: plaza, ray: f.ray, portrait: f.portrait, story, lang: f.lang, tagH, touch: f.touch });
 
     // Kullanıcı birini duvarın üstünden sürüklerken ışık kristalleri ve perde canlı uyarı verir!
-    let curtainOp = cs.inspecting || ledHold > 0 ? 0.45 : 0.18;
+    let curtainOp = cs.inspecting || ledHold > 0 ? 0.45 : 0.2;
     if (cs.holdingOverBorder) {
       beaconMat.color.setHex(cs.heldOk ? 0x22c55e : 0xef4444);
       beaconMat.emissive.setHex(cs.heldOk ? 0x22c55e : 0xef4444);
-      beaconMat.emissiveIntensity = 2.0 + Math.sin(t * 14) * 0.5;
+      beaconMat.emissiveIntensity = 2.15 + Math.sin(t * 14) * 0.5;
       thresholdBeamMat.color.copy(beaconMat.color);
       curtainMat.uniforms.uColor!.value.copy(beaconMat.color);
       curtainOp = 0.48 + Math.sin(t * 14) * 0.12;
     }
     curtainMat.uniforms.uOpacity!.value = curtainOp;
 
-    // ── Mızraklı Fedai Takip & Saldırı Mekaniği ──
-    let spearPitch = 0;
-    let spearRoll = -0.18 + Math.sin(t * 1.3) * 0.03;
-    let spearX = 0.88;
-    let spearZ = 0.25;
+    // ── Mızraklı Fedai Takip Durumu ──
     let chaseYaw = 0;
+    let aimTarget: { x: number; y: number; z: number; thrust: number; slerpK: number } | null = null;
 
     if (chase && plaza > 0.5) {
       chase.timer += dt;
@@ -692,8 +921,8 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
           chase.phase = "return";
           chase.timer = 0;
         } else {
-          const destX = tgt.x - 0.95;
-          const destZ = tgt.z;
+          const destX = tgt.x - 1.45;
+          const destZ = tgt.z - 0.25;
           const dx = destX - gPos.x;
           const dz = destZ - gPos.z;
           const dist = Math.hypot(dx, dz);
@@ -702,11 +931,8 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
             gPos.x += (dx / dist) * stepSp;
             gPos.z += (dz / dist) * stepSp;
           }
-          chaseYaw = 0.35;
-          spearPitch = Math.PI * 0.42;
-          spearRoll = -Math.PI * 0.48;
-          spearX = 0.98;
-          spearZ = 0.55;
+          chaseYaw = 0.45;
+          aimTarget = { x: tgt.x, y: 0.7, z: tgt.z, thrust: 0.12, slerpK: Math.min(1, dt * 18) };
           if (dist < 0.35 || chase.timer > 1.1) {
             chase.phase = "strike";
             chase.timer = 0;
@@ -714,11 +940,16 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
           }
         }
       } else if (chase.phase === "strike") {
+        const tgt = crowd.getTargetPos(chase.id);
         const lungeK = Math.sin(Math.min(1, chase.timer / 0.26) * Math.PI);
-        spearPitch = Math.PI * 0.46;
-        spearRoll = -Math.PI * 0.48;
-        spearX = 0.98 + lungeK * 0.9;
-        spearZ = 0.55;
+        chaseYaw = 0.45;
+        aimTarget = {
+          x: tgt ? tgt.x : gPos.x + 1.45,
+          y: 0.7,
+          z: tgt ? tgt.z : gPos.z + 0.25,
+          thrust: lungeK * 1.05,
+          slerpK: Math.min(1, dt * 24),
+        };
         if (chase.timer > 0.34) {
           chase.phase = "return";
           chase.timer = 0;
@@ -736,20 +967,12 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       chase = null;
     }
 
-    // Normal ret sırasında hızlı mızrak dürtmesi
+    // Normal ret sırasında hızlı mızrak dürtmesi (sivri uç doğrudan CHECK noktasına!)
     if (jab > 0 && !chase) {
-      jab = Math.max(0, jab - dt / 0.45);
+      jab = Math.max(0, jab - dt / 0.46);
       const j = Math.sin((1 - jab) * Math.PI);
-      spearPitch = j * 0.45;
-      spearRoll = -0.18 - j * 1.1;
-      spearX = 0.88 - j * 0.4;
-      spearZ = 0.25 + j * 0.45;
+      aimTarget = { x: CHECK.x, y: 0.68, z: CHECK.z, thrust: j * 0.78, slerpK: Math.min(1, dt * 26) };
     }
-
-    spearGroup.visible = plaza > 0.08;
-    spearGroup.scale.setScalar(plaza);
-    spearGroup.position.set(spearX, -0.05, spearZ);
-    spearGroup.rotation.set(spearPitch, 0, spearRoll);
 
     const gaze: [number, number] | null = chase ? [0.65, -0.45] : cs.inspecting ? [-0.65, -0.65] : null;
     react += (0 - react) * Math.min(1, dt * 2.6);
@@ -769,6 +992,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     eyes.scale.y = lid;
     eyes.position.set(eyeX, eyeY + EYE_Y * (1 - lid), 10);
 
+    // ÖNCE fedainin konum ve yönelimini hesapla (mızrak kuaterniyon hedeflemesi buna göre yapılır)
     const sway = Math.sin(t * 0.85);
     const bob = Math.sin(t * 1.35) * 0.045;
     guardian.position.set(
@@ -788,6 +1012,33 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     const hop = Math.sin((1 - poked) * Math.PI) * (poked > 0 ? 1 : 0);
     guardian.position.y += hop * 0.28;
     guardian.rotation.z += Math.sin((1 - poked) * Math.PI * 2) * 0.14 * poked;
+
+    // Gerçek vektör -> kuaterniyon mızrak hizalama: sivri çelik uç (+Y) her zaman doğrudan hedefe bakar!
+    guardianQuat.setFromEuler(guardian.rotation);
+    invGuardianQuat.copy(guardianQuat).invert();
+    if (aimTarget) {
+      spearOriginWorld.copy(REST_SPEAR_POS).applyQuaternion(guardianQuat).add(guardian.position);
+      spearDirWorld.set(aimTarget.x - spearOriginWorld.x, aimTarget.y - spearOriginWorld.y, aimTarget.z - spearOriginWorld.z);
+      if (spearDirWorld.lengthSq() > 1e-5) {
+        spearDirWorld.normalize();
+        spearDirLocal.copy(spearDirWorld).applyQuaternion(invGuardianQuat).normalize();
+        aimQuat.setFromUnitVectors(UP_VEC, spearDirLocal);
+        spearGroup.quaternion.slerp(aimQuat, aimTarget.slerpK);
+        targetSpearPos.copy(REST_SPEAR_POS).addScaledVector(spearDirLocal, aimTarget.thrust);
+        curSpearPos.lerp(targetSpearPos, Math.min(1, dt * 28));
+      }
+    } else {
+      targetSpearQuat.copy(REST_SPEAR_QUAT);
+      const idleTilt = Math.sin(t * 1.3) * 0.028;
+      aimQuat.setFromEuler(new THREE.Euler(idleTilt * 0.6, 0, idleTilt));
+      targetSpearQuat.multiply(aimQuat);
+      spearGroup.quaternion.slerp(targetSpearQuat, Math.min(1, dt * 9));
+      curSpearPos.lerp(REST_SPEAR_POS, Math.min(1, dt * 10));
+    }
+    pennant.rotation.y = Math.sin(t * 3.4) * 0.2 + Math.sin(t * 7.2) * 0.05;
+    spearGroup.visible = plaza > 0.08;
+    spearGroup.scale.setScalar(plaza);
+    spearGroup.position.copy(curSpearPos);
 
     if (land > 0) {
       guardian.position.lerp(f.land.pos, land);

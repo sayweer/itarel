@@ -32,11 +32,11 @@ const SLOTS_WIDE: [number, number][] = [
   [-2.95, 1.2],
 ];
 const SLOTS_NARROW: [number, number][] = [
-  [0.9, 0],
-  [0.25, 0],
-  [-0.4, 0],
-  [-1.05, -0.34],
-  [-1.05, 0.34],
+  [0.82, 0],
+  [0.2, 0],
+  [-0.42, 0],
+  [-1.06, -0.34],
+  [-1.06, 0.34],
   [-1.7, -0.72],
   [-1.7, 0.72],
 ];
@@ -46,18 +46,18 @@ const VIP_ADDRS = ["G7K…2A", "G4R…9C", "G9T…4M", "G3N…7Q", "G8B…5L", "
 const OUT_ADDRS = ["G2X…8P", "G6M…3D", "G1W…6F", "G4Z…2R", "G9P…8H", "G7S…4N"];
 const ROLES_POOL: ("backstage" | "crew" | "guest")[] = ["backstage", "guest", "crew", "guest", "backstage", "guest", "crew"];
 
-// Referans fotoğraftaki doğal, toprak tonlu gezgin kıyafet paleti
+// Gezgin kıyafet paleti: doğal dokuma/toprak tonları, akşamüstü taş zeminde net okunacak kadar canlı
 const COATS = [
-  0x5f6848, // zeytin yeşili
-  0x8c5238, // yanık toprak
-  0x3d5166, // arduvaz çivit
-  0xb98639, // sıcak hardal
-  0x6e3a3e, // koyu bordo
-  0x9a896e, // kum beji
-  0x485e54, // yosun yeşili
-  0x3c3e44, // füme
-  0xa05d38, // pas turuncu
-  0x7c6f63, // sıcak gri-kahve
+  0x76855b, // zeytin yeşili
+  0xb36645, // yanık toprak
+  0x4d6b8a, // arduvaz çivit
+  0xd49d44, // sıcak hardal
+  0x944952, // bordo-gül
+  0xbda98a, // kum beji
+  0x578072, // adaçayı-yosun
+  0x636c7a, // açık arduvaz
+  0xc47344, // pas turuncu
+  0xa38e78, // sıcak keten
 ].map((c) => new THREE.Color(c));
 
 const SKINS = [0xe8c4a6, 0xd4a380, 0xb67f5c, 0x8a5a3c, 0xf0d3bc].map((c) => new THREE.Color(c));
@@ -359,9 +359,9 @@ export function buildCrowd(o: {
   };
 
   const pickStrollLane = (zHint = 0) => {
-    // Havuz bölgesi: x ∈ [3.2, 6.9], z ∈ [-2.3, -0.95] ve çiçeklikler |z| > 2.15 -> güvenli mermer koridor.
-    const choices = [-0.48, 0.12, 0.72, 1.38];
-    if (zHint > 0.6) return Math.min(1.52, 0.9 + Math.random() * 0.62);
+    // Havuz bölgesi (z ≈ -1.72) ve güney bank/çiçeklikler (z ≥ 2.02) dışında güvenli mermer koridor.
+    const choices = [-0.5, 0.1, 0.72, 1.32];
+    if (zHint > 0.6) return Math.min(1.46, 0.88 + Math.random() * 0.58);
     return choices[Math.floor(Math.random() * choices.length)]!;
   };
 
@@ -823,8 +823,8 @@ export function buildCrowd(o: {
       } else if (p.mode === "stroll") {
         // Sınırı geçti: sağ iç avluda mermer kordon boyunca havuz ve çiçekliklerden kaçınıp yürür.
         const speed = 1.25 + (p.i % 4) * 0.08;
-        let targetZ = Math.max(-0.55, Math.min(1.55, p.laneZ));
-        if (p.x > 2.8 && p.x < 7.0 && targetZ < -0.9) targetZ = -0.35;
+        let targetZ = Math.max(-0.52, Math.min(1.48, p.laneZ));
+        if (p.x > 2.8 && p.x < 7.2 && targetZ < -0.85) targetZ = -0.35;
         const dz = targetZ - p.z;
         p.vx = speed;
         p.vz = Math.max(-0.85, Math.min(0.85, dz * 1.8));
@@ -983,7 +983,8 @@ export function buildCrowd(o: {
       if (p.tag.visible) {
         (p.tag.material as THREE.SpriteMaterial).opacity = p.a * clamp01(f.crowd * 2 - 1);
         const stagger = qi >= 0 ? (qi % 2 ? (f.portrait || o.mobile ? 0.44 : 0.34) : 0) : 0;
-        const above = Math.max(p.y, 0) + 1.3 * p.s * p.height + f.tagH * 0.42 + stagger;
+        const checkLift = p.mode === "check" ? (f.portrait || o.mobile ? 0.34 : 0.16) : 0;
+        const above = Math.max(p.y, 0) + 1.3 * p.s * p.height + f.tagH * 0.42 + stagger + checkLift;
         p.tag.position.set(px, above, pz);
         p.tag.scale.set(f.tagH * 2.38, f.tagH, 1);
       }
