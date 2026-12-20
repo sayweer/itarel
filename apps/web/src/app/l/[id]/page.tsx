@@ -144,7 +144,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
           {t.trust(threshold, servers)}
         </p>
         <div className="mt-12 flex flex-wrap gap-x-8 gap-y-3">
-          <Link href="/?tour=1" className="eyebrow transition-colors hover:text-ink">
+          <Link href="/" className="eyebrow transition-colors hover:text-ink">
             {t.whatIs}
           </Link>
           <Link href="/app" className="eyebrow transition-colors hover:text-ink">

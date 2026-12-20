@@ -11,7 +11,7 @@ import { dicts, type Lang } from "@/lib/i18n";
   kendisinde olduğu için düğme çekilir. Bölümler sayfadaki `[data-chapter]` öğeleridir, sıraları
   adlarla (`land.chapters`) aynıdır.
 */
-export function ChapterDock({ lang, onLeave }: { lang: Lang; onLeave: () => void }) {
+export function ChapterDock({ lang }: { lang: Lang }) {
   const t = dicts[lang];
   const names = t.land.chapters;
   const [active, setActive] = useState(0);
@@ -66,7 +66,6 @@ export function ChapterDock({ lang, onLeave }: { lang: Lang; onLeave: () => void
 
       <Link
         href="/app#lock"
-        onClick={onLeave}
         aria-hidden={!afloat}
         tabIndex={afloat ? undefined : -1}
         className={`fixed right-4 bottom-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-orange px-5 text-[15px] font-bold whitespace-nowrap text-white shadow-[0_12px_36px_rgb(0_0_0/0.5)] transition-[opacity,translate,background-color,scale] duration-300 ease-out-expo hover:bg-orange-deep active:scale-[0.97] sm:right-6 sm:bottom-6 ${afloat ? "" : "pointer-events-none translate-y-6 opacity-0"}`}

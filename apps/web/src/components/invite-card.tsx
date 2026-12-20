@@ -40,7 +40,7 @@ function warp(w: number, h: number, q: number[]) {
   return `matrix3d(${m.map((v) => +v.toFixed(6)).join(",")})`;
 }
 
-export function InviteCard({ lang, flight, live, onLeave }: { lang: Lang; flight: RefObject<number>; live: boolean; onLeave: () => void }) {
+export function InviteCard({ lang, flight, live }: { lang: Lang; flight: RefObject<number>; live: boolean }) {
   const t = dicts[lang];
   const c = t.land.card;
   const { min } = useStory();
@@ -207,7 +207,7 @@ export function InviteCard({ lang, flight, live, onLeave }: { lang: Lang; flight
           </button>
         </div>
         <p className="text-center text-[13px] font-semibold text-ink-3 [@media(max-height:700px)]:hidden">{c.hint}</p>
-        <Link href={href} onClick={onLeave} className="inline-flex h-14 items-center gap-2 rounded-full bg-seal px-8 text-[1.0625rem] font-bold whitespace-nowrap text-seal-ink transition-[background-color,color,scale] duration-150 hover:bg-white hover:text-black active:scale-[0.97]">
+        <Link href={href} className="inline-flex h-14 items-center gap-2 rounded-full bg-seal px-8 text-[1.0625rem] font-bold whitespace-nowrap text-seal-ink transition-[background-color,color,scale] duration-150 hover:bg-white hover:text-black active:scale-[0.97]">
           {c.cta}
           <span aria-hidden>↗</span>
         </Link>

@@ -2,8 +2,6 @@
 
 export type Lang = "tr" | "en";
 export const LANG_COOKIE = "itarel-lang";
-/** Turu bitiren ya da atlayan ziyaretçi `/` yerine doğrudan `/app`e gider (src/proxy.ts). */
-export const TOUR_COOKIE = "itarel-tour";
 
 export function pickLang(cookie: string | undefined, acceptLanguage: string | null): Lang {
   if (cookie === "tr" || cookie === "en") return cookie;

@@ -28,7 +28,7 @@ import { toCipher } from "./journey";
 const ease = (v: number) => 1 - (1 - v) ** 3;
 const KEYS = Array.from({ length: 56 }, (_, i) => i);
 
-export function Devices({ lang, onLeave }: { lang: Lang; onLeave: () => void }) {
+export function Devices({ lang }: { lang: Lang }) {
   const t = dicts[lang];
   const tl = t.land;
   const sample = t.tour.sample;
@@ -235,7 +235,7 @@ export function Devices({ lang, onLeave }: { lang: Lang; onLeave: () => void }) 
         {controls}
         {/* Son perde: kart, kural seçimi ve tek düğme. */}
         <div className="pointer-events-none absolute inset-0 grid place-items-center px-4 pt-[clamp(9rem,27svh,15rem)] pb-4 motion-reduce:static motion-reduce:mt-10 motion-reduce:pt-0 [&>*]:pointer-events-auto">
-          <InviteCard lang={lang} flight={flight} live={landed} onLeave={onLeave} />
+          <InviteCard lang={lang} flight={flight} live={landed} />
         </div>
       </div>
     </section>

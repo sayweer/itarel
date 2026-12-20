@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { dicts, TOUR_COOKIE, type Lang } from "@/lib/i18n";
+import { dicts, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
 import { Act } from "./act";
 import { Lockup } from "./brand";
@@ -24,16 +24,13 @@ import { useReveal } from "./use-reveal";
   invite-card.tsx). Kartın düğmesi oluşturma ekranını aynı başlık ve kuralla açar. Altta kısa bir güven
   bloğu kalır; ayrıntılı anlatım (sırrın yolculuğu, terminal, karşılaştırma, mimari) `/how` sayfasındadır.
   Gezinti chapter-dock.tsx'tedir. Görünür olan her `[data-rv]` öğesi `.on` alır (globals.css `.rv`).
-  Çalışma alanına geçen ziyaretçi bir daha `/`de karşılanmaz (src/proxy.ts); `/?tour=1` yeniden açar.
+  `/` her zaman bu açılış sayfasını gösterir; link oluşturma çalışma alanı `/app` altındadır.
 
   Sayfanın arkasında üç boyutlu bir film oynar (film/provider.tsx). Filmin göründüğü üç bölüm `data-shot`
   taşır ve saydamdır: açılış, fikir, iki ekran; sahneler birbirine kesmeden geçer. Güven bloğu
   `bg-paper` ile filmi örter. Film yoksa (WebGL yok ya da "hareketi azalt") aynı bölümler iki boyutlu
   çizimlerine döner; seçimler orada da geçerlidir.
 */
-const markSeen = () => {
-  document.cookie = `${TOUR_COOKIE}=done; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
-};
 
 const wrap = "mx-auto w-full max-w-[1440px] px-5 md:px-20";
 const FACT_GROUND = ["bg-orange text-white", "bg-lilac text-black", "bg-sun text-black"] as const;
@@ -143,7 +140,7 @@ function Tour({ lang }: { lang: Lang }) {
       {/* ───── Açılış: ortalı üst başlık ve kontroller, altta boydan boya yatay avlu sahnesi ───── */}
       <div data-shot="hero" className={`ground-cream flex min-h-svh flex-col text-ink ${film ? "bg-transparent" : "bg-[#efe7da]"}`}>
         <header className={`${wrap} flex h-[68px] items-center gap-3 sm:h-[76px] sm:gap-5`}>
-          <Link href="/?tour=1" aria-label="itarel" className="rounded-md text-ink">
+          <Link href="/" aria-label="itarel" className="rounded-md text-ink">
             <Lockup className="h-7 w-auto md:h-9" />
           </Link>
           <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-black/[0.06] p-1 whitespace-nowrap min-[880px]:flex">
@@ -153,7 +150,7 @@ function Tour({ lang }: { lang: Lang }) {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <LangSwitch lang={lang} className="bg-black/[0.06] text-ink-2 hover:bg-black/10 hover:text-ink" />
-            <Link href="/app" onClick={markSeen} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14.5px] font-bold whitespace-nowrap text-cream transition-[opacity,scale] duration-150 hover:opacity-90 active:scale-[0.97] sm:h-11 sm:px-5 sm:text-[15px]">
+            <Link href="/app" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[14.5px] font-bold whitespace-nowrap text-cream transition-[opacity,scale] duration-150 hover:opacity-90 active:scale-[0.97] sm:h-11 sm:px-5 sm:text-[15px]">
               <span className="sm:hidden">{t.navOpenShort}</span>
               <span className="max-sm:hidden">{t.navOpen}</span>
               <span aria-hidden className="max-sm:hidden">↗</span>
@@ -162,12 +159,12 @@ function Tour({ lang }: { lang: Lang }) {
         </header>
 
         <section data-chapter className="flex flex-1 flex-col">
-          <div className="mx-auto flex w-full max-w-[1120px] flex-col items-center px-5 pt-2 text-center sm:pt-4 md:px-10">
+          <div className="mx-auto flex w-full max-w-[1120px] flex-col items-center px-5 pt-1 text-center sm:pt-2 md:px-10">
             <span className="rise inline-flex items-center gap-2 rounded-full border border-black/10 bg-black/[0.05] px-3.5 py-1 font-mono text-[12px] font-semibold tracking-[0.04em] text-ink-2">
               <span aria-hidden className="live-dot size-1.5 rounded-full bg-orange" />
               Stellar testnet
             </span>
-            <h1 className="font-serif mt-3 text-[clamp(2.35rem,11vw,3.5rem)] leading-[0.94] tracking-[-0.045em] text-ink sm:text-[clamp(2.75rem,5.4vw,4.5rem)]">
+            <h1 className="font-serif mt-2.5 text-[clamp(2.35rem,11vw,3.5rem)] leading-[0.94] tracking-[-0.045em] text-ink sm:text-[clamp(2.75rem,5.2vw,4.35rem)]">
               {tt.hookTitle.map((line, i) => (
                 <span key={line} className="block overflow-hidden pb-[0.08em]">
                   <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
@@ -176,8 +173,17 @@ function Tour({ lang }: { lang: Lang }) {
                 </span>
               ))}
             </h1>
-            <p className="rise mt-3 max-w-[54ch] text-balance text-[clamp(0.95rem,1.25vw,1.15rem)] leading-[1.45] text-ink-2 [animation-delay:240ms]">{tl.heroBody}</p>
-            <TryDoor lang={lang} className={`z-10 mt-5 w-full ${mode === "pending" ? "invisible" : ""}`} />
+            <p className="rise mt-2.5 max-w-[54ch] text-balance text-[clamp(0.95rem,1.2vw,1.125rem)] leading-[1.42] text-ink-2 [animation-delay:240ms]">{tl.heroBody}</p>
+            <div className="rise mt-3.5 flex flex-wrap items-center justify-center gap-2.5 [animation-delay:300ms]">
+              <Link href="/app#lock" className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 text-[15px] font-bold text-cream shadow-[0_10px_24px_-12px_rgb(14_14_16/0.45)] transition-[opacity,scale] duration-150 hover:opacity-90 active:scale-[0.97]">
+                {tl.dockLock}
+                <span aria-hidden>↗</span>
+              </Link>
+              <a href="#story" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-black/15 bg-white/65 px-5 text-[15px] font-bold text-ink transition-[background-color,scale] duration-150 hover:bg-white active:scale-[0.97]">
+                {t.navHow}
+              </a>
+            </div>
+            <TryDoor lang={lang} className={`z-10 mt-3.5 w-full ${mode === "pending" ? "invisible" : ""}`} />
           </div>
           {film ? (
             <div data-stage className="mx-auto min-h-[42svh] w-full max-w-[1600px] flex-1 sm:min-h-[48svh]" />
@@ -193,7 +199,7 @@ function Tour({ lang }: { lang: Lang }) {
       <Act lang={lang} />
 
       {/* ───── İki ekran: dizüstünde yazılır, link telefona uçar, ziyaretçi açmayı dener; sonra kart ───── */}
-      <Devices lang={lang} onLeave={markSeen} />
+      <Devices lang={lang} />
 
       <div className="bg-paper pt-16 sm:pt-24">
         {/* ───── Güven: üç sayı ve açık konuşma; ayrıntısı /how sayfasında ───── */}
@@ -244,7 +250,7 @@ function Tour({ lang }: { lang: Lang }) {
         </div>
       </footer>
 
-      <ChapterDock lang={lang} onLeave={markSeen} />
+      <ChapterDock lang={lang} />
     </div>
   );
 }
