@@ -111,6 +111,7 @@
 .panel {
   display: flex;
   flex-direction: column;
+  min-height: 33.5rem;
   padding: clamp(1.6rem, 3vw, 2.75rem);
   padding-bottom: 1.5rem;
   min-width: 0;
@@ -236,7 +237,7 @@
   .stage { height: clamp(245px, 69vw, 345px); }
   .stage > div { container-type: size; }
   .stage > div > div { width: min(100%, 128cqh); }
-  .panel { padding: 1rem 1.5rem; }
+  .panel { min-height: 0; padding: 1rem 1.5rem; }
   .text { margin-block: 1.2rem .95rem; }
   .text p { margin-top: .55rem; font-size: .925rem; }
   .notice { flex-wrap: wrap; gap: .7rem; }
