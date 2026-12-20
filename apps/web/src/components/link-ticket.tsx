@@ -100,7 +100,12 @@ export function LinkTicket({ lang, kind, note, rules, hasContent, tone }: Ticket
             </div>
             <div>
               <h3>{tr ? "Herkese açık" : "Public"}</h3>
-              <p>{tr ? "Notun, erişim kuralları, içerik boyutu ve linki açan cüzdanlar." : "Your note, access rules, content size and the wallets that open the link."}</p>
+              <p>{tr
+                ? "Notun, erişim kuralları ve linki oluşturan ya da açan cüzdanların adresleri."
+                : "Your note, access rules and the wallet addresses used to create or open the link."}{" "}
+                {kind === "file"
+                  ? (tr ? "Şifreli dosyanın boyutu da görünür." : "The encrypted file size is also visible.")
+                  : (tr ? "Mesaj uzunluğu ancak tahmin edilebilir." : "Message length can only be estimated.")}</p>
             </div>
             <div>
               <h3>{tr ? "Şifrelenen" : "Encrypted"}</h3>

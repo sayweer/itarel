@@ -22,7 +22,7 @@ const en = {
   know2: "The cryptography has not been audited yet.",
   know3: "Anyone who opens a secret can copy it. Removing a link stops new opens; it can't take back what was already opened.",
   know4: "A token rule is checked at the moment of opening. The same tokens can be passed along to open it from several wallets.",
-  know5: "The rule, the wallets that open a link, and its size are public on chain. Only the content is encrypted.",
+  know5: "You and anyone who meets the rule can read the code. The rule and the wallet addresses that open the link are public on chain. Padding hides the exact message length.",
   know6: "A link lives about six months on chain. After that it must be extended to stay openable.",
 
   navHow: "How it works",
@@ -417,7 +417,7 @@ const tr: Dict = {
   know2: "Kriptografi henüz denetlenmedi.",
   know3: "Sırrı açan herkes onu kopyalayabilir. Linki kaldırmak yeni açılışları durdurur; önceden açılanı geri alamaz.",
   know4: "Token kuralı açma anında denetlenir. Aynı tokenlar elden ele geçirilerek birkaç cüzdandan açılabilir.",
-  know5: "Kural, linki açan cüzdanlar ve içeriğin boyutu zincirde herkese açıktır. Yalnızca içerik şifrelidir.",
+  know5: "Kodu sen ve koşulu sağlayanlar görebilir. Kural ve linki açan cüzdanların adresleri zincirde herkese açık. Dolgu sayesinde mesajın tam uzunluğu gizli kalır.",
   know6: "Link zincirde yaklaşık altı ay yaşar. Sonrasında açılabilir kalması için süresinin uzatılması gerekir.",
 
   navHow: "Nasıl çalışır",
