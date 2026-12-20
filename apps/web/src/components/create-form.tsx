@@ -435,16 +435,10 @@ export function CreateForm({ lang }: { lang: Lang }) {
         void submit();
       }}
     >
+      <h1 className={styles.headline}>
+        {tr ? "Link oluştur" : "Create a link"}<span className="text-seal-text">.</span>
+      </h1>
       <div className={styles.editor}>
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="font-serif text-[clamp(2.1rem,4.5vw,3.5rem)] leading-none">
-            {tr ? "Link oluştur" : "Create a link"}<span className="text-seal-text">.</span>
-          </h1>
-          <a href="#preview" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-seal-text lg:hidden">
-            {tr ? "Önizle" : "Preview"} ↓
-          </a>
-        </div>
-        <p className="mt-3 leading-relaxed text-ink-2">{t.appLede}</p>
         <fieldset disabled={busy}>
           <legend className="sr-only">{t.formWhat}</legend>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -653,12 +647,14 @@ export function CreateForm({ lang }: { lang: Lang }) {
           rules={clauses.map((clause) => clause.map((d) => describe(d, lang)))}
           tone={clauses.length > 1 || clauses[0]!.length > (preset === "expiring" ? 2 : 1) ? "custom" : preset}
         />
-        <Button type="submit" variant="primary" busy={busy} className="mt-6 h-14 w-full text-base">
-          {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : tr ? "Cüzdan bağla ve devam et" : "Connect wallet to continue"}
-          {!busy && <span aria-hidden>↗</span>}
-        </Button>
-        {error && !contentError && <div className="mt-3"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
-        <p className="mt-3 text-sm leading-relaxed text-ink-3">{t.feeNote}</p>
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary" busy={busy} className="h-14 w-full text-base">
+            {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : tr ? "Cüzdan bağla ve devam et" : "Connect wallet to continue"}
+            {!busy && <span aria-hidden>↗</span>}
+          </Button>
+          {error && !contentError && <div className="mt-3"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
+          <p className="mt-3 text-sm leading-relaxed text-ink-3">{t.feeNote}</p>
+        </div>
       </div>
     </form>
   );
