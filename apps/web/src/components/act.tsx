@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { MARK_PATH } from "./brand";
+import { NOISE, noiseAt } from "./film/beats";
+import { useFilm } from "./film/provider";
 
 /*
   Açılış perdesi: ekrana sabitlenir. Solda kaydırdıkça kelime kelime aydınlanan metin, sağda binlerce
-  parçacık. Parçacıklar önce dağınık bir gürültüdür ("herkes için gürültü"), kaydırdıkça marka
-  işaretini kurar; imleç yaklaşınca dağılıp geri toplanırlar. Köşedeki göstergeler aynı ilerlemeyi
-  sayıyla söyler. "Hareketi azalt" açıksa işaret kurulu çizilir.
+  parçacık. Film oynuyorsa (film/door.ts) parçacıklar üç boyutlu fedainin kendisidir: önce gürültüye
+  dağılır, metin aydınlandıkça yeniden toplanır; bu bileşen yalnızca metni ve göstergeleri çizer. Film
+  yoksa aşağıdaki iki boyutlu tuval aynı hikâyeyi anlatır: dağınık noktalar marka işaretini kurar, imleç
+  yaklaşınca kaçar. "Hareketi azalt" açıksa işaret kurulu çizilir.
 */
 interface Dot {
   /** Evdeki yer: işaretin içinde, 0..1. */
@@ -28,6 +31,7 @@ const ease = (t: number) => 1 - (1 - t) ** 3;
 
 export function Act({ lang }: { lang: Lang }) {
   const tl = dicts[lang].land;
+  const mode = useFilm();
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const progress = useRef(0);
@@ -37,9 +41,22 @@ export function Act({ lang }: { lang: Lang }) {
 
   useEffect(() => {
     const el = root.current;
+    if (!el) return;
+    const onScroll = () => {
+      const r = el.getBoundingClientRect();
+      const p = Math.max(0, Math.min(1, -r.top / (r.height - window.innerHeight)));
+      progress.current = p;
+      setPct(Math.round(p * 100));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
     const cv = canvas.current;
     const ctx = cv?.getContext("2d");
-    if (!el || !cv || !ctx) return;
+    if (mode !== "2d" || !cv || !ctx) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // İşareti küçük bir tuvale boyayıp dolu piksellerden parçacık evleri çıkar.
@@ -107,13 +124,6 @@ export function Act({ lang }: { lang: Lang }) {
       if (!raf) raf = requestAnimationFrame(draw);
     };
 
-    const onScroll = () => {
-      const r = el.getBoundingClientRect();
-      const p = Math.max(0, Math.min(1, -r.top / (r.height - window.innerHeight)));
-      progress.current = p;
-      setPct(Math.round(p * 100));
-    };
-    onScroll();
     start();
     const io = new IntersectionObserver(([e]) => {
       visible = !!e?.isIntersecting;
@@ -130,30 +140,31 @@ export function Act({ lang }: { lang: Lang }) {
       pointer.x = e.clientX - r.left;
       pointer.y = e.clientY - r.top;
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
       io.disconnect();
       ro.disconnect();
-      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onMove);
     };
-  }, []);
+  }, [mode]);
 
   // Metin, perdenin ilk %80'inde aydınlanır; son kısım kurulu işarete kalır.
   const lit = Math.ceil((Math.min(pct, 80) / 80) * words.length);
-  const noise = Math.max(0, 100 - Math.round(pct * 1.1));
+  // Gösterge: filmde parçacıkların gerçek dağınıklığı, iki boyutta ilerlemenin tersi.
+  const film = mode !== "2d";
+  const noise = film ? Math.round(noiseAt(pct / 100) * 100) : Math.max(0, 100 - Math.round(pct * 1.1));
+  const open = film ? pct >= NOISE.formed * 100 : noise === 0;
 
   return (
-    <section ref={root} data-chapter className="relative h-[280svh]">
-      <div className="sticky top-0 flex h-svh items-center overflow-hidden">
-        <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />
-        <dl aria-hidden className="absolute top-6 right-5 grid grid-cols-[auto_auto] gap-x-3 font-mono text-[12.5px] text-ink-3 md:right-20">
+    <section ref={root} data-chapter data-shot="noise" className="relative h-[280svh]">
+      <div className={`sticky top-0 flex h-svh overflow-hidden ${film ? "items-start pt-24 lg:items-center lg:pt-0" : "items-center"}`}>
+        {mode === "2d" && <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />}
+        <dl aria-hidden className="absolute top-6 right-5 grid grid-cols-[auto_auto] gap-x-3 rounded-xl bg-paper/70 px-3 py-2 font-mono text-[12.5px] text-ink-3 backdrop-blur md:right-20">
           <dt className="text-right">{tl.hudNoise}</dt>
           <dd className="text-ink tabular-nums">{noise}%</dd>
           <dt className="text-right">{tl.hudDoor}</dt>
-          <dd className={noise === 0 ? "text-seal-text" : "text-ink"}>{noise === 0 ? tl.hudOpen : tl.hudShut}</dd>
+          <dd className={open ? "text-seal-text" : "text-ink"}>{open ? tl.hudOpen : tl.hudShut}</dd>
         </dl>
         <p className="relative mx-auto w-full max-w-[1440px] px-5 text-[clamp(1.75rem,4.4vw,4rem)] leading-[1.08] font-extrabold tracking-[-0.04em] md:px-20">
           <span className="block max-w-[17ch] lg:max-w-[15ch]">

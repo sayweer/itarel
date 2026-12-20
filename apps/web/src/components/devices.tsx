@@ -3,16 +3,19 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { Lockup, LogoMark } from "./brand";
+import { clamp01, DEV, devPhase, devTyped } from "./film/beats";
+import { useFilm } from "./film/provider";
 import { Guardian } from "./guardian";
 import { toCipher } from "./journey";
 
 /*
   İki ekran: sahne ekrana sabitlenir ve kaydırma bir filmi sürer. Kapalı bir dizüstünün kapağı açılır,
   ekranında sır yazılır ve kilitlenir, dışarı bir link çıkar; ardından bir telefon yükselir ve aynı link
-  okuyanın cebinde açılır. Cihazlar görsel değil, CSS'le kurulmuş üç boyutlu kutulardır (globals.css
-  `.lap`, `.dev-phone`); kapak açısı ve telefonun yeri `--o` ve `--ph` değişkenleriyle sürülür.
+  okuyanın cebinde açılır. Film oynuyorsa cihazlar gerçek üç boyutlu modellerdir (film/desk.ts) ve bu
+  bileşen yalnızca soldaki metni çizer. Film yoksa cihazlar CSS'le kurulmuş kutulardır (globals.css
+  `.lap`, `.dev-phone`); kapak açısı ve telefonun yeri `--o` ve `--ph` değişkenleriyle sürülür. İki
+  hâl de aynı eşiklere bakar (film/beats.ts).
 */
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (v: number) => 1 - (1 - v) ** 3;
 const KEYS = Array.from({ length: 56 }, (_, i) => i);
 
@@ -21,6 +24,7 @@ export function Devices({ lang }: { lang: Lang }) {
   const tl = t.land;
   const sample = t.tour.sample;
   const cipher = useMemo(() => toCipher(sample), [sample]);
+  const mode = useFilm();
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [typed, setTyped] = useState(0);
@@ -35,11 +39,11 @@ export function Devices({ lang }: { lang: Lang }) {
     const read = () => {
       raf = 0;
       const r = el.getBoundingClientRect();
-      const p = clamp(-r.top / (r.height - window.innerHeight));
-      st.style.setProperty("--o", ease(clamp(p / 0.26)).toFixed(3));
-      st.style.setProperty("--ph", ease(clamp((p - 0.64) / 0.16)).toFixed(3));
-      setTyped(Math.round(clamp((p - 0.28) / 0.2) * sample.length));
-      setPhase(p > 0.88 ? 3 : p > 0.64 ? 2 : p > 0.53 ? 1 : 0);
+      const p = clamp01(-r.top / (r.height - window.innerHeight));
+      st.style.setProperty("--o", ease(clamp01((p - DEV.open[0]) / (DEV.open[1] - DEV.open[0]))).toFixed(3));
+      st.style.setProperty("--ph", ease(clamp01((p - DEV.phone[0]) / (DEV.phone[1] - DEV.phone[0]))).toFixed(3));
+      setTyped(devTyped(p, sample.length));
+      setPhase(devPhase(p));
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(read);
@@ -59,9 +63,11 @@ export function Devices({ lang }: { lang: Lang }) {
   const pop = "transition-[opacity,transform] duration-500 ease-out-expo";
 
   return (
-    <section ref={root} data-chapter className="relative h-[460svh]" aria-label={tl.devTitle}>
-      <div ref={stage} className="sticky top-0 flex h-svh flex-col overflow-hidden bg-stage" style={{ "--o": 0, "--ph": 0 } as CSSProperties}>
-        <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-4 px-5 pt-6 pb-24 md:px-20 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:grid-rows-1 lg:items-center lg:gap-10">
+    <section ref={root} data-chapter data-shot="devices" className="relative h-[460svh]" aria-label={tl.devTitle}>
+      <div ref={stage} className={`sticky top-0 flex h-svh flex-col overflow-hidden ${mode === "3d" ? "" : "bg-stage"}`} style={{ "--o": 0, "--ph": 0 } as CSSProperties}>
+        {/* Film oynarken, kamera telefona döndüğünde dizüstü metnin arkasına düşer; bu perde metni okunur tutar. */}
+        {mode === "3d" && <div aria-hidden className={`pointer-events-none absolute inset-0 bg-gradient-to-b from-paper from-20% to-transparent to-40% transition-opacity duration-700 lg:bg-gradient-to-r lg:from-20% lg:to-55% ${phase >= 2 ? "opacity-100" : "opacity-0"}`} />}
+        <div className="relative mx-auto grid w-full max-w-[1440px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-4 px-5 pt-6 pb-24 md:px-20 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:grid-rows-1 lg:items-center lg:gap-10">
           <div>
             <p className="text-[15px] font-extrabold text-seal-text">{tl.devTitle}</p>
             <div className="relative mt-2 min-h-[10.5rem] sm:min-h-[19rem]">
@@ -74,6 +80,7 @@ export function Devices({ lang }: { lang: Lang }) {
             </div>
           </div>
 
+          {mode === "2d" && (
           <div className="dev-scene relative h-full min-h-0 lg:h-[min(82svh,780px)]" aria-hidden>
             {/* Masa */}
             <div className="absolute inset-x-0 bottom-0 h-[56%] rounded-[40px] bg-navy" />
@@ -145,6 +152,7 @@ export function Devices({ lang }: { lang: Lang }) {
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
     </section>

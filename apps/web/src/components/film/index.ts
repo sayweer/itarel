@@ -1,0 +1,207 @@
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { clamp01 } from "./beats";
+import { buildDesk } from "./desk";
+import { buildDoor } from "./door";
+import type { Copy, Fonts } from "./paint";
+
+/*
+  Turun filmi: sayfanın arkasında duran tek bir WebGL tuvali. İki sahnesi var, kapı (door.ts) ve iki
+  ekran (desk.ts); hangisinin oynayacağını ve nereye kadar ilerlediğini sayfadaki `[data-shot]`
+  bölümlerinin kaydırma konumu belirler. Kaydırma değerleri yumuşatılarak okunur, bu yüzden tekerlek
+  kesik kesik dönse de kamera akar. Hiçbir çekim ekranda değilken kare çizilmez.
+*/
+export interface FilmOptions {
+  copy: Copy;
+  fonts: Fonts;
+  onTally: (inside: number, away: number) => void;
+}
+
+const SHOTS = ["hero", "noise", "devices", "finale"] as const;
+type Shot = (typeof SHOTS)[number];
+/** Sayfanın zemin rengi (#0e0e10) ve onun ton eşlemesinden önceki karşılığı: nötr ton eşlemesi koyu
+    tonları daha da koyulttuğu için sahne bu açık griyle boyanır, ekrana sayfanın rengi olarak çıkar. */
+const PAPER = 0x0e0e10;
+const BG = 0x2d2d2e;
+
+export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
+  const mobile = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+  // Geniş ekranda kareler ışıma geçişinden (bloom) geçer; kenar yumuşatma orada, çok örnekli hedefte yapılır.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: mobile, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+
+  const scene = new THREE.Scene();
+  // Arka plan rengi yalnızca çıktı geçişinde (geniş ekran) ton eşlemesinden geçer.
+  scene.background = new THREE.Color(mobile ? PAPER : BG);
+  scene.fog = new THREE.Fog(BG, 16, 44);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  scene.environment = env.texture;
+  scene.environmentIntensity = 0.32;
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 90);
+
+  // Zemin: markanın noktalı dokusu. Noktalar uzakta söner, kapının ışığı düşen yerde turuncuya döner.
+  const floorMat = new THREE.ShaderMaterial({
+    uniforms: { uPool: { value: new THREE.Vector3() }, uGlow: { value: 1 }, uDots: { value: 1 }, uBg: { value: new THREE.Color(BG) } },
+    vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uPool; uniform float uGlow; uniform float uDots; uniform vec3 uBg; varying vec3 vW;
+      void main(){
+        vec2 cell = fract(vW.xz / 0.44) - 0.5;
+        float d = length(cell);
+        float aa = fwidth(d);
+        float dotMask = 1.0 - smoothstep(0.15 - aa, 0.15 + aa, d);
+        float far = exp(-length(vW.xz - cameraPosition.xz) * 0.06);
+        // Işık havuzu kameraya doğru uzar.
+        vec2 q = vW.xz - uPool.xz;
+        q.y *= q.y > 0.0 ? 0.42 : 1.6;
+        float pool = exp(-length(q) * 0.55) * uGlow;
+        vec3 glow = vec3(1.0, 0.36, 0.1);
+        vec3 col = uBg + glow * pool * 0.09;
+        col = mix(col, vec3(0.17, 0.17, 0.19) + glow * pool * 0.75, dotMask * clamp(far * 1.5, 0.0, 1.0) * uDots);
+        gl_FragColor = vec4(mix(uBg, col, far), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2), floorMat);
+  scene.add(floor);
+
+  const door = buildDoor({ fonts: o.fonts, mobile, onTally: o.onTally });
+  const desk = buildDesk({ fonts: o.fonts, copy: o.copy, anisotropy: renderer.capabilities.getMaxAnisotropy() });
+  desk.group.visible = false;
+  scene.add(door.group, desk.group);
+
+  let composer: EffectComposer | null = null;
+  if (!mobile) {
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.6, 1));
+    composer.addPass(new OutputPass());
+  }
+
+  let w = 0;
+  let h = 0;
+  const resize = () => {
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    composer?.setPixelRatio(renderer.getPixelRatio());
+    composer?.setSize(w, h);
+  };
+  resize();
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0, moved: false };
+  const onMove = (e: PointerEvent) => {
+    pointer.tx = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.ty = -((e.clientY / window.innerHeight) * 2 - 1);
+    pointer.moved = true;
+  };
+  window.addEventListener("pointermove", onMove, { passive: true });
+
+  const els: Partial<Record<Shot, HTMLElement | null>> = {};
+  const find = () => SHOTS.forEach((s) => (els[s] = document.querySelector<HTMLElement>(`[data-shot="${s}"]`)));
+  /** Bir bölümün ekrandaki yeri: görünür mü, sabitken ne kadar ilerledi, ne kadar çıktı, ne kadar girdi. */
+  const measure = (el: HTMLElement | null | undefined) => {
+    if (!el) return { on: false, pin: 0, out: 0, enter: 0 };
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight;
+    return { on: r.bottom > 0 && r.top < vh, pin: clamp01(-r.top / Math.max(1, r.height - vh)), out: clamp01(-r.top / Math.max(1, r.height)), enter: clamp01((vh - r.top) / vh) };
+  };
+
+  const cur = { heroOut: 0, act: 0, dev: 0, finale: 0 };
+  let first = true;
+  let last = performance.now();
+  let frame = 0;
+  let raf = 0;
+  const start = performance.now();
+
+  const tick = (now: number) => {
+    raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (frame++ % 90 === 0) find();
+    const hero = measure(els.hero);
+    const noise = measure(els.noise);
+    const dev = measure(els.devices);
+    const fin = measure(els.finale);
+    if (!hero.on && !noise.on && !dev.on && !fin.on) {
+      first = true;
+      return;
+    }
+    if (!w || !h) return;
+
+    // Yumuşatma: ilk karede ve bir çekime yeni girildiğinde değerler doğrudan oturur.
+    const k = first ? 1 : 1 - Math.exp(-dt * 8);
+    first = false;
+    cur.heroOut += (hero.out - cur.heroOut) * k;
+    cur.act += (noise.pin - cur.act) * k;
+    cur.dev += (dev.pin - cur.dev) * k;
+    cur.finale += (fin.enter - cur.finale) * k;
+    pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 6);
+    pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 6);
+
+    const t = (now - start) / 1000;
+    const portrait = w / h < 0.85;
+    camera.fov = portrait ? 44 : 30;
+    // Metin zeminin üstüne bindiği yerde (dik ekran, masaya tepeden bakış) noktalar kısılır.
+    floorMat.uniforms.uDots!.value = portrait || dev.on ? 0.45 : 1;
+    camera.aspect = w / h;
+    const onDesk = dev.on;
+    door.group.visible = !onDesk;
+    desk.group.visible = onDesk;
+
+    let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number };
+    if (onDesk) {
+      const f = { t, dt, p: cur.dev, portrait };
+      const s = desk.update(f);
+      shot = desk.cam(f);
+      floorMat.uniforms.uPool!.value.copy(desk.pool);
+      floorMat.uniforms.uGlow!.value = s.lit * 0.5;
+    } else {
+      const f = { t, dt, heroOut: cur.heroOut, act: cur.act, actOn: noise.on, finale: cur.finale, finaleOn: fin.on && !hero.on && !noise.on, px: pointer.x, py: pointer.y, pointed: pointer.moved, portrait, camera, bufferH: h * renderer.getPixelRatio() };
+      shot = door.cam(f);
+      camera.position.copy(shot.pos);
+      camera.lookAt(shot.look);
+      camera.setViewOffset(w, h, -shot.ox * w, -shot.oy * h, w, h);
+      camera.updateMatrixWorld();
+      const s = door.update(f);
+      floorMat.uniforms.uPool!.value.copy(door.pool);
+      floorMat.uniforms.uGlow!.value = s.power;
+    }
+    camera.position.copy(shot.pos);
+    camera.lookAt(shot.look);
+    camera.setViewOffset(w, h, -shot.ox * w, -shot.oy * h, w, h);
+
+    if (composer) composer.render(dt);
+    else renderer.render(scene, camera);
+    if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
+  };
+  raf = requestAnimationFrame(tick);
+
+  return {
+    setCopy: (copy: Copy) => desk.setCopy(copy),
+    dispose() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("pointermove", onMove);
+      door.dispose();
+      desk.dispose();
+      floor.geometry.dispose();
+      floorMat.dispose();
+      composer?.dispose();
+      env.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+    },
+  };
+}
+export type Film = ReturnType<typeof createFilm>;
