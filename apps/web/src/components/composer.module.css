@@ -135,3 +135,24 @@
   .workspace *, .workspace *::before { transition: none; animation: none; }
   .templates button:hover, .templates button:active { transform: none; }
 }
+.drop {
+  cursor: pointer;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 9.8rem;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 18px;
+  gap: .25rem;
+  padding: 1rem;
+  background: var(--paper-2);
+  transition: border-color 180ms, background-color 180ms;
+}
+.drop > span { pointer-events: none; }
+.drop:hover, .drop[data-dragging="true"], input:focus-visible + .drop {
+  border-color: var(--seal-text);
+  background-color: var(--seal-soft);
+}
+.message:has([aria-invalid="true"]), input[aria-invalid="true"] + .drop {
+  border-color: var(--danger);
+}

@@ -89,13 +89,33 @@ export function CreateForm({ lang }: { lang: Lang }) {
   const [invalid, setInvalid] = useState<Set<number>>(new Set());
   const [preset, setPreset] = useState<Template | null>("wallets");
   const [done, setDone] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const savedRules = useRef<Partial<Record<Template, Draft[][]>>>({});
+  const [checking, setChecking] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const contentError = error === "empty" || error === "too_big" || error === "blob_failed";
   const doneRef = useRef<HTMLElement>(null);
   const ids = useId();
 
   useEffect(() => {
     if (done) doneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [done]);
+
+  useEffect(() => {
+    if (checking || !error) return;
+    const target = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }, [checking, error]);
+
+  function selectTemplate(next: Template) {
+    if (preset === next) return;
+    if (preset) savedRules.current[preset] = clauses;
+    setClauses(savedRules.current[next] ?? TEMPLATES[next]());
+    setPreset(next);
+    setInvalid(new Set());
+    setError(null);
+  }
 
   const update = (ci: number, di: number, patch: Partial<Draft>) =>
     setClauses((cs) => cs.map((c, i) => (i !== ci ? c : c.map((d, j) => (j !== di ? d : { ...d, ...patch })))));
@@ -109,8 +129,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
   async function buildRule(): Promise<Rule | null> {
     const bad = new Set<number>();
-    const c = await client();
-    const decimals = new Map<string, number>();
+    const decimals = new Map<string, number>([[XLM, 7]]);
     const rule: Rule = [];
     for (const clause of clauses) {
       const out: Cond[] = [];
@@ -133,7 +152,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
             }
             const token = d.token.trim();
             if (!decimals.has(token)) {
-              const info = await c.tokenInfo(token);
+              const info = await (await client()).tokenInfo(token);
               if (!info) {
                 fail();
                 break;
@@ -230,28 +249,31 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
   async function lockNow() {
     setError(null);
-    let who = address;
-    if (!who) {
-      who = await connect();
-      if (!who) return;
-    }
-    let data: Uint8Array | null;
-    try {
-      // Metin olduğu gibi kilitlenir; baştaki ve sondaki boşluk da sırrın parçası olabilir.
-      data = kind === "text" ? (text.trim() ? new TextEncoder().encode(text) : null) : file ? new Uint8Array(await file.arrayBuffer()) : null;
-    } catch {
-      return setError("blob_failed");
-    }
-    if (!data || data.length === 0) return setError("empty");
+    const size = kind === "text" ? (text.trim() ? new TextEncoder().encode(text).length : 0) : file?.size;
+    if (!size) return setError("empty");
     const name = kind === "file" && file ? file.name.slice(0, 200) : "";
     const mime = kind === "file" && file ? file.type || "application/octet-stream" : "text/plain;charset=utf-8";
-    const sealedSize = data.length + name.length * 3 + mime.length + SEAL_OVERHEAD;
+    const sealedSize = size + name.length * 3 + mime.length + SEAL_OVERHEAD;
     if ((!blobEnabled && sealedSize > MAX_INLINE) || sealedSize > MAX_BLOB_BYTES) return setError("too_big");
 
-    setPhase("encrypt");
+    setChecking(true);
     try {
       const rule = await buildRule();
       if (!rule) return;
+      // Bağlan düğmesi yalnızca bağlantı kurar. Kilitleme için ayrı bir kullanıcı eylemi gerekir.
+      if (!address) {
+        await connect();
+        return;
+      }
+      const who = address;
+      let data: Uint8Array;
+      try {
+        data = kind === "text" ? new TextEncoder().encode(text) : new Uint8Array(await file!.arrayBuffer());
+      } catch {
+        return setError("blob_failed");
+      }
+      setChecking(false);
+      setPhase("encrypt");
       const c = await client();
       let challenge = "";
       const res = await c.lock({
@@ -286,6 +308,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       console.error(e);
       setError(errorKey(e));
     } finally {
+      setChecking(false);
       setPhase("idle");
     }
   }
@@ -360,7 +383,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
     );
   }
 
-  const busy = phase !== "idle" || connecting;
+  const busy = phase !== "idle" || connecting || checking;
   const tr = lang === "tr";
   const tab = (k: "text" | "file", label: string) => (
     <button
@@ -369,7 +392,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       data-kind={k}
       aria-selected={kind === k}
       tabIndex={kind === k ? 0 : -1}
-      onClick={() => setKind(k)}
+      onClick={() => { setKind(k); setError(null); }}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
         <path d={k === "text" ? "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" : "M6 2h8l5 5v15H6zM14 2v6h5"} />
@@ -380,7 +403,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
 
   return (
     <form
+      ref={formRef}
       className={styles.workspace}
+      onChange={() => setError(null)}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -411,6 +436,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   e.key === "Home" ? "text" : e.key === "End" ? "file" : e.key === "ArrowLeft" || e.key === "ArrowRight" ? (kind === "text" ? "file" : "text") : null;
                 if (!next) return;
                 e.preventDefault();
+                setError(null);
                 setKind(next);
                 e.currentTarget.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
               }}
@@ -427,6 +453,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                 placeholder={tr ? "Gizli mesajını buraya yaz…" : "Write your secret message…"}
                 rows={4}
                 aria-label={t.tabText}
+                aria-invalid={contentError || undefined}
                 spellCheck={false}
               />
               <div className="flex items-center gap-2 px-5 pb-4 text-xs text-ink-3">
@@ -440,15 +467,31 @@ export function CreateForm({ lang }: { lang: Lang }) {
           ) : (
             <div className="mt-3">
               <input
-                ref={fileInput}
                 id={`${ids}-file`}
                 type="file"
-                className="sr-only"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                aria-invalid={contentError || undefined}
+                className="peer sr-only"
+                onChange={(e) => {
+                  if (e.target.files?.[0]) setFile(e.target.files[0]);
+                  e.target.value = "";
+                }}
               />
               <label
                 htmlFor={`${ids}-file`}
-                className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-rule-strong bg-field px-4 text-center transition-colors duration-150 hover:border-ink-3"
+                className={styles.drop}
+                data-dragging={dragging}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!busy) setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  if (busy || !e.dataTransfer.files[0]) return;
+                  setFile(e.dataTransfer.files[0]);
+                  setError(null);
+                }}
               >
                 {file ? (
                   <>
@@ -459,14 +502,21 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   <>
                     <span className="font-mono text-lg text-ink-3" aria-hidden>+</span>
                     <span className="font-semibold">{t.fileDrop}</span>
+                    <span className="text-sm text-ink-3 pointer-coarse:hidden">{tr ? "veya buraya sürükle" : "or drag it here"}</span>
                   </>
                 )}
               </label>
+              {file && (
+                <button type="button" className="min-h-11 text-sm font-bold text-seal-text" onClick={() => { setFile(null); setError(null); }}>
+                  {tr ? "Dosyayı kaldır" : "Remove file"}
+                </button>
+              )}
               <p className="mt-2 text-sm text-ink-3">
                 {blobEnabled ? t.fileHint(formatBytes(MAX_BLOB_BYTES, lang)) : t.fileHintSmall}
               </p>
             </div>
           )}
+          {contentError && <div className="mt-2"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
         </fieldset>
 
         <div className="mt-5">
@@ -506,12 +556,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                   key={k}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => {
-                    setClauses(TEMPLATES[k]());
-                    setPreset(k);
-                    setInvalid(new Set());
-                    setError(null);
-                  }}
+                  onClick={() => selectTemplate(k)}
                 >
                   <svg viewBox="0 0 32 32" aria-hidden className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d={TEMPLATE_ICON[k]} />
@@ -539,7 +584,14 @@ export function CreateForm({ lang }: { lang: Lang }) {
                       d={d}
                       first={di === 0}
                       invalid={invalid.has(d.id)}
-                      onChange={(p) => update(ci, di, p)}
+                      onChange={(p) => {
+                        if (invalid.has(d.id)) setInvalid((prev) => {
+                          const next = new Set(prev);
+                          next.delete(d.id);
+                          return next;
+                        });
+                        update(ci, di, p);
+                      }}
                       onRemove={clauses.length > 1 || clause.length > 1 ? () => removeCond(ci, di) : undefined}
                     />
                   ))}
@@ -581,7 +633,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
           {phase !== "idle" ? t.lockBusy[phase] : address ? t.lock : t.connect}
           {!busy && <span aria-hidden>↗</span>}
         </Button>
-        {error && <div className="mt-3"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
+        {error && !contentError && <div className="mt-3"><ErrorLine>{t.errors[error]}</ErrorLine></div>}
         <p className="mt-3 text-sm leading-relaxed text-ink-3">{t.feeNote}</p>
       </div>
     </form>
@@ -635,6 +687,15 @@ function CondRow({
   const t = dicts[lang];
   const types = Object.keys(t.condTypes) as CondType[];
   const inv = invalid || undefined;
+  const tr = lang === "tr";
+  const hints: Record<CondType, string> = {
+    anyOf: tr ? "1–32 geçerli Stellar adresi gir." : "Enter 1–32 valid Stellar addresses.",
+    balance: tr ? "Token adresini ve en az miktarı kontrol et." : "Check the token address and minimum amount.",
+    authorized: tr ? "Geçerli bir token sözleşmesi gir." : "Enter a valid token contract.",
+    role: tr ? "Sözleşme adresini ve rol adını kontrol et." : "Check the contract address and role name.",
+    timeBefore: tr ? "Bitiş, şu andan ve başlangıçtan sonra olmalı." : "End after both the start time and now.",
+    timeAfter: tr ? "Geçerli bir başlangıç seç. Bitiş varsa daha erken olmalı." : "Choose a valid start before the end time.",
+  };
   return (
     <div className="grid gap-2">
       <div className="flex items-center gap-2">
@@ -675,7 +736,7 @@ function CondRow({
         />
       )}
       {d.type === "balance" && (
-        <div className="grid gap-2 sm:grid-cols-[1fr_9rem]">
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
           <input
             value={d.token}
             onChange={(e) => onChange({ token: e.target.value })}
@@ -708,7 +769,7 @@ function CondRow({
         />
       )}
       {d.type === "role" && (
-        <div className="grid gap-2 sm:grid-cols-[1fr_10rem]">
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
           <input
             value={d.contract}
             onChange={(e) => onChange({ contract: e.target.value })}
@@ -738,6 +799,7 @@ function CondRow({
           aria-invalid={inv}
         />
       )}
+      {invalid && <ErrorLine>{hints[d.type]}</ErrorLine>}
     </div>
   );
 }
