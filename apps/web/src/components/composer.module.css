@@ -9,6 +9,7 @@
 }
 .workspace {
   --accent: var(--lilac);
+  position: relative;
   display: grid;
   align-items: start;
   gap: 1.25rem;

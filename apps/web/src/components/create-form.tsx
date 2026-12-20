@@ -10,6 +10,7 @@ import { formatBytes, parseAmount, shortAddr } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
 import { LinkTicket } from "./link-ticket";
+import { Patrol } from "./patrol";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
 import styles from "./composer.module.css";
 import { useWallet } from "./wallet";
@@ -461,7 +462,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       data-kind={k}
       aria-selected={kind === k}
       tabIndex={kind === k ? 0 : -1}
-      onClick={() => { setKind(k); setError(null); }}
+      onClick={() => { setKind(k); setPicking(false); setError(null); }}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
         <path d={k === "text" ? "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" : "M6 2h8l5 5v15H6zM14 2v6h5"} />
@@ -484,6 +485,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
       <h1 className={styles.headline}>
         {tr ? "Link oluştur" : "Create a link"}<span className="text-seal-text">.</span>
       </h1>
+      <Patrol away={pose !== "watch"} />
       <div className={styles.editor}>
         <fieldset className={styles.content} disabled={busy}>
           <legend className="sr-only">{t.formWhat}</legend>
@@ -500,6 +502,7 @@ export function CreateForm({ lang }: { lang: Lang }) {
                 if (!next) return;
                 e.preventDefault();
                 setError(null);
+                setPicking(false);
                 setKind(next);
                 e.currentTarget.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
               }}

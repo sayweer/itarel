@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { isTestnet, itarelConfig } from "@/lib/config";
 import { dicts, type Lang } from "@/lib/i18n";
-import { Guardian } from "./guardian";
+import { Guardian, GuardianCloak } from "./guardian";
 import { Lockup } from "./brand";
 import styles from "./link-ticket.module.css";
 
@@ -137,8 +137,7 @@ function TicketGuardian({ pose }: Pick<TicketProps, "pose">) {
         </svg>
       </div>
       <svg className={styles.hood} viewBox="0 0 256 242" stroke="currentColor" strokeWidth="15" fill="var(--cream)" strokeLinejoin="round">
-        <path d="M54 101C-46 233 37 234 128 234S302 233 202 101Z" />
-        <path d="M128 8C75 8 43 85 49 128C53 160 100 184 128 192C156 184 203 160 207 128C213 85 181 8 128 8Z" />
+        <GuardianCloak />
         <path d="M128 15V182" strokeDasharray="9 9" strokeWidth="6" />
         <g strokeWidth="10">
           <path d="M109 101V89a19 19 0 0 1 38 0v12" />

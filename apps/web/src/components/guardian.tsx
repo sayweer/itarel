@@ -17,6 +17,16 @@ const BODY = PARTS.slice(4).join("");
 const REACH_X = 7;
 const REACH_Y = 5;
 
+/** Kart ve devriye için ortak pelerin silüeti (256 × 242). */
+export function GuardianCloak() {
+  return (
+    <>
+      <path d="M54 101C-46 233 37 234 128 234S302 233 202 101Z" />
+      <path d="M128 8C75 8 43 85 49 128C53 160 100 184 128 192C156 184 203 160 207 128C213 85 181 8 128 8Z" />
+    </>
+  );
+}
+
 export function Guardian({ className = "", resting = false }: { className?: string; resting?: boolean }) {
   const eyes = useRef<SVGGElement>(null);
 
