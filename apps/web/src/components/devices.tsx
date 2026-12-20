@@ -10,11 +10,12 @@ import { toCipher } from "./journey";
 
 /*
   İki ekran: sahne ekrana sabitlenir ve kaydırma bir filmi sürer. Kapalı bir dizüstünün kapağı açılır,
-  ekranında sır yazılır ve kilitlenir, dışarı bir link çıkar; ardından bir telefon yükselir ve aynı link
-  okuyanın cebinde açılır. Film oynuyorsa cihazlar gerçek üç boyutlu modellerdir (film/desk.ts) ve bu
-  bileşen yalnızca soldaki metni çizer. Film yoksa cihazlar CSS'le kurulmuş kutulardır (globals.css
-  `.lap`, `.dev-phone`); kapak açısı ve telefonun yeri `--o` ve `--ph` değişkenleriyle sürülür. İki
-  hâl de aynı eşiklere bakar (film/beats.ts).
+  ekranında sır yazılır ve kilitlenir, dışarı bir link çıkar; ardından telefon yerden kalkar ve aynı link
+  okuyanın cebinde açılır. Film oynuyorsa cihazlar gerçek üç boyutlu modellerdir (film/desk.ts); sahne
+  ekranın ortasındadır ve bu bileşen üstüne kısa bir altyazı koyar. Film yoksa cihazlar CSS'le kurulmuş
+  kutulardır (globals.css `.lap`, `.dev-phone`), metin solda durur; kapak açısı ve telefonun yeri `--o`
+  ve `--ph` değişkenleriyle sürülür. İki hâl de aynı eşiklere bakar (film/beats.ts). "Hareketi azalt"
+  açıksa sahne sabitlenmez: üç adım alt alta yazılır, cihazlar son hâlinde durur.
 */
 const ease = (v: number) => 1 - (1 - v) ** 3;
 const KEYS = Array.from({ length: 56 }, (_, i) => i);
@@ -35,11 +36,12 @@ export function Devices({ lang }: { lang: Lang }) {
     const el = root.current;
     const st = stage.current;
     if (!el || !st) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     const read = () => {
       raf = 0;
       const r = el.getBoundingClientRect();
-      const p = clamp01(-r.top / (r.height - window.innerHeight));
+      const p = still ? 1 : clamp01(-r.top / (r.height - window.innerHeight));
       st.style.setProperty("--o", ease(clamp01((p - DEV.open[0]) / (DEV.open[1] - DEV.open[0]))).toFixed(3));
       st.style.setProperty("--ph", ease(clamp01((p - DEV.phone[0]) / (DEV.phone[1] - DEV.phone[0]))).toFixed(3));
       setTyped(devTyped(p, sample.length));
@@ -61,27 +63,36 @@ export function Devices({ lang }: { lang: Lang }) {
   const step = Math.min(2, phase);
   const linked = phase >= 1;
   const pop = "transition-[opacity,transform] duration-500 ease-out-expo";
+  /** Film oynarken (ya da oynayıp oynamayacağı belli olmadan) metin üstte, ortalı bir altyazıdır. */
+  const film = mode !== "2d";
+  const captions = (
+    <div className={film ? "mx-auto max-w-[52rem] text-center" : undefined}>
+      <ol aria-hidden className={`flex gap-2 motion-reduce:hidden ${film ? "justify-center" : ""}`}>
+        {tl.dev.map((c, i) => (
+          <li key={c.t} className={`h-1 rounded-full transition-[width,background-color] duration-500 ${i === step ? "w-12 bg-orange" : "w-4 bg-rule-strong"}`} />
+        ))}
+      </ol>
+      <div className={`relative mt-4 motion-reduce:min-h-0! motion-reduce:space-y-8 ${film ? "min-h-[8.5rem] sm:min-h-[11rem]" : "min-h-[10.5rem] sm:min-h-[19rem]"}`}>
+        {tl.dev.map((c, i) => (
+          <div key={c.t} className={`absolute inset-0 motion-reduce:static motion-reduce:translate-y-0! motion-reduce:opacity-100! ${pop} ${i === step ? "translate-y-0 opacity-100" : `pointer-events-none opacity-0 ${i < step ? "-translate-y-6" : "translate-y-6"}`}`}>
+            <h2 className={`leading-[0.95] font-extrabold tracking-[-0.045em] text-balance ${film ? "text-[clamp(1.875rem,4.4vw,3.75rem)]" : "max-w-[12ch] text-[clamp(1.875rem,4.6vw,4rem)]"}`}>{c.t}</h2>
+            <p className={`text-ink-2 ${film ? "mx-auto mt-3 max-w-[44ch] text-[clamp(0.9375rem,1.25vw,1.125rem)] leading-snug [@media(max-height:520px)]:hidden" : "mt-3 max-w-[40ch] text-[0.9375rem] leading-snug sm:mt-6 sm:text-[1.125rem] sm:leading-relaxed"}`}>{c.b}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
-    <section ref={root} data-chapter data-shot="devices" className="relative h-[460svh]" aria-label={tl.devTitle}>
-      <div ref={stage} className={`sticky top-0 flex h-svh flex-col overflow-hidden ${mode === "3d" ? "" : "bg-stage"}`} style={{ "--o": 0, "--ph": 0 } as CSSProperties}>
-        {/* Film oynarken, kamera telefona döndüğünde dizüstü metnin arkasına düşer; bu perde metni okunur tutar. */}
-        {mode === "3d" && <div aria-hidden className={`pointer-events-none absolute inset-0 bg-gradient-to-b from-paper from-20% to-transparent to-40% transition-opacity duration-700 lg:bg-gradient-to-r lg:from-20% lg:to-55% ${phase >= 2 ? "opacity-100" : "opacity-0"}`} />}
-        <div className="relative mx-auto grid w-full max-w-[1440px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-4 px-5 pt-6 pb-24 md:px-20 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:grid-rows-1 lg:items-center lg:gap-10">
-          <div>
-            <p className="text-[15px] font-extrabold text-seal-text">{tl.devTitle}</p>
-            <div className="relative mt-2 min-h-[10.5rem] sm:min-h-[19rem]">
-              {tl.dev.map((c, i) => (
-                <div key={c.t} className={`absolute inset-0 ${pop} ${i === step ? "translate-y-0 opacity-100" : `pointer-events-none opacity-0 ${i < step ? "-translate-y-6" : "translate-y-6"}`}`}>
-                  <h2 className="max-w-[12ch] text-[clamp(1.875rem,4.6vw,4rem)] leading-[0.95] font-extrabold tracking-[-0.045em] text-balance">{c.t}</h2>
-                  <p className="mt-3 max-w-[40ch] text-[0.9375rem] leading-snug text-ink-2 sm:mt-6 sm:text-[1.125rem] sm:leading-relaxed">{c.b}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+    <section ref={root} data-chapter data-shot="devices" className="relative h-[320svh] motion-reduce:h-auto" aria-label={tl.devTitle}>
+      <div ref={stage} className={`sticky top-0 flex h-svh flex-col overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:py-12 ${mode === "3d" ? "" : "bg-stage"}`} style={{ "--o": 0, "--ph": 0 } as CSSProperties}>
+        {/* Altyazının arkası: sahne ne gösterirse göstersin metin okunur kalsın. */}
+        {mode === "3d" && <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[46%] bg-gradient-to-b from-paper from-25% to-transparent" />}
+        <div className={`relative mx-auto w-full max-w-[1440px] flex-1 px-5 md:px-20 ${film ? "pt-[clamp(1rem,6svh,4rem)]" : "grid grid-rows-[auto_minmax(0,1fr)] gap-4 pt-6 pb-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:grid-rows-1 lg:items-center lg:gap-10"}`}>
+          {captions}
 
           {mode === "2d" && (
-          <div className="dev-scene relative h-full min-h-0 lg:h-[min(82svh,780px)]" aria-hidden>
+          <div className="dev-scene relative h-full min-h-0 motion-reduce:max-lg:h-[min(72svh,560px)] lg:h-[min(82svh,780px)]" aria-hidden>
             {/* Masa */}
             <div className="absolute inset-x-0 bottom-0 h-[56%] rounded-[40px] bg-navy" />
 
@@ -107,11 +118,8 @@ export function Devices({ lang }: { lang: Lang }) {
                         </div>
                         <div className="flex min-h-0 flex-col gap-[0.5em]">
                           <p className="text-[0.75em] font-bold text-white/50">{tl.devForm.rule}</p>
-                          {["USDC ≥ 100", `${t.clauseOr} GANU…JQIL`].map((r, i) => (
-                            <span key={r} className={`w-fit rounded-full px-[0.9em] py-[0.3em] font-mono text-[0.8em] font-bold text-black ${i ? "bg-sun" : "bg-lilac"} ${pop} ${typed > sample.length * (0.5 + i * 0.25) ? "" : "translate-y-[0.6em] opacity-0"}`}>
-                              {r}
-                            </span>
-                          ))}
+                          <span className={`w-fit rounded-full bg-lilac px-[0.9em] py-[0.3em] font-mono text-[0.8em] font-bold text-black ${pop} ${typed > sample.length * 0.5 ? "" : "translate-y-[0.6em] opacity-0"}`}>XLM ≥ 100</span>
+                          <span className={`text-[0.8em] leading-tight font-bold ${pop} ${typed > sample.length * 0.75 ? "" : "translate-y-[0.6em] opacity-0"}`}>{tl.devRule}</span>
                           <span className={`mt-auto grid min-h-[2.8em] place-items-center rounded-full px-[0.6em] text-center font-bold transition-colors duration-300 ${linked ? "bg-sun font-mono text-[0.78em] text-black" : "bg-orange text-[1em] text-white"}`}>
                             {linked ? "itarel.xyz/l/7Qk2… ✓" : tl.devForm.lock}
                           </span>

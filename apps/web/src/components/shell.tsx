@@ -5,12 +5,13 @@ import { Header } from "./header";
 import { Lockup } from "./brand";
 import { WalletProvider } from "./wallet";
 
-export function Shell({ lang, children }: { lang: Lang; children: ReactNode }) {
+/** `bleed`: içerik kendi genişliğini kurar (ekranı kaplayan bölümleri olan sayfalar). */
+export function Shell({ lang, children, bleed = false }: { lang: Lang; children: ReactNode; bleed?: boolean }) {
   const t = dicts[lang];
   return (
     <WalletProvider lang={lang}>
       <Header lang={lang} />
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-24 md:px-20">{children}</main>
+      <main className={bleed ? "flex-1" : "mx-auto w-full max-w-[1440px] flex-1 px-5 pb-24 md:px-20"}>{children}</main>
       <footer className="mx-auto w-full max-w-[1440px] px-5 md:px-20">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-rule py-10">
           <Link href="/" className="flex items-center" aria-label="itarel">

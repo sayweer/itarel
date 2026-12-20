@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { MARK_PATH } from "./brand";
-import { NOISE, noiseAt } from "./film/beats";
 import { useFilm } from "./film/provider";
 
 /*
-  Açılış perdesi: ekrana sabitlenir. Solda kaydırdıkça kelime kelime aydınlanan metin, sağda binlerce
-  parçacık. Film oynuyorsa (film/door.ts) parçacıklar üç boyutlu fedainin kendisidir: önce gürültüye
-  dağılır, metin aydınlandıkça yeniden toplanır; bu bileşen yalnızca metni ve göstergeleri çizer. Film
-  yoksa aşağıdaki iki boyutlu tuval aynı hikâyeyi anlatır: dağınık noktalar marka işaretini kurar, imleç
-  yaklaşınca kaçar. "Hareketi azalt" açıksa işaret kurulu çizilir.
+  Fikir perdesi: ekrana sabitlenir. Solda sırayla beliren üç kısa cümle, sağda binlerce parçacık.
+  Film oynuyorsa (film/door.ts) parçacıklar üç boyutlu fedainin kendisidir: ilk cümlede gürültüye
+  dağılır, ikincide toplanmaya başlar, üçüncüde tamamlanır ve kapı aydınlanır; bu bileşen yalnızca
+  metni çizer. Film yoksa aşağıdaki iki boyutlu tuval aynı hikâyeyi anlatır: dağınık noktalar marka
+  işaretini kurar, imleç yaklaşınca kaçar. "Hareketi azalt" açıksa perde sabitlenmez: üç cümle alt alta
+  durur, işaret kurulu çizilir.
 */
 interface Dot {
   /** Evdeki yer: işaretin içinde, 0..1. */
@@ -35,9 +35,8 @@ export function Act({ lang }: { lang: Lang }) {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const progress = useRef(0);
-  /** Göstergeler ve aydınlanan kelimeler için, yüzde olarak. */
-  const [pct, setPct] = useState(0);
-  const words = tl.manifesto.split(" ");
+  /** Hangi cümle ekranda: 0, 1, 2. */
+  const [said, setSaid] = useState(0);
 
   useEffect(() => {
     const el = root.current;
@@ -46,7 +45,7 @@ export function Act({ lang }: { lang: Lang }) {
       const r = el.getBoundingClientRect();
       const p = Math.max(0, Math.min(1, -r.top / (r.height - window.innerHeight)));
       progress.current = p;
-      setPct(Math.round(p * 100));
+      setSaid(p < 0.3 ? 0 : p < 0.68 ? 1 : 2);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -149,32 +148,32 @@ export function Act({ lang }: { lang: Lang }) {
     };
   }, [mode]);
 
-  // Metin, perdenin ilk %80'inde aydınlanır; son kısım kurulu işarete kalır.
-  const lit = Math.ceil((Math.min(pct, 80) / 80) * words.length);
-  // Gösterge: filmde parçacıkların gerçek dağınıklığı, iki boyutta ilerlemenin tersi.
   const film = mode !== "2d";
-  const noise = film ? Math.round(noiseAt(pct / 100) * 100) : Math.max(0, 100 - Math.round(pct * 1.1));
-  const open = film ? pct >= NOISE.formed * 100 : noise === 0;
 
   return (
-    <section ref={root} data-chapter data-shot="noise" className="relative h-[280svh]">
-      <div className={`sticky top-0 flex h-svh overflow-hidden ${film ? "items-start pt-24 lg:items-center lg:pt-0" : "items-center"}`}>
+    <section ref={root} id="story" data-chapter data-shot="noise" className="relative h-[230svh] motion-reduce:h-auto">
+      <div className={`sticky top-0 flex h-svh overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:py-[14svh] ${film ? "items-start pt-[14svh] lg:items-center lg:pt-0" : "items-center"}`}>
         {mode === "2d" && <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />}
-        <dl aria-hidden className="absolute top-6 right-5 grid grid-cols-[auto_auto] gap-x-3 rounded-xl bg-paper/70 px-3 py-2 font-mono text-[12.5px] text-ink-3 backdrop-blur md:right-20">
-          <dt className="text-right">{tl.hudNoise}</dt>
-          <dd className="text-ink tabular-nums">{noise}%</dd>
-          <dt className="text-right">{tl.hudDoor}</dt>
-          <dd className={open ? "text-seal-text" : "text-ink"}>{open ? tl.hudOpen : tl.hudShut}</dd>
-        </dl>
-        <p className="relative mx-auto w-full max-w-[1440px] px-5 text-[clamp(1.75rem,4.4vw,4rem)] leading-[1.08] font-extrabold tracking-[-0.04em] md:px-20">
-          <span className="block max-w-[17ch] lg:max-w-[15ch]">
-            {words.map((word, i) => (
-              <span key={i} className={`lit-word ${i < lit ? "on" : ""}`}>
-                {word}{" "}
-              </span>
+        <div className="relative mx-auto w-full max-w-[1440px] px-5 md:px-20">
+          <div className="relative h-[3.2em] text-[clamp(2.25rem,6.4vw,6.25rem)] leading-[0.95] font-extrabold tracking-[-0.05em] motion-reduce:h-auto motion-reduce:space-y-[0.45em] motion-reduce:text-[clamp(1.875rem,4.2vw,3.75rem)] lg:max-w-[52%]">
+            {tl.manifesto.map((line, i) => (
+              <p key={line} className={`say absolute inset-x-0 top-0 max-w-[11ch] text-balance motion-reduce:static motion-reduce:max-w-none motion-reduce:translate-y-0! lg:top-1/2 lg:-translate-y-1/2 ${i === said ? "on" : i < said ? "past" : ""}`}>
+                {line.split(" ").map((word, w) => (
+                  <span key={w} className="inline-block overflow-hidden pb-[0.12em] align-top">
+                    <span className="say-word inline-block" style={{ transitionDelay: `${w * 55}ms` }}>
+                      {word}&nbsp;
+                    </span>
+                  </span>
+                ))}
+              </p>
             ))}
-          </span>
-        </p>
+          </div>
+          <ol aria-hidden className="mt-6 flex gap-2 motion-reduce:hidden lg:mt-10">
+            {tl.manifesto.map((line, i) => (
+              <li key={line} className={`h-1 rounded-full transition-[width,background-color] duration-500 ${i === said ? "w-12 bg-orange" : "w-4 bg-rule-strong"}`} />
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );

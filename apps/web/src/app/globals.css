@@ -399,13 +399,27 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
 .line-row:hover > div {
   animation-play-state: paused;
 }
-/* Kaydırdıkça aydınlanan metin: sönük kelime, sırası gelince parlar. */
-.lit-word {
-  opacity: 0.16;
-  transition: opacity 350ms;
+/* Açılış başlığı: her satır kendi maskesinin altından yükselir. */
+@keyframes line-up {
+  from { transform: translateY(108%); }
 }
-.lit-word.on {
-  opacity: 1;
+.line-up {
+  animation: line-up 950ms var(--ease-out-expo) both;
+}
+/* Fikir perdesi (components/act.tsx): cümleler sırayla gelir; kelimeler maskenin altından çıkar,
+   sırası geçince üstten çekilir. */
+.say {
+  pointer-events: none;
+}
+.say-word {
+  transform: translateY(112%);
+  transition: transform 750ms var(--ease-out-expo);
+}
+.say.on .say-word {
+  transform: none;
+}
+.say.past .say-word {
+  transform: translateY(-112%);
 }
 
 /*
@@ -558,12 +572,22 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
     scroll-behavior: auto;
   }
   .rise,
+  .line-up,
   .blink,
   .live-dot,
   .stamp-slam,
   .line-row > div,
   .float {
     animation: none;
+  }
+  /* Kaydırmayla sürülen perdeler yoktur: her şey yerinde ve görünür durur. */
+  .rv {
+    opacity: 1;
+    transform: none;
+  }
+  .say .say-word,
+  .say.past .say-word {
+    transform: none;
   }
   *,
   *::before,

@@ -35,7 +35,7 @@ export function Header({ lang }: { lang: Lang }) {
             ["/app", t.navLock],
             ...(address ? [["/links", t.navLinks]] : []),
             ["/stats", t.navStats],
-            ["/?tour=1", t.navHow],
+            ["/how", t.navHow],
           ].map(([href, label]) => {
             const on = href === path;
             return (

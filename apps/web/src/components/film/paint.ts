@@ -11,8 +11,9 @@ export interface Copy {
   title: string;
   secret: string;
   rule: string;
+  /** Kuralın düz cümlesi: "100 XLM ve üstü tutanlar". */
+  ruleText: string;
   lock: string;
-  or: string;
   check: string;
   open: string;
   opened: string;
@@ -119,16 +120,21 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
   x.fillStyle = "rgb(255 255 255 / 0.5)";
   x.font = `700 26px ${f.sans}`;
   x.fillText(c.rule, 1000, 208);
-  x.font = `700 32px ${f.mono}`;
-  [`USDC ≥ 100`, `${c.or} GANU…JQIL`].forEach((label, i) => {
-    if (i >= s.chips) return;
-    const w = x.measureText(label).width + 60;
-    x.fillStyle = i ? C.sun : C.lilac;
-    pill(x, 1000, 240 + i * 92, w, 70);
+  x.font = `700 36px ${f.mono}`;
+  if (s.chips > 0) {
+    const label = "XLM ≥ 100";
+    x.fillStyle = C.lilac;
+    pill(x, 1000, 240, x.measureText(label).width + 64, 78);
     x.fill();
     x.fillStyle = C.black;
-    x.fillText(label, 1030, 287 + i * 92);
-  });
+    x.fillText(label, 1032, 292);
+  }
+  if (s.chips > 1) {
+    x.fillStyle = C.cream;
+    x.font = `700 34px ${f.sans}`;
+    lines(x, c.ruleText, 520).forEach((row, i) => x.fillText(row, 1004, 386 + i * 46));
+  }
+  x.font = `700 32px ${f.mono}`;
   // Üç anahtar payı: kilitlenince yanar.
   ["k1", "k2", "k3"].forEach((k, i) => {
     x.fillStyle = s.linked ? C.sun : "rgb(255 255 255 / 0.1)";
@@ -155,57 +161,73 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
   x.textAlign = "left";
 }
 
-/** Telefon ekranı: okuyanın gördüğü link sayfası. */
+/** Telefon ekranı: okuyanın gördüğü link sayfası (app/l/[id]): turuncu noktalı bant, bandın kenarından
+    bakan fedai, kural, şifreli metin ve Aç düğmesi. */
 export function paintPhone(x: X, W: number, H: number, c: Copy, f: Fonts, s: { opened: boolean }) {
-  x.fillStyle = "#ebe6dd";
-  x.fillRect(0, 0, W, H);
   x.fillStyle = C.black;
-  pill(x, W / 2 - 86, 30, 172, 46);
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = "#232328";
+  pill(x, W / 2 - 80, 28, 160, 42);
   x.fill();
-  mark(x, 56, 132, 170, C.black);
-  x.textBaseline = "alphabetic";
-  x.font = `800 66px ${f.sans}`;
-  x.fillText(c.note, 54, 392);
-  x.font = `700 27px ${f.mono}`;
-  const cw = x.measureText(`✓ ${c.check}`).width + 44;
-  pill(x, 56, 422, cw, 56);
-  x.fill();
-  x.fillStyle = "#ffffff";
-  x.fillText(`✓ ${c.check}`, 78, 459);
 
-  x.setLineDash([12, 10]);
-  x.strokeStyle = "rgb(14 14 16 / 0.45)";
+  // Bant
+  x.save();
+  pill(x, 28, 100, W - 56, 380, 40);
+  x.clip();
+  x.fillStyle = C.orange;
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = "rgb(0 0 0 / 0.13)";
+  for (let yy = 112; yy < 480; yy += 24) for (let xx = 40 + ((yy / 24) % 2) * 12; xx < W - 28; xx += 24) x.fillRect(xx, yy, 5, 5);
+  x.restore();
+  mark(x, 62, 132, 54, "#ffffff");
+  x.textBaseline = "alphabetic";
+  x.fillStyle = "#ffffff";
+  x.font = `800 58px ${f.sans}`;
+  const title = lines(x, c.note, W - 130);
+  title.forEach((row, i) => x.fillText(row, 62, 268 + i * 62));
+  x.fillStyle = "rgb(255 255 255 / 0.78)";
+  x.font = `600 23px ${f.mono}`;
+  x.fillText("itarel.xyz/l/7Qk2…", 62, 284 + title.length * 62);
+  mark(x, W - 236, 372, 176, C.cream);
+
+  // Kural
+  x.fillStyle = "rgb(245 240 232 / 0.55)";
+  x.font = `700 25px ${f.sans}`;
+  x.fillText(c.rule, 44, 610);
+  x.fillStyle = "#19191d";
+  pill(x, 40, 632, W - 80, 104, 26);
+  x.fill();
+  x.strokeStyle = "rgb(255 255 255 / 0.14)";
   x.lineWidth = 3;
-  pill(x, 56, 520, W - 112, 400, 26);
+  x.stroke();
+  x.fillStyle = C.cream;
+  x.font = `800 33px ${f.sans}`;
+  x.fillText(c.ruleText, 68, 696);
+  x.font = `700 26px ${f.mono}`;
+  const cw = x.measureText(`✓ ${c.check}`).width + 44;
+  x.fillStyle = C.sun;
+  pill(x, 40, 758, cw, 56);
+  x.fill();
+  x.fillStyle = C.black;
+  x.fillText(`✓ ${c.check}`, 62, 795);
+
+  // Sır
+  x.setLineDash([12, 10]);
+  x.strokeStyle = "rgb(255 255 255 / 0.3)";
+  pill(x, 40, 846, W - 80, 228, 26);
   x.stroke();
   x.setLineDash([]);
-  x.font = `600 32px ${f.mono}`;
-  x.fillStyle = s.opened ? C.black : "rgb(14 14 16 / 0.42)";
-  lines(x, s.opened ? c.sample : c.cipher, W - 176).forEach((row, i) => x.fillText(row, 88, 584 + i * 50));
+  x.font = `600 30px ${f.mono}`;
+  x.fillStyle = s.opened ? C.cream : "rgb(245 240 232 / 0.4)";
+  lines(x, s.opened ? c.sample : c.cipher, W - 140).slice(0, 4).forEach((row, i) => x.fillText(row, 70, 902 + i * 46));
 
-  x.fillStyle = s.opened ? C.black : C.orange;
-  pill(x, 56, 968, W - 112, 116);
+  x.fillStyle = s.opened ? C.sun : C.orange;
+  pill(x, 40, 1106, W - 80, 116);
   x.fill();
   x.textAlign = "center";
-  x.fillStyle = s.opened ? C.sun : "#ffffff";
+  x.fillStyle = s.opened ? C.black : "#ffffff";
   x.font = `800 44px ${f.sans}`;
-  x.fillText(s.opened ? c.opened : c.open, W / 2, 1041);
-  x.fillStyle = "rgb(14 14 16 / 0.45)";
-  x.font = `600 24px ${f.mono}`;
-  x.fillText("itarel.xyz/l/7Qk2…", W / 2, 1190);
-  if (s.opened) {
-    x.save();
-    x.translate(W - 130, 226);
-    x.rotate(-0.2);
-    x.fillStyle = C.orange;
-    x.beginPath();
-    x.arc(0, 0, 92, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = "#ffffff";
-    x.font = `800 30px ${f.sans}`;
-    x.fillText(c.opened, 0, 10);
-    x.restore();
-  }
+  x.fillText(s.opened ? `✓ ${c.opened}` : c.open, W / 2, 1179);
   x.textAlign = "left";
 }
 

@@ -130,7 +130,7 @@ export function Journey({ lang }: { lang: Lang }) {
           <div className="relative mx-auto w-full max-w-[540px]" aria-hidden>
             {/* Kural rozetleri */}
             <div className="flex min-h-10 flex-wrap items-center gap-2">
-              {["USDC ≥ 100", `${t.clauseOr} GANU…JQIL +2`].map((r, i) => (
+              {["XLM ≥ 100", `${t.clauseOr} GANU…JQIL +2`].map((r, i) => (
                 <span key={r} className={`rounded-full border-2 border-black bg-white px-3.5 py-1.5 font-mono text-[12.5px] font-bold text-black ${move} ${show(step >= 2)}`} style={{ transitionDelay: `${i * 120}ms` }}>
                   {r}
                 </span>
@@ -160,7 +160,7 @@ export function Journey({ lang }: { lang: Lang }) {
             <div className={`mt-3 flex items-center gap-3 ${move} ${step >= 3 ? "translate-x-0 opacity-100" : "-translate-x-16 opacity-0"}`}>
               <Guardian className="h-16 w-auto shrink-0 sm:h-20" />
               <div className={`${tile} min-w-0 flex-1 px-4 py-2.5`}>
-                <p className="font-mono text-[12.5px] font-bold sm:text-[14px]">GB7M…K2QX · 250 USDC</p>
+                <p className="font-mono text-[12.5px] font-bold sm:text-[14px]">GB7M…K2QX · 250 XLM</p>
                 <svg viewBox="0 0 200 26" className="mt-1 h-5 w-40" fill="none">
                   <path pathLength={1} className={`sign-line ${step >= 3 ? "on" : ""}`} d="M4 18c14-22 22 14 34-4s18 16 30-2 20 12 34-6 16 8 30 0 22-6 62 4" stroke="var(--sun)" strokeWidth="3" strokeLinecap="round" />
                 </svg>

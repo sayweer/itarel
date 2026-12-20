@@ -5,8 +5,9 @@ import { paintLaptop, paintLink, paintPhone, paintRadial, type Copy, type Fonts 
 
 /*
   İki ekran sahnesi. Lacivert bir altlığın üstünde kapalı bir dizüstü durur; kaydırdıkça kapağı açılır,
-  ekranı yanar, sır yazılır (tuşlar basılır), kilitlenir. Ekrandan bir link kopup havalanır ve aşağıdan
-  yükselen telefona konar; sır telefonda açılır. Ekranlar tuvale boyanan dokulardır (paint.ts).
+  ekranı yanar, sır yazılır (tuşlar basılır), kilitlenir. Ekrandan bir link kopup havalanır; altlıkta
+  yatan telefon yerden kalkıp dikilir, link ona konar ve sır telefonda açılır. Ekranlar tuvale boyanan
+  dokulardır (paint.ts). Sahne ekranın ortasında durur, metin üstündedir (devices.tsx).
 */
 const svgToShapes = (d: string) => {
   // İşaretin alt yolları: dış konturlar ve delikler ShapePath'in kendi iç içelik kuralıyla ayrılır.
@@ -52,17 +53,19 @@ const HINGE_Y = 0.146;
 const SCREEN = { w: 2.94, h: 1.8375, px: [1600, 1000] as const };
 const PHONE = { w: 0.8, l: 1.64, t: 0.085, sw: 0.72, sh: 1.541, px: [600, 1284] as const };
 const PHONE_AT = new THREE.Vector3(2.5, 1.34, 1.05);
+/** Telefonun altlıkta yattığı yer. */
+const PHONE_REST = new THREE.Vector3(2.55, PHONE.t / 2 + 0.004, 0.5);
 
 /** Kamera yolu: tepeden kapalı kapak → önden açık ekran → ekrana yaklaş → geri çekil → telefona dön ve yaklaş. */
 /** `far`: dik ekranda kameranın ne kadar geri çekildiği (dar ekrana geniş sahne sığsın diye). */
 const SHOTS: { p: number; pos: [number, number, number]; look: [number, number, number]; far: number }[] = [
-  { p: 0, pos: [0, 9.4, 2.6], look: [0, 0.1, 0.1], far: 1.75 },
-  { p: DEV.open[1], pos: [0, 3.2, 6.5], look: [0, 0.95, -0.3], far: 1.75 },
-  { p: DEV.type[1], pos: [-0.5, 2.0, 5.9], look: [0.15, 1.05, -0.9], far: 1.75 },
-  { p: DEV.link[0], pos: [0.7, 2.6, 7.6], look: [0.7, 1.0, -0.2], far: 1.75 },
-  { p: DEV.link[1], pos: [1.9, 2.1, 6.6], look: [1.5, 1.15, 0.3], far: 1.5 },
-  { p: 0.94, pos: [3.3, 1.7, 5.1], look: [2.3, 1.3, 0.9], far: 1 },
-  { p: 1, pos: [3.3, 1.7, 5.1], look: [2.3, 1.3, 0.9], far: 1 },
+  { p: 0, pos: [0.7, 9.8, 2.5], look: [0.7, 0.1, 0.3], far: 1.75 },
+  { p: DEV.open[1], pos: [0, 3.3, 7.4], look: [0, 0.95, -0.3], far: 1.6 },
+  { p: DEV.type[1], pos: [-0.4, 2.1, 5.6], look: [0.05, 1.06, -0.9], far: 1.6 },
+  { p: DEV.link[0], pos: [0.9, 2.6, 8.4], look: [0.9, 1.0, -0.1], far: 1.75 },
+  { p: DEV.link[1], pos: [1.9, 2.1, 7], look: [1.6, 1.15, 0.3], far: 1.5 },
+  { p: 0.94, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
+  { p: 1, pos: [3.3, 1.75, 6.1], look: [2.42, 1.32, 0.95], far: 0.95 },
 ];
 
 export interface DeskFrame {
@@ -70,6 +73,9 @@ export interface DeskFrame {
   dt: number;
   p: number;
   portrait: boolean;
+  /** İmleç, -1..1. */
+  px: number;
+  py: number;
 }
 
 export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
@@ -115,8 +121,6 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
   lapShadow.position.y = 0.004;
   lapShadow.scale.set(4.6, 1, 3.4);
   const phoneShadow = new THREE.Mesh(blobGeo, keep(blobMat.clone()));
-  phoneShadow.position.set(PHONE_AT.x, 0.004, PHONE_AT.z - 0.2);
-  phoneShadow.scale.set(1.6, 1, 1);
   rig.add(lapShadow, phoneShadow);
 
   // ── Dizüstü ──
@@ -170,7 +174,8 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
   const phone = new THREE.Group();
   const phoneBody = new THREE.Mesh(keep(slab(PHONE.w, PHONE.l, PHONE.t, 0.13)), keep(new THREE.MeshStandardMaterial({ color: 0x17171b, metalness: 0.7, roughness: 0.3 })));
   const ph = painted(PHONE.px[0], PHONE.px[1]);
-  const phoneScreen = new THREE.Mesh(keep(new THREE.PlaneGeometry(PHONE.sw, PHONE.sh)), keep(new THREE.MeshBasicMaterial({ map: ph.tex, toneMapped: false, color: new THREE.Color(0.9, 0.9, 0.9) })));
+  const phoneMat = keep(new THREE.MeshBasicMaterial({ map: ph.tex, toneMapped: false }));
+  const phoneScreen = new THREE.Mesh(keep(new THREE.PlaneGeometry(PHONE.sw, PHONE.sh)), phoneMat);
   phoneScreen.position.z = PHONE.t / 2 + 0.001;
   phone.add(phoneBody, phoneScreen);
   rig.add(phone);
@@ -230,10 +235,14 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
       keys.instanceMatrix.needsUpdate = true;
     }
 
-    phone.visible = rise > 0.001;
-    phone.position.set(PHONE_AT.x, lerp(-2.4, PHONE_AT.y, rise) + Math.sin(t * 1.4) * 0.03 * rise, PHONE_AT.z);
-    phone.rotation.set(-0.1, -0.42 + (1 - rise) * 0.5, (1 - rise) * 0.45 + Math.sin(t * 1.1) * 0.012);
-    (phoneShadow.material as THREE.MeshBasicMaterial).opacity = rise * 0.8;
+    // Telefon altlıkta ekranı kapalı yatar; link yola çıkınca yerden kalkar, dikilir ve ekranı yanar.
+    phone.position.lerpVectors(PHONE_REST, PHONE_AT, rise);
+    phone.position.y += Math.sin(rise * Math.PI) * 0.25 + Math.sin(t * 1.4) * 0.03 * rise;
+    phone.rotation.set(lerp(-Math.PI / 2, -0.1, rise), -0.42 * rise, lerp(0.22, 0, rise) + Math.sin(t * 1.1) * 0.012 * rise);
+    phoneMat.color.setScalar(0.03 + 0.87 * smooth(0.3, 0.85, rise));
+    phoneShadow.position.set(phone.position.x, 0.004, phone.position.z - 0.25 * rise);
+    phoneShadow.scale.set(lerp(1.15, 1.7, rise), 1, lerp(1.95, 1, rise));
+    (phoneShadow.material as THREE.MeshBasicMaterial).opacity = lerp(0.85, 0.6, rise);
 
     // Link: ekrandaki düğmeden kalkar, telefonun üstüne iner.
     const fly = smooth(DEV.link[0], DEV.link[1], p);
@@ -276,7 +285,11 @@ export function buildDesk(o: { fonts: Fonts; copy: Copy; anisotropy: number }) {
     const far = f.portrait ? lerp(a.far, b.far, e) : 1;
     pos.set(lerp(a.pos[0], b.pos[0], e), lerp(a.pos[1], b.pos[1], e) * (f.portrait ? 1.25 : 1), lerp(a.pos[2], b.pos[2], e) * far);
     look.set(lerp(a.look[0], b.look[0], e), lerp(a.look[1], b.look[1], e), lerp(a.look[2], b.look[2], e));
-    return { pos, look, ox: f.portrait ? 0 : 0.19, oy: f.portrait ? 0.12 : 0 };
+    // Kaydırma dururken de sahne yaşasın: kamera ağır ağır salınır ve imleci hafifçe izler.
+    pos.x += Math.sin(f.t * 0.4) * 0.07 + f.px * 0.3;
+    pos.y += Math.cos(f.t * 0.33) * 0.04 + f.py * 0.14;
+    // Metin üstte durur; sahne ekranın alt yarısına doğru kayar.
+    return { pos, look, ox: 0, oy: f.portrait ? 0.02 : 0.085 };
   }
 
   return {

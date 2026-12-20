@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { toCipher } from "../journey";
+import type { Guest } from "./door";
 import type { Film } from "./index";
 import type { Copy } from "./paint";
 
@@ -18,19 +19,20 @@ export type FilmMode = "pending" | "3d" | "2d";
 const Ctx = createContext<FilmMode>("2d");
 export const useFilm = () => useContext(Ctx);
 
-/** Kapıdaki sayaç: sahne yazar, açılıştaki rozet okur. */
-let tally = { inside: 0, away: 0 };
-const START = tally;
+/** Ziyaretçinin kapıya gönderdiği cüzdan: sahne yazar, açılıştaki düğmeler okur. `knock` filmi dürter. */
+let guest: Guest | null = null;
+let knocker: ((bal: number) => void) | null = null;
 const subs = new Set<() => void>();
 const subscribe = (fn: () => void) => {
   subs.add(fn);
   return () => void subs.delete(fn);
 };
-const onTally = (inside: number, away: number) => {
-  tally = { inside, away };
+const onGuest = (g: Guest) => {
+  guest = g;
   subs.forEach((fn) => fn());
 };
-export const useTally = () => useSyncExternalStore(subscribe, () => tally, () => START);
+export const useGuest = () => useSyncExternalStore(subscribe, () => guest, () => null);
+export const knock = (bal: number) => knocker?.(bal);
 
 export function FilmProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
   const [mode, setMode] = useState<FilmMode>("pending");
@@ -45,8 +47,8 @@ export function FilmProvider({ lang, children }: { lang: Lang; children: ReactNo
       title: t.land.devForm.title,
       secret: t.land.devForm.secret,
       rule: t.land.devForm.rule,
+      ruleText: t.land.devRule,
       lock: t.land.devForm.lock,
-      or: t.clauseOr,
       check: t.land.devCheck,
       open: t.land.devOpen,
       opened: t.tour.opened,
@@ -79,8 +81,9 @@ export function FilmProvider({ lang, children }: { lang: Lang; children: ReactNo
           ...[`700 32px ${fonts.sans}`, `800 32px ${fonts.sans}`, `600 32px ${fonts.mono}`, `700 32px ${fonts.mono}`].map((f) => document.fonts.load(f)),
         ]);
         if (dead) return;
-        made = createFilm(cv, { copy: latest.current, fonts, onTally });
+        made = createFilm(cv, { copy: latest.current, fonts, onGuest });
         film.current = made;
+        knocker = made.knock;
         setMode("3d");
       } catch {
         if (!dead) setMode("2d");
@@ -90,6 +93,8 @@ export function FilmProvider({ lang, children }: { lang: Lang; children: ReactNo
       dead = true;
       made?.dispose();
       film.current = null;
+      knocker = null;
+      guest = null;
     };
   }, []);
 

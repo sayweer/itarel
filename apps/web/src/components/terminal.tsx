@@ -69,7 +69,7 @@ export function Terminal({ lang }: { lang: Lang }) {
     }
     if (cmd === "ls") return emit([{ k: "out", s: isLocked ? "secret.enc  rule.json  shares/k1  shares/k2  shares/k3" : "secret.txt" }]);
     if (cmd.startsWith("cat")) {
-      if (cmd.includes("rule")) return emit([isLocked ? { k: "out", s: '{ "holds": "USDC", "min": 100 }' } : { k: "no", s: tm.noRule }]);
+      if (cmd.includes("rule")) return emit([isLocked ? { k: "out", s: '{ "holds": "XLM", "min": 100 }' } : { k: "no", s: tm.noRule }]);
       return emit([{ k: "out", s: isLocked ? cipher : sample }]);
     }
     if (cmd.startsWith("lock")) {
@@ -141,7 +141,7 @@ export function Terminal({ lang }: { lang: Lang }) {
   }, [lines]);
 
   const file = locked ? "secret.enc" : "secret.txt";
-  const body = tab === "rule" ? (locked ? '{\n  "any": [\n    { "holds": "USDC", "min": 100 }\n  ]\n}' : `// ${tm.noRule}`) : opened || !locked ? sample : cipher;
+  const body = tab === "rule" ? (locked ? '{\n  "any": [\n    { "holds": "XLM", "min": 100 }\n  ]\n}' : `// ${tm.noRule}`) : opened || !locked ? sample : cipher;
   const files: { name: string; tab?: "secret" | "rule"; on: boolean }[] = [
     { name: file, tab: "secret", on: true },
     { name: "rule.json", tab: "rule", on: locked },
