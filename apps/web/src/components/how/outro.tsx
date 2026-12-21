@@ -7,12 +7,6 @@ import { act, deriveBars } from "./machine";
 import { Ticket } from "./stage";
 import styles from "./sections.module.css";
 
-const STATIC_HEX: readonly [string, string, string] = [
-  "9f4a8c12e7b043d162c9",
-  "3b8e1f04a9c271d804e1",
-  "d40c6a91b25f803a9a7e",
-];
-
 export function Outro({ lang }: { lang: Lang }) {
   const t = dicts[lang];
   const c = copy[lang];
@@ -26,16 +20,7 @@ export function Outro({ lang }: { lang: Lang }) {
   return (
     <section className={styles.outro} aria-labelledby="how-outro-title">
       <div className={styles.outroTicket} aria-hidden>
-        <Ticket
-          lang={lang}
-          note={t.land.flowNote}
-          look="sealed"
-          text={t.tour.sample}
-          hex={STATIC_HEX}
-          bars={deriveBars(null)}
-          locksClosed
-          staticTilt
-        />
+        <Ticket lang={lang} text={t.tour.sample} bars={deriveBars(null)} />
       </div>
 
       <div>

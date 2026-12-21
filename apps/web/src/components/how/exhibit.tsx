@@ -113,12 +113,6 @@ export function Exhibit({ lang }: { lang: Lang }) {
     return { who: pair[0], verdict: pair[1] };
   };
 
-  const cycleGuard = (idx: 0 | 1 | 2) => {
-    const current = machine.bench?.guards[idx] ?? "honest";
-    const next = current === "honest" ? "silent" : current === "silent" ? "lying" : "honest";
-    act.setGuard(idx, next, t.tour.sample);
-  };
-
   const marksList: readonly Mark[] = ["real", "recorded", "staged"];
 
   return (
@@ -140,15 +134,7 @@ export function Exhibit({ lang }: { lang: Lang }) {
           <TabsBar lang={lang} machine={machine} />
           <div className={styles.stageCol}>
             <p className="sr-only">{c.exhibit.art}</p>
-            <Stage
-              lang={lang}
-              machine={machine}
-              view={v}
-              attract={effectiveAttract}
-              onTicket={() => inputRef.current?.focus()}
-              onGate={() => void act.knock(t.tour.sample)}
-              onGuard={cycleGuard}
-            />
+            <Stage lang={lang} machine={machine} view={v} />
             {machine.beat === "knock" && (
               <div className={styles.stageQuickBar} role="group" aria-label={c.callers.legend}>
                 {CALLERS.map((caller) => (

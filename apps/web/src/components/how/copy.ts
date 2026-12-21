@@ -15,7 +15,7 @@ const tr = {
   },
   exhibit: {
     heading: "Canlı sahne: bir link kilitlenir, kapı çalınır, sır açılır",
-    art: "Sahne üç bölmedir. Solda tarayıcı ve turuncu bir bilet, ortada Stellar'daki herkese açık kayıt ile kapı, sağda üç anahtar sunucusu durur. Sahnede olan her şey yandaki durum satırında yazıyla da anlatılır.",
+    art: "Mesajı kilitlediğinde biletteki metin şifrelenir. Açıldığında tekrar okunur.",
     pause: "Hareketi durdur",
     play: "Hareketi sürdür",
     notice: "Testnet prototipi. Kriptografi denetlenmedi. Sahnedeki zincir ve cüzdan adımları canlandırma, şifreleme gerçek.",
@@ -30,6 +30,8 @@ const tr = {
     serversNote: "bugün üçünü de itarel çalıştırıyor",
   },
   stage: {
+    ticket: "KULİS",
+    day: "CUMARTESİ",
     sealedTag: "ŞİFRELİ",
     locks: "3 kilit, 2'si yeter",
     record: "KAYIT",
@@ -268,7 +270,7 @@ const en: typeof tr = {
   },
   exhibit: {
     heading: "Live stage: a link is locked, the gate is knocked, the secret opens",
-    art: "The stage has three areas. On the left a browser with an orange ticket, in the middle the public record on Stellar and a gate, on the right three key servers. Everything that happens on the stage is also written out in the status line beside it.",
+    art: "The ticket shows your message, its encrypted form when locked, and the recovered text when opened.",
     pause: "Pause motion",
     play: "Resume motion",
     notice: "Testnet prototype. The cryptography is unaudited. Chain and wallet steps on the stage are acted out; the encryption is real.",
@@ -283,6 +285,8 @@ const en: typeof tr = {
     serversNote: "today itarel runs all three",
   },
   stage: {
+    ticket: "BACKSTAGE",
+    day: "SATURDAY",
     sealedTag: "SEALED",
     locks: "3 locks, any 2 open",
     record: "RECORD",
