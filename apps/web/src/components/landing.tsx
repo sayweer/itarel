@@ -41,8 +41,8 @@ import { useReveal } from "./use-reveal";
   `/` her zaman bu açılış sayfasını gösterir; link oluşturma çalışma alanı `/app` altındadır.
 
   Sayfanın arkasında üç boyutlu bir film oynar (film/provider.tsx). Filmin göründüğü üç bölüm `data-shot`
-  taşır ve saydamdır: açılış, fikir, iki ekran; sahneler birbirine kesmeden geçer. Güven bloğu
-  `bg-paper` ile filmi örter. Film yoksa (WebGL yok ya da "hareketi azalt") aynı bölümler iki boyutlu
+  taşır ve saydamdır: açılış, fikir, iki ekran; sahneler birbirine kesmeden geçer. Teknik bölüm
+  siyah zeminle filmi örter. Film yoksa (WebGL yok ya da "hareketi azalt") aynı bölümler iki boyutlu
   çizimlerine döner; seçimler orada da geçerlidir.
 */
 
@@ -50,7 +50,7 @@ const wrap = "mx-auto w-full max-w-[1440px] px-5 md:px-20";
 
 export function Landing({ lang }: { lang: Lang }) {
   return (
-    <div className="ground-black relative isolate bg-black text-ink">
+    <div className="ground-black relative z-[1] isolate bg-black text-ink">
       <FilmProvider lang={lang}>
         <Tour lang={lang} />
       </FilmProvider>
@@ -486,19 +486,7 @@ function Tour({ lang }: { lang: Lang }) {
       {/* ───── İki ekran: dizüstünde yazılır, link telefona uçar, ziyaretçi açmayı dener; sonra kart ───── */}
       <Devices lang={lang} />
 
-      <div className="bg-black pt-16 sm:pt-24">
-        <VaultArchitecture lang={lang} />
-      </div>
-
-      <footer className="relative border-t-2 border-rule bg-black">
-        <div className={`${wrap} flex flex-wrap items-center gap-x-8 gap-y-4 py-8 text-[14px] font-bold`}>
-          <Lockup className="h-8 w-auto" />
-          <span className="ml-auto text-ink-3">Stellar testnet</span>
-          <Link href="/how" className="link-u">{t.navHow}</Link>
-          <Link href="/stats" className="link-u">{t.navStats}</Link>
-          <p className="w-full text-[13px] font-medium text-ink-3">{tl.footNote}</p>
-        </div>
-      </footer>
+      <VaultArchitecture lang={lang} />
 
       <ChapterDock lang={lang} />
     </div>
