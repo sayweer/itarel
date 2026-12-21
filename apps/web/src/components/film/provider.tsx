@@ -13,7 +13,7 @@ import type { Copy } from "./paint";
   yüklenir. Bölümler `useFilm()` ile hangi kipte olduklarını öğrenir:
     "pending"  henüz karar verilmedi (sunucu çıktısı ve ilk an)
     "3d"       film oynuyor; bölümler saydamlaşır, kendi iki boyutlu çizimlerini kurmaz
-    "2d"       film yok; bölümler eski çizimlerine (door-scene, act tuvali, CSS cihazlar) döner
+    "2d"       film yok; bölümler eski çizimlerine (door-scene, logo, CSS cihazlar) döner
 */
 export type FilmMode = "pending" | "3d" | "2d";
 const Ctx = createContext<FilmMode>("2d");

@@ -24,14 +24,33 @@
   --ticket: 0;
   --scan: 0;
   --leave: 0;
+  --flood: 0;
+  --iris: 0;
   position: sticky;
   top: 0;
   height: 100svh;
   overflow: clip;
   isolation: isolate;
-  background: #000;
+  background: rgb(0 0 0 / calc(1 - var(--iris) * 100));
   container-type: size;
 }
+
+.landing {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 175svh;
+  pointer-events: none;
+}
+.fallback {
+  position: absolute;
+  inset: 0;
+  background: black;
+  display: grid;
+  place-items: center;
+  opacity: var(--flood);
+}
+.badge { width: min(21cqh, 35cqw); color: var(--fire) }
 
 .heading, .head h3, .number, .pass strong {
   font-family: var(--display);
@@ -78,11 +97,12 @@
   top: 50%;
   translate: 0 -50%;
   width: 100%;
-  height: var(--band);
   background: var(--fire);
   clip-path: inset(calc((50% - 2px) * (1 - var(--open))) calc(42% * (1 - var(--spread))));
   overflow: hidden;
   color: #080503;
+  height: calc(var(--band) + (100% - var(--band)) * var(--flood));
+  mask-image: radial-gradient(circle, transparent calc(-1px + var(--iris) * 100%), black calc(var(--iris) * 100%));
 }
 .reel {
   height: 100%;
@@ -416,6 +436,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .story { height: auto }
+  .landing { display: none }
   .stage { position: relative; min-height: 660px }
   .nav button::after { transition: none }
 }

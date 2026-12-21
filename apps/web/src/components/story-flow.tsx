@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { LogoMark } from "./brand";
 import { clamp01, smooth } from "./film/beats";
+import { useFilm } from "./film/provider";
 import { RULES, setRule, setScenario, setWallet, storyBal, storyOk, useStory, WALLETS } from "./film/story";
 import s from "./story-flow.module.css";
 
@@ -22,14 +23,16 @@ function draw(stage: HTMLElement, p: number) {
     depart: cue(0.545, 0.68),
     ticket: cue(0.59, 0.71),
     scan: cue(0.68, 0.76),
-    leave: cue(0.805, 0.905),
+    leave: cue(0.795, 0.865),
+    flood: cue(0.838, 0.902),
+    iris: cue(0.902, 0.987),
   };
   const roll = cue(0.36, 0.44) + cue(0.575, 0.655);
   vars.roll = roll;
   for (const [name, value] of Object.entries(vars)) {
     stage.style.setProperty("--" + name, value.toFixed(4));
   }
-  return p < 0.19 || p > 0.86 ? -1 : Math.round(roll);
+  return p < 0.19 || p > 0.844 ? -1 : Math.round(roll);
 }
 
 function Handset({ tr, bal, min }: { tr: boolean; bal: number; min: number }) {
@@ -96,6 +99,7 @@ function Pass({ tr, ok }: { tr: boolean; ok: boolean }) {
 
 export function StoryFlow({ lang }: { lang: Lang }) {
   const tr = lang === "tr";
+  const mode = useFilm();
   const story = useStory();
   const bal = storyBal(story);
   const ok = storyOk(story);
@@ -164,7 +168,10 @@ export function StoryFlow({ lang }: { lang: Lang }) {
 
   return (
     <section ref={section} id="story" data-chapter className={s.story} aria-labelledby="story-title">
+      {/* Wake the background film just before the ribbon opens onto the laptop shot. */}
+      <div data-shot="noise" className={s.landing} aria-hidden />
       <div className={s.stage} ref={stage}>
+        {mode !== "3d" && <div className={s.fallback} aria-hidden><LogoMark className={s.badge} /></div>}
         <h2 className={s.heading} id="story-title">
           <span className={s.upper}>
             <em className="hand">{tr ? "Nasıl işler?" : "How it works"}</em>

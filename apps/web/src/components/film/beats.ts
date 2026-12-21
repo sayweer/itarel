@@ -1,6 +1,6 @@
 /*
   Filmin kaydırma eşikleri. Hem üç boyutlu sahne (film/index.ts) hem de üstündeki metinler
-  (act.tsx, devices.tsx) aynı sayılara bakar; bu dosya three.js'i içeri almaz.
+  (story-flow.tsx, devices.tsx) aynı sayılara bakar; bu dosya three.js'i içeri almaz.
 */
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 export const smooth = (a: number, b: number, v: number) => {

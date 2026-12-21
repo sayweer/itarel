@@ -232,11 +232,6 @@ const en = {
       ["2", "of them must agree to open it"],
       ["0", "fees for the reader"],
     ],
-    manifesto: (min: number, bal: number | null, ok: boolean) => [
-      "Anyone can have the link.",
-      bal === null ? "Only the right wallet gets in." : ok ? `Your ${bal} XLM wallet gets in.` : `Your ${bal} XLM wallet stays outside.`,
-      `You set the rule: ${min} XLM or more.`,
-    ],
     chapters: ["The door", "The idea", "Two screens", "Your turn"],
     dockLock: "Create a link",
     dockJump: (n: number, name: string) => `Go to chapter ${n}: ${name}`,
@@ -538,11 +533,6 @@ const tr: Dict = {
       ["3", "anahtar sunucusu her sırrı korur"],
       ["2", "tanesi onaylayınca açılır"],
       ["0", "ücret, okuyan için"],
-    ],
-    manifesto: (min: number, bal: number | null, ok: boolean) => [
-      "Link herkesin elinde olabilir.",
-      bal === null ? "İçeri yalnızca doğru cüzdan girer." : ok ? `${bal} XLM'lik cüzdanın içeri girer.` : `${bal} XLM'lik cüzdanın kapıda kalır.`,
-      `Kuralı sen koydun: en az ${min} XLM.`,
     ],
     chapters: ["Kapı", "Fikir", "İki ekran", "Sıra sende"],
     dockLock: "Link oluştur",

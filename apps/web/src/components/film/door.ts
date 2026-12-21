@@ -1136,13 +1136,15 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       guardian.position.y += Math.sin(land * Math.PI) * 0.7;
       guardian.rotation.set(lerp(guardian.rotation.x, -Math.PI / 2, land), lerp(guardian.rotation.y, 0, land), lerp(guardian.rotation.z, 0, land));
     }
-    guardian.scale.setScalar(lerp(1, f.land.size / 1.85, land));
+    // Keep the mark near its apparent size on the lid throughout the camera handoff.
+    const markScale = lerp(1, f.portrait ? 0.52 : 0.42, smooth(0.76, 1, f.heroOut));
+    guardian.scale.setScalar(lerp(markScale, f.land.size / 1.85, land));
     solid.scale.z = BIG * lerp(1, 0.08, smooth(0.55, 1, land));
     face.visible = land < 0.7;
     guardian.visible = f.hand < 0.985;
     guardianShadow.visible = land < 0.9;
     guardianShadow.position.set(guardian.position.x + 0.15, 0.015, guardian.position.z - 0.05);
-    guardianShadow.scale.set(2.1 - bob * 3, 1, 0.95 - bob * 1.4).multiplyScalar(1 - land);
+    guardianShadow.scale.set(2.1 - bob * 3, 1, 0.95 - bob * 1.4).multiplyScalar(markScale * (1 - land));
 
     // ── Parçacık dağılması kapalı: fedai her zaman tek parça heykelimsi 3D olarak kalır ve dizüstü kapağına konar ──
     void noise;
@@ -1179,7 +1181,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       pos.z -= f.py * 0.18 * (1 - k);
     }
     look.set(lerp(plaza.x, POST.x, k), lerp(0.55, HOVER, k), lerp(plaza.z, POST.z, k));
-    return { pos, look, ox: lerp(heroX, f.portrait ? 0 : 0.21, k), oy: lerp(heroY, f.portrait ? 0.2 : 0, k) };
+    return { pos, look, ox: lerp(heroX, 0, k), oy: lerp(heroY, 0, k) };
   }
 
   return {

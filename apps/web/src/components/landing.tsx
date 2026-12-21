@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
-import { Act } from "./act";
 import { Lockup } from "./brand";
 import { ChapterDock } from "./chapter-dock";
 import { Devices } from "./devices";
@@ -34,8 +33,8 @@ import { useReveal } from "./use-reveal";
   Ana sayfa, aynı zamanda ilk gelenin gördüğü tur ve ürünün oynanabilir bir provası. Baştan sona tek bir
   olay anlatılır: cumartesi akşamı bir konser var, kulis davetinin linki herkesin elinde; kapının
   şifresini kim görecek? Sonucu ziyaretçi belirler: açılışta kapının kuralını ve kendi cüzdanını seçer,
-  bu seçim (film/story.ts) sonraki her perdeyi değiştirir. Dört bölüm `data-chapter` taşır: kapı, üç
-  cümlelik fikir (act.tsx), iki ekran ve onun son perdesi olan "sıra sende" kartı (devices.tsx,
+  bu seçim (film/story.ts) sonraki her perdeyi değiştirir. Dört bölüm `data-chapter` taşır: kapı,
+  cüzdan ve davet (story-flow.tsx), iki ekran ve onun son perdesi olan "sıra sende" kartı (devices.tsx,
   invite-card.tsx). Kartın düğmesi oluşturma ekranını aynı başlık ve kuralla açar. Altta kısa bir güven
   bloğu kalır; ayrıntılı anlatım (sırrın yolculuğu, terminal, karşılaştırma, mimari) `/how` sayfasındadır.
   Gezinti chapter-dock.tsx'tedir. Görünür olan her `[data-rv]` öğesi `.on` alır (globals.css `.rv`).
@@ -481,11 +480,8 @@ function Tour({ lang }: { lang: Lang }) {
         </div>
       </div>
 
-      {/* ───── Keskin 3D eşik ve kopkoyu siyah etkileşimli Neo-Pop hikâye kartları ───── */}
+      {/* Turuncu şeridin içinden çıkan bekçi dizüstünün kapağına iner. */}
       <StoryFlow lang={lang} />
-
-      {/* ───── Kural Bekçisi: tek parça 3D fedai (parçalanma yok) -> dizüstü kapağına iniş ───── */}
-      <Act lang={lang} />
 
       {/* ───── İki ekran: dizüstünde yazılır, link telefona uçar, ziyaretçi açmayı dener; sonra kart ───── */}
       <Devices lang={lang} />
