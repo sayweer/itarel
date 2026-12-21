@@ -1,7 +1,8 @@
 import { dicts, type Lang } from "@/lib/i18n";
 import { Lockup, LogoMark } from "../brand";
+import { toHex } from "./crypto";
 import { copy } from "./copy";
-import { MIN, type Machine, type View } from "./machine";
+import { deriveBars, MIN, type Machine } from "./machine";
 import styles from "./stage.module.css";
 
 export function Ticket({ lang, text, bars, sealed = false }: {
@@ -58,14 +59,15 @@ function Doodles() {
   );
 }
 
-export function Stage({ lang, machine, view }: { lang: Lang; machine: Machine; view: View }) {
+export function Stage({ lang, machine }: { lang: Lang; machine: Machine }) {
   const editing = machine.beat === "lock" || !machine.sealed;
   const opened = machine.beat === "norule" ? machine.team?.text
-    : view.ticketLook === "open" ? view.ticketText : null;
+    : machine.beat === "break" ? machine.bench?.text : machine.read?.text;
+  const held = machine.beat === "break" && !opened;
   const refused = machine.beat === "knock" && machine.verdict?.caller === machine.caller && !machine.verdict.ok;
-  const state = editing ? "draft" : opened != null ? "open" : refused || view.stamp === "held" ? "denied" : "sealed";
+  const state = editing ? "draft" : opened != null ? "open" : refused || held ? "denied" : "sealed";
   const sealed = state === "sealed" || state === "denied";
-  const text = editing ? machine.draft ?? dicts[lang].tour.sample : opened ?? view.ticketHex.join(" ");
+  const text = editing ? machine.draft ?? dicts[lang].tour.sample : opened ?? toHex(machine.sealed!.sealed.slice(0, 32));
 
   return (
     <div className={styles.poster} data-state={state} aria-hidden>
@@ -75,7 +77,7 @@ export function Stage({ lang, machine, view }: { lang: Lang; machine: Machine; v
         </div>
         <Doodles />
         <div className={styles.ticket}>
-          <Ticket lang={lang} text={text} bars={view.bars} sealed={sealed} />
+          <Ticket lang={lang} text={text} bars={deriveBars(machine.sealed?.header ?? null)} sealed={sealed} />
         </div>
         <div className={styles.seal} key={state}>
           <svg viewBox="0 0 100 100" fill="currentColor">

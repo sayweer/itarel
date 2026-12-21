@@ -209,5 +209,5 @@
 
 @media (max-width: 899px) {
   .poster { border-radius: 1.25rem; height: auto; min-height: 0; }
-  .art { margin-block: -3%; }
+  .art { margin-block: -1%; }
 }

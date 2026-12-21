@@ -7,7 +7,6 @@ import { currentLang } from "@/lib/server";
 
 export const metadata: Metadata = { title: "How it works" };
 
-/** Kapı nöbeti: canlı şifreleme, üç şeritli sahne, deneme raporu ve teknik özet. */
 export default function Page() {
   return (
     <div className={styles.page}>
