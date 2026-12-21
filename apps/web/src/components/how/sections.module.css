@@ -11,13 +11,19 @@
 
 .slipWrap {
   max-width: 920px;
-  margin-inline: auto;
+  margin-inline: 2px;
   filter: drop-shadow(8px 10px 0 var(--orange));
+}
+
+@media (min-width: 640px) {
+  .slipWrap {
+    margin-inline: auto;
+  }
 }
 
 .slip {
   position: relative;
-  padding: 2.5rem 1.5rem 2.75rem;
+  padding: 2.15rem 1.2rem 2.35rem;
   background-color: var(--cream);
   color: var(--black);
   -webkit-mask:
@@ -174,13 +180,23 @@
 }
 
 .rowTry {
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: #b3340c;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: rgb(213 62 15 / 0.12);
+  border-radius: 999px;
+  padding: 4px 10px;
+  text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: background-color 150ms, color 150ms;
+}
+
+@media (hover: hover) {
+  .rowTry:hover {
+    background: var(--orange);
+    color: #fff;
+  }
 }
 
 .slipFoot {
@@ -545,5 +561,19 @@
 @media (hover: hover) {
   .againBtn:hover {
     color: #fff;
+  }
+}
+
+@media (max-width: 479px) {
+  .outroActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .outroActions a {
+    width: 100%;
+    justify-content: center;
+  }
+  .againBtn {
+    text-align: center;
   }
 }

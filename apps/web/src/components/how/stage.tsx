@@ -170,6 +170,21 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
     : machine.caller;
 
   const canAlert = machine.grants.length === 0 && !machine.paused;
+  const conduit1Tone = !machine.sealed
+    ? "idle"
+    : machine.verdict
+      ? machine.verdict.ok
+        ? "ok"
+        : "no"
+      : "sealed";
+  const isBypass = Boolean(machine.beat === "norule" && machine.team);
+  const conduit2Tone = isBypass
+    ? "idle"
+    : machine.read
+      ? "ok"
+      : machine.grants.length > 0
+        ? "sealed"
+        : "idle";
 
   return (
     <div
@@ -218,6 +233,13 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
             </span>
           </div>
         </div>
+      </div>
+
+      {/* Conduit 1: Browser ⇄ Stellar (mobile only) */}
+      <div className={styles.conduit} data-tone={conduit1Tone}>
+        <span className={styles.conduitLine} />
+        <span className={styles.conduitNode} />
+        <span className={styles.conduitLine} />
       </div>
 
       {/* Lane B: Stellar public record & gate */}
@@ -294,6 +316,19 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
         </div>
       </div>
 
+      {/* Conduit 2: Stellar ⇄ Key servers (mobile only) */}
+      <div className={styles.conduit} data-tone={conduit2Tone} data-bypass={isBypass ? "true" : undefined}>
+        <span className={styles.conduitLine} />
+        {isBypass ? (
+          <span className={styles.conduitBadge}>
+            ✕ {c.stage.notes.gate} · {c.stage.notes.counter(machine.opens)}
+          </span>
+        ) : (
+          <span className={styles.conduitNode} />
+        )}
+        <span className={styles.conduitLine} />
+      </div>
+
       {/* Lane C: Key servers & guards */}
       <div
         className={`${styles.lane} ${styles.laneServers}`}
@@ -323,6 +358,12 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
               />
             ))}
           </div>
+
+          {machine.beat === "break" && (
+            <p className={styles.tapGuardHint}>
+              {lang === "tr" ? "Bekçilere dokun: dürüst / susuyor / yalan" : "Tap a guard: honest / silent / lying"}
+            </p>
+          )}
 
           {view.peekText && (
             <div className={styles.peekWrap}>

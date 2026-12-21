@@ -62,10 +62,26 @@
 }
 
 @media (max-width: 639px) {
+  .head {
+    padding-top: 0.45rem;
+    padding-bottom: 0.7rem;
+  }
+  .headGrid {
+    gap: 0.45rem;
+  }
+  .kicker {
+    font-size: 1.5rem;
+  }
   .title {
+    margin-top: 0.2rem;
+    font-size: clamp(1.58rem, 7.1vw, 2.02rem);
     letter-spacing: -0.028em;
-    word-spacing: 0.04em;
-    line-height: 1.04;
+    word-spacing: 0.03em;
+    line-height: 1.03;
+  }
+  .lede {
+    font-size: 0.875rem;
+    line-height: 1.42;
   }
 }
 

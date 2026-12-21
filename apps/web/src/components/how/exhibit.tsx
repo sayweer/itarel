@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { copy, type Mark } from "./copy";
-import { FX_MS, act, useMachine, view, type LogEntry } from "./machine";
-import { MobileBar, Panel } from "./panel";
+import { BAL, CALLERS, FX_MS, act, useMachine, view, type LogEntry } from "./machine";
+import { MobileBar, Panel, TabsBar } from "./panel";
 import { Stage } from "./stage";
 import styles from "./exhibit.module.css";
 
@@ -137,6 +137,7 @@ export function Exhibit({ lang }: { lang: Lang }) {
 
       <div className={styles.card}>
         <div className={styles.grid}>
+          <TabsBar lang={lang} machine={machine} />
           <div className={styles.stageCol}>
             <p className="sr-only">{c.exhibit.art}</p>
             <Stage
@@ -148,6 +149,42 @@ export function Exhibit({ lang }: { lang: Lang }) {
               onGate={() => void act.knock(t.tour.sample)}
               onGuard={cycleGuard}
             />
+            {machine.beat === "knock" && (
+              <div className={styles.stageQuickBar} role="group" aria-label={c.callers.legend}>
+                {CALLERS.map((caller) => (
+                  <button
+                    key={caller}
+                    type="button"
+                    aria-pressed={machine.caller === caller}
+                    className={styles.quickPill}
+                    onClick={() => act.pick(caller)}
+                  >
+                    {caller === "author" ? (lang === "tr" ? "Yazan" : "Author") : `${BAL[caller]} XLM`}
+                  </button>
+                ))}
+              </div>
+            )}
+            {machine.beat === "break" && (
+              <div className={styles.stageQuickBar} role="group" aria-label={c.bench.legend}>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(machine.bench?.tamper)}
+                  className={`${styles.quickPill} ${styles.quickPillAlert}`}
+                  onClick={() => act.setTamper(!(machine.bench?.tamper ?? false), t.tour.sample)}
+                >
+                  {lang === "tr" ? "Şifreli metni boz" : "Tamper ciphertext"}
+                </button>
+                {(machine.bench?.tamper || machine.bench?.guards.some((g) => g !== "honest")) && (
+                  <button
+                    type="button"
+                    className={styles.quickReset}
+                    onClick={() => act.fixBench(t.tour.sample)}
+                  >
+                    {c.bench.fix}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <Panel

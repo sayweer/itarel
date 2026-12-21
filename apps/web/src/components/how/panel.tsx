@@ -259,6 +259,48 @@ interface PanelProps {
   nudgeArrow: boolean;
 }
 
+export function TabsBar({ lang, machine }: { lang: Lang; machine: Machine }) {
+  const t = dicts[lang];
+  const c = copy[lang];
+  const sample = t.tour.sample;
+
+  return (
+    <div className={styles.tabsCol}>
+      <div className={styles.tabs}>
+        {BEATS.map((b) => (
+          <button
+            key={b}
+            type="button"
+            aria-pressed={machine.beat === b}
+            className={styles.tab}
+            onClick={() => void act.go(b, sample)}
+          >
+            {c.beats[b].tab}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-pressed={machine.paused}
+          aria-label={machine.paused ? c.exhibit.play : c.exhibit.pause}
+          className="ml-auto grid size-9 shrink-0 place-items-center rounded-full border border-rule-strong bg-[#0a0a0d] text-cream transition-colors hover:border-cream sm:size-10"
+          onClick={() => act.pause(!machine.paused)}
+        >
+          {machine.paused ? (
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+              <path d="M4 2.5L13 8L4 13.5V2.5Z" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+              <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
+              <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Panel({ lang, machine, view, inputRef, onTypingChange, nudgeArrow }: PanelProps) {
   const t = dicts[lang];
   const c = copy[lang];
@@ -278,38 +320,6 @@ export function Panel({ lang, machine, view, inputRef, onTypingChange, nudgeArro
   return (
     <div className={styles.panel}>
       <div className="flex flex-col gap-3">
-        <div className={styles.tabs}>
-          {BEATS.map((b) => (
-            <button
-              key={b}
-              type="button"
-              aria-pressed={machine.beat === b}
-              className={styles.tab}
-              onClick={() => void act.go(b, sample)}
-            >
-              {c.beats[b].tab}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={machine.paused}
-            aria-label={machine.paused ? c.exhibit.play : c.exhibit.pause}
-            className="ml-auto grid size-9 shrink-0 place-items-center rounded-full border border-rule-strong bg-[#0a0a0d] text-cream transition-colors hover:border-cream sm:size-10"
-            onClick={() => act.pause(!machine.paused)}
-          >
-            {machine.paused ? (
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-                <path d="M4 2.5L13 8L4 13.5V2.5Z" />
-              </svg>
-            ) : (
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-                <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
-                <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
-              </svg>
-            )}
-          </button>
-        </div>
-
         <h3 className={styles.panelTitle}>{beatCopy.title}</h3>
         <p className={styles.panelBody}>{beatCopy.body}</p>
 
@@ -388,7 +398,7 @@ export function MobileBar({
   const appHref = `/app?tpl=holders&min=100&note=${encodeURIComponent(t.land.flowNote)}#lock`;
 
   return (
-    <div className={styles.stickyBar} data-typing={typing ? "true" : undefined}>
+    <div className={styles.stickyBar} data-typing={typing ? "true" : undefined} data-tone={view.statusTone}>
       <p className={styles.stickyStatus} data-tone={view.statusTone}>
         {formatStatus(lang, view.status)}
       </p>
