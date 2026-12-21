@@ -270,3 +270,6 @@
   .primary { justify-self: stretch; }
   .notice { font-size: 0.8125rem; }
 }
+
+.experiment .feedback blockquote { margin-top: 0.75rem; }
+.experiment h2 { color: var(--ink); }

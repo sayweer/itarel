@@ -81,11 +81,12 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
   const error = !bytes ? c.compose.empty : bytes > MAX_BYTES ? c.compose.tooLong : null;
   const current = STEPS.findIndex((step) => step === m.beat);
   const title = useRef<HTMLHeadingElement>(null);
-  const previous = useRef(m.beat);
+  const phase = m.beat === "open" && m.read ? "revealed" : m.beat;
+  const previous = useRef(phase);
 
   useEffect(() => {
-    if (previous.current === m.beat) return;
-    previous.current = m.beat;
+    if (previous.current === phase) return;
+    previous.current = phase;
     const heading = title.current;
     if (!heading) return;
     heading.focus({ preventScroll: true });
@@ -99,7 +100,7 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
       const offset = Math.min(bounds.top - 100, Math.max(top - 100, bounds.bottom - window.innerHeight + 16));
       window.scrollBy({ top: offset, behavior: "instant" });
     }
-  }, [m.beat]);
+  }, [phase]);
 
   if (m.engine === "failed") {
     return (
@@ -120,11 +121,11 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
       <div className={styles.experiment}>
         <h2 ref={title} tabIndex={-1}>{c.beats[m.beat].title}</h2>
         <p>{c.beats[m.beat].body}</p>
-        {m.beat === "break" && <Bench lang={lang} machine={m} sample={sample} />}
         <div className={styles.feedback} role="status">
           {m.beat === "norule" ? c.status.noRule(m.opens) : result && messages[result]}
           {m.beat === "norule" && <blockquote dir="auto">{m.team?.text}</blockquote>}
         </div>
+        {m.beat === "break" && <Bench lang={lang} machine={m} sample={sample} />}
         <button className={styles.secondary} onClick={act.chooseWallet}>← {c.next.back}</button>
       </div>
     );
@@ -141,7 +142,7 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
             <div className={styles.stepHead}>
               <span className={styles.number} aria-hidden>{done ? <Check /> : index + 1}</span>
               <h2 tabIndex={-1} ref={active ? title : undefined}>
-                {step === "open" && revealed ? c.beats.open.done : c.beats[step].title}
+                {done ? c.beats[step].done : c.beats[step].title}
               </h2>
               {index < current && (
                 <button type="button" className={styles.secondary} onClick={step === "lock" ? act.edit : act.chooseWallet}>
@@ -165,6 +166,7 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
                         autoComplete="off"
                         spellCheck={false}
                         value={value}
+                        disabled={m.engine === "cold"}
                         readOnly={m.busy}
                         aria-invalid={!!error}
                         aria-describedby={error ? "how-error" : undefined}
@@ -172,7 +174,7 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
                       />
                     </div>
                     {error && <p id="how-error" role="alert" className={styles.error}>{error}</p>}
-                    <button type="button" className={styles.primary} disabled={!!error || m.busy} onClick={() => void act.lock(sample)}>
+                    <button type="button" className={styles.primary} disabled={!!error || m.busy || m.engine === "cold"} onClick={() => void act.lock(sample)}>
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                         <rect x="4" y="10" width="16" height="12" rx="3" />
                         <path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4" />
@@ -212,7 +214,7 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
                         <button type="button" className={styles.secondary} onClick={act.reset}>{c.next.restart}</button>
                       </div>
                     ) : (
-                      <button type="button" className={styles.primary} onClick={() => void act.open(sample)}>
+                      <button type="button" className={styles.primary} onClick={act.open}>
                         {c.next.open} <span aria-hidden>→</span>
                       </button>
                     )}

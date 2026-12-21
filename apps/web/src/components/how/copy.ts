@@ -22,11 +22,13 @@ const tr = {
   beats: {
     lock: {
       title: "Mesajı kilitle",
-      body: "Tarayıcın mesajı şifreler ve anahtarı üç parçaya böler. Örneği değiştirebilirsin.",
+      done: "Mesaj kilitlendi",
+      body: "Tarayıcın mesajı şifreler ve anahtarı üç parçaya böler. Örneği düzenleyebilirsin.",
     },
     knock: {
       title: "Cüzdanı kontrol et",
-      body: "Linki herkes alabilir. Bu örnekte Stellar’daki sözleşme, cüzdanda en az 100 XLM arar.",
+      done: "Cüzdan onaylandı",
+      body: "Stellar’da mesajın şifreli hâli saklanır. Bu linki açmak için cüzdanda en az 100 XLM olmalı.",
     },
     open: {
       title: "Mesajı aç",
@@ -204,11 +206,13 @@ const en: typeof tr = {
   beats: {
     lock: {
       title: "Lock a message",
+      done: "Message locked",
       body: "Edit the sample or use it as is. Your browser encrypts the message and splits the key into three pieces.",
     },
     knock: {
       title: "Check the wallet",
-      body: "Anyone can get the link. For this pass, the contract on Stellar checks for a balance of at least 100 XLM.",
+      done: "Wallet approved",
+      body: "Stellar stores the encrypted message. To open it, the rule on Stellar requires a balance of at least 100 XLM.",
     },
     open: {
       title: "Reveal the message",

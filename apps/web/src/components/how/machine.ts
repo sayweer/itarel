@@ -340,30 +340,10 @@ export const act = {
     });
   },
 
-  async open(sample: string) {
-    if (!state.sealed) await act.lock(sample);
-    const s = state;
-    const sealed = s.sealed;
-    if (!sealed || !kit) return;
+  open() {
+    const { sealed, caller, grants } = state;
+    if (!sealed || !kit || !grants.includes(caller)) return;
     const k = kit;
-    let grants = s.grants;
-    let opens = s.opens;
-    let caller = s.caller;
-    let log = s.log;
-    let verdict = s.verdict;
-    if (!grants.includes(caller)) {
-      const existing = grants[0];
-      if (existing) {
-        caller = existing;
-      } else {
-        caller = "w250";
-        grants = ["w250"];
-        opens = opens + 1;
-        verdict = { caller: "w250", ok: true, counted: true };
-        log = appendLog(log, [{ mark: "staged", key: "request", args: [opens] }]);
-      }
-    }
-
     const entries: LogEntry[] = [];
     for (let i = 0; i < 3; i++) {
       entries.push({ mark: "recorded", key: "reply", args: [i + 1] });
@@ -373,16 +353,11 @@ export const act = {
     const opened = k.open(sealed.header, sealed.sealed, [0, 1], [false, false]);
     entries.push({ mark: "real", key: "decrypt", args: [1, 2, opened.ms.toFixed(1)] });
 
-    emit({
-      ...s,
+    patch({
       beat: "open",
-      caller,
-      grants,
-      opens,
-      verdict,
       read: { by: caller, text: opened.text, ms: opened.ms },
-      done: { ...s.done, copy: true },
-      log: appendLog(log, entries),
+      done: { ...state.done, copy: true },
+      log: appendLog(state.log, entries),
     });
   },
 
@@ -451,7 +426,13 @@ export const act = {
       return;
     }
     if (target === "copy") {
-      await act.open(sample);
+      // This preset demonstrates an eligible reader using the same wallet check as the tour.
+      if (!state.sealed) await act.lock(sample);
+      if (!state.sealed) return;
+      act.chooseWallet();
+      act.pick("w250");
+      act.knock();
+      act.open();
       return;
     }
     if (target === "onePiece") {
@@ -479,7 +460,7 @@ export const act = {
 };
 
 export function deriveBars(header: Uint8Array | null): readonly number[] {
-  if (!header || header.length < 24) return STATIC_BARS;
+  if (!header || header.length < 198 + 24) return STATIC_BARS;
   const out: number[] = [];
   for (let i = 0; i < 24; i++) {
     out.push((header[198 + i]! % 3) + 1);
