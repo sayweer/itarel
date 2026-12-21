@@ -294,7 +294,7 @@ export function Panel({ lang, machine, view, inputRef, onTypingChange, nudgeArro
             type="button"
             aria-pressed={machine.paused}
             aria-label={machine.paused ? c.exhibit.play : c.exhibit.pause}
-            className="ml-auto grid size-10 shrink-0 place-items-center rounded-full border border-rule-strong bg-[#0a0a0d] text-cream transition-colors hover:border-cream"
+            className="ml-auto grid size-9 shrink-0 place-items-center rounded-full border border-rule-strong bg-[#0a0a0d] text-cream transition-colors hover:border-cream sm:size-10"
             onClick={() => act.pause(!machine.paused)}
           >
             {machine.paused ? (
@@ -379,6 +379,7 @@ export function MobileBar({
   typing: boolean;
 }) {
   const t = dicts[lang];
+  const c = copy[lang];
   const sample = t.tour.sample;
   const draftBytes = utf8Length(machine.draft ?? sample);
   const lockBlocked =
@@ -388,16 +389,31 @@ export function MobileBar({
 
   return (
     <div className={styles.stickyBar} data-typing={typing ? "true" : undefined}>
-      <p className={styles.stickyStatus}>{formatStatus(lang, view.status)}</p>
-      <PrimaryControl
-        lang={lang}
-        view={view}
-        disabled={disabled}
-        busy={machine.busy}
-        nudge={false}
-        appHref={appHref}
-        onNext={() => void act.next(sample)}
-      />
+      <p className={styles.stickyStatus} data-tone={view.statusTone}>
+        {formatStatus(lang, view.status)}
+      </p>
+      <div className={styles.stickyActions}>
+        <div className={styles.progressWrap}>
+          <span className={styles.stepLabel}>{c.next.step(view.stepIndex, BEATS.length)}</span>
+          <span className={styles.progressTrack} aria-hidden>
+            {BEATS.map((b, i) => (
+              <span
+                key={b}
+                className={`${styles.progressSeg} ${i < view.stepIndex ? styles.progressSegOn : ""}`}
+              />
+            ))}
+          </span>
+        </div>
+        <PrimaryControl
+          lang={lang}
+          view={view}
+          disabled={disabled}
+          busy={machine.busy}
+          nudge={false}
+          appHref={appHref}
+          onNext={() => void act.next(sample)}
+        />
+      </div>
     </div>
   );
 }

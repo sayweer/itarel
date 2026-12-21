@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { isTestnet, itarelConfig } from "@/lib/config";
 import { dicts, type Lang } from "@/lib/i18n";
 import { CopyButton } from "../ui";
@@ -77,14 +77,10 @@ export function Hood({ lang }: { lang: Lang }) {
                 type="button"
                 aria-pressed={selected === s.key}
                 onClick={() => setSelected(s.key)}
-                className={styles.rulerSeg}
-                style={{
-                  flex: `${s.flex} 1 58px`,
-                  backgroundColor: s.color,
-                  marginLeft: s.key === "body" ? "8px" : undefined,
-                }}
+                className={`${styles.rulerSeg} ${s.key === "body" ? styles.rulerSegBody : ""}`}
+                style={{ "--seg-flex": s.flex, backgroundColor: s.color } as CSSProperties}
               >
-                <span className="truncate max-w-full">{label}</span>
+                <span>{label}</span>
               </button>
             );
           })}

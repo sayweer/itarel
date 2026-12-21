@@ -61,6 +61,14 @@
   text-wrap: balance;
 }
 
+@media (max-width: 639px) {
+  .title {
+    letter-spacing: -0.028em;
+    word-spacing: 0.04em;
+    line-height: 1.04;
+  }
+}
+
 .titleLine {
   display: block;
 }

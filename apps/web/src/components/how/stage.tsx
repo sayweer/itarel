@@ -264,7 +264,7 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
                     ))}
               </>
             ) : (
-              <div className={styles.slipEmpty}>{c.stage.gate.none}</div>
+              <div className={styles.slipEmpty}>{c.stage.record}</div>
             )}
           </div>
 
@@ -309,20 +309,33 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
         </div>
 
         <div className={styles.serversBody}>
-          {([0, 1, 2] as const).map((idx) => (
-            <Guard
-              key={idx}
-              n={(idx + 1) as 1 | 2 | 3}
-              pose={view.guardPoses[idx]!}
-              piece={view.guardPieces[idx]!}
-              alert={alertServers && canAlert && idx === 0}
-              paused={machine.paused}
-              interactive={machine.beat === "break"}
-              onClick={machine.beat === "break" ? () => onGuard(idx) : undefined}
-            />
-          ))}
+          <div className={styles.guardsRow}>
+            {([0, 1, 2] as const).map((idx) => (
+              <Guard
+                key={idx}
+                n={(idx + 1) as 1 | 2 | 3}
+                pose={view.guardPoses[idx]!}
+                piece={view.guardPieces[idx]!}
+                alert={alertServers && canAlert && idx === 0}
+                paused={machine.paused}
+                interactive={machine.beat === "break"}
+                onClick={machine.beat === "break" ? () => onGuard(idx) : undefined}
+              />
+            ))}
+          </div>
 
-          {view.peekText && <p className={styles.peekWindow}>{view.peekText}</p>}
+          {view.peekText && (
+            <div className={styles.peekWrap}>
+              {view.stampInServers && view.stamp && (
+                <span className={`${styles.stamp} ${styles.stampNoRule}`}>
+                  {c.stage.stamps[view.stamp][0]}
+                  <br />
+                  {c.stage.stamps[view.stamp][1]}
+                </span>
+              )}
+              <p className={styles.peekWindow}>{view.peekText}</p>
+            </div>
+          )}
 
           {view.showNoRuleNotes && (
             <div className={styles.noRuleNotes}>
@@ -332,14 +345,6 @@ export function Stage({ lang, machine, view, attract, onTicket, onGate, onGuard 
           )}
 
           {bubbleText && <p className={styles.bubble}>{bubbleText}</p>}
-
-          {view.stampInServers && view.stamp && (
-            <span className={`${styles.stamp} ${styles.stampNoRule}`}>
-              {c.stage.stamps[view.stamp][0]}
-              <br />
-              {c.stage.stamps[view.stamp][1]}
-            </span>
-          )}
         </div>
       </div>
 

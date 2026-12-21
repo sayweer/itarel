@@ -174,8 +174,10 @@ export function Exhibit({ lang }: { lang: Lang }) {
                   data-tone={item.tone}
                   className={`${styles.rosterChip} ${pulse ? styles.rosterPulse : ""}`}
                 >
-                  <span className={styles.rosterDot} aria-hidden />
-                  <span className={styles.rosterWho}>{info.who}</span>
+                  <span className={styles.rosterLeft}>
+                    <span className={styles.rosterDot} aria-hidden />
+                    <span className={styles.rosterWho}>{info.who}</span>
+                  </span>
                   <span className={styles.rosterVerdict}>{info.verdict}</span>
                 </li>
               );

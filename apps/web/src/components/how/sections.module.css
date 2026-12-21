@@ -155,10 +155,10 @@
 
 .rowTop {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.35rem 0.75rem;
+  gap: 10px;
 }
 
 .rowClaim {
@@ -180,6 +180,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .slipFoot {
@@ -213,12 +214,29 @@
   .detailDesktop {
     display: none;
   }
+  .detailMobile {
+    flex: 1;
+    min-width: 0;
+  }
   .detailMobile summary {
     cursor: pointer;
     list-style: none;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
     font-size: 0.95rem;
     font-weight: 700;
     color: var(--black);
+  }
+  .detailMobile summary::before {
+    content: "▸";
+    font-size: 0.78rem;
+    color: #69635a;
+    transition: transform 160ms var(--ease-out-quart);
+    flex-shrink: 0;
+  }
+  .detailMobile[open] summary::before {
+    transform: rotate(90deg);
   }
   .detailMobile summary::-webkit-details-marker {
     display: none;
@@ -267,10 +285,11 @@
 }
 
 .rulerSeg {
-  min-width: 58px;
-  min-height: 46px;
+  flex: 1 1 auto;
+  min-width: max-content;
+  min-height: 44px;
   border-radius: 10px;
-  padding: 6px 8px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -281,7 +300,20 @@
   font-weight: 700;
   color: var(--black);
   border: 2px solid transparent;
+  white-space: nowrap;
   transition: transform 150ms, border-color 150ms;
+}
+
+@media (min-width: 640px) {
+  .rulerSeg {
+    flex: var(--seg-flex, 1) 1 58px;
+    min-width: 58px;
+    min-height: 46px;
+    padding: 6px 8px;
+  }
+  .rulerSegBody {
+    margin-left: 8px;
+  }
 }
 
 .rulerSeg[aria-pressed="true"] {
@@ -401,6 +433,17 @@
   font-weight: 700;
   color: var(--ink);
   text-align: right;
+}
+
+@media (max-width: 479px) {
+  .factRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .factRow dd {
+    text-align: left;
+  }
 }
 
 .contracts {

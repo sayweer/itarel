@@ -68,11 +68,11 @@ export function Guard({ n, pose, piece, alert, paused, interactive = false, onCl
           <span className={styles.boot} />
         </div>
 
-        <svg className={styles.spear} viewBox="0 0 24 88" fill="none" aria-hidden>
+        <svg className={styles.spear} viewBox="0 0 28 88" fill="none" aria-hidden>
           <line x1="12" y1="14" x2="12" y2="86" stroke="var(--cream)" strokeWidth="2.8" strokeLinecap="round" />
           <polygon points="12,1 6,15 18,15" fill="var(--cream)" />
-          <path d="M12 18L23 23L12 31Z" fill="var(--sun)" stroke="#0a0a0c" strokeWidth="1" />
-          <text x="15.2" y="26.5" fontSize="8" fontWeight="900" fill="#0a0a0c" textAnchor="middle" fontFamily="var(--font-mono)">
+          <path d="M12 16L27 22.5L12 31Z" fill="var(--sun)" stroke="#0a0a0c" strokeWidth="1.2" />
+          <text x="16.4" y="26.5" fontSize="9.5" fontWeight="900" fill="#0a0a0c" textAnchor="middle" fontFamily="var(--font-mono)">
             {n}
           </text>
         </svg>

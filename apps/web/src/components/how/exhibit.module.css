@@ -64,21 +64,41 @@
 
 .tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
   border-bottom: 1px solid var(--rule);
   padding-bottom: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
   position: relative;
-  min-height: 40px;
-  padding: 0 11px;
+  min-height: 38px;
+  padding: 0 9px;
   border-radius: 999px;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   color: var(--ink-3);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: color 160ms var(--ease-out-quart), background-color 160ms var(--ease-out-quart);
+}
+
+@media (min-width: 640px) {
+  .tabs {
+    gap: 4px;
+  }
+  .tab {
+    min-height: 40px;
+    padding: 0 11px;
+    font-size: 0.875rem;
+  }
 }
 
 .tab[aria-pressed="true"] {
@@ -500,9 +520,8 @@
     bottom: 0;
     z-index: 20;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    gap: 8px;
     border-top: 1px solid var(--rule-strong);
     background: #0c0c0f;
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
@@ -511,9 +530,9 @@
     display: none;
   }
   .stickyStatus {
-    min-width: 0;
+    width: 100%;
     font-size: 0.8rem;
-    line-height: 1.28;
+    line-height: 1.32;
     font-weight: 600;
     color: var(--ink-2);
     display: -webkit-box;
@@ -521,11 +540,43 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  .stickyStatus[data-tone="open"] {
+    color: #8ff4ae;
+  }
+  .stickyStatus[data-tone="denied"] {
+    color: #ff9c86;
+  }
+  .stickyStatus[data-tone="norule"] {
+    color: var(--sun);
+  }
+  .stickyActions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .stickyActions .progressTrack {
+    display: none;
+  }
   .stickyBar .primaryBtn {
     min-height: 44px;
-    padding: 0 16px;
-    font-size: 0.88rem;
-    flex-shrink: 0;
+    max-width: calc(100% - 52px);
+    padding: 8px 16px;
+    font-size: 0.85rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+    flex-shrink: 1;
+  }
+  @media (min-width: 520px) {
+    .stickyActions .progressTrack {
+      display: flex;
+    }
+    .stickyBar .primaryBtn {
+      max-width: none;
+      white-space: nowrap;
+      font-size: 0.9rem;
+    }
   }
 }
 
@@ -562,8 +613,14 @@
 
 .rosterList {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .rosterList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 1024px) {
@@ -575,15 +632,33 @@
 }
 
 .rosterChip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  border-radius: 999px;
+  justify-content: space-between;
+  gap: 10px;
+  border-radius: 14px;
   border: 1px solid var(--rule);
   background: #0a0a0d;
-  padding: 5px 11px;
-  font-size: 0.78rem;
-  line-height: 1.25;
+  padding: 9px 13px;
+  font-size: 0.8rem;
+  line-height: 1.28;
+}
+
+.rosterLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .rosterChip {
+    display: inline-flex;
+    justify-content: flex-start;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 0.78rem;
+  }
 }
 
 .rosterDot {
