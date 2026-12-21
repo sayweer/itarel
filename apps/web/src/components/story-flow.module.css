@@ -17,6 +17,7 @@
   --title: 1;
   --open: 0;
   --spread: 0;
+  --count: 0;
   --enter: 0;
   --roll: 0;
   --macro: 0;
@@ -92,6 +93,25 @@
   translate: 0 calc(22cqh * var(--zoom));
 }
 
+.start {
+  position: absolute;
+  bottom: 5%;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  font: 600 12px var(--mono);
+  color: #bbb;
+  opacity: calc(1 - var(--spread) * 1.8);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.start svg { color: var(--fire) }
+.start:hover { color: white }
+.start:focus-visible { opacity: 1 }
+
 .ribbon {
   position: absolute;
   top: 50%;
@@ -106,7 +126,7 @@
 }
 .reel {
   height: 100%;
-  transform: translateY(calc((1 - var(--enter) - var(--roll) - var(--leave)) * 100%));
+  transform: translateY(calc((1 - var(--count) - var(--roll) - var(--leave)) * 100%));
 }
 .number {
   display: flex;
@@ -254,7 +274,7 @@
   background: linear-gradient(127deg, #fff2, transparent 32% 70%, #fff1);
   box-shadow: inset 0 0 0 2cqw #030303;
 }
-.status, .walletTitle, .request label, .stub, .gate {
+.status, .walletTitle, .check > div, .stub, .gate {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -320,7 +340,7 @@
   padding-top: 5%;
   border-top: 1px dashed #ada699;
 }
-.check label { font-size: 4cqw; margin-bottom: 3% }
+.check > div { font-size: 4cqw; margin-bottom: 3% }
 .check span {
   display: block;
   padding: 5%;
@@ -389,7 +409,7 @@
   background: repeating-linear-gradient(90deg, black 0 .5%, transparent .5% 1.3%, black 1.3% 2.9%, transparent 2.9% 3.5%, black 3.5% 3.9%, transparent 3.9% 5.4%, black 5.4% 6.3%, transparent 6.3% 6.8%);
 }
 
-@media (max-aspect-ratio: 1/1), (max-width: 700px) and (orientation: portrait) {
+@media (max-aspect-ratio: 1/1) {
   .stage { --edge: 6vw; --band: 21% }
   .heading { font-size: 10.6cqw }
   .upper em { font-size: .65em }
@@ -430,13 +450,13 @@
   .bottom { width: 51% }
 }
 @media (max-height: 630px) and (max-aspect-ratio: 1/1) {
-  .head { bottom: auto; top: 62% }
+  .head { bottom: auto; top: 62.5% }
   .bottom { width: 88%; top: 69% }
   .nav { top: auto; bottom: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
   .story { height: auto }
-  .landing { display: none }
+  .landing, .start { display: none }
   .stage { position: relative; min-height: 660px }
   .nav button::after { transition: none }
 }

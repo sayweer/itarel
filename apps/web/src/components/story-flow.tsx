@@ -8,7 +8,7 @@ import { useFilm } from "./film/provider";
 import { RULES, setRule, setScenario, setWallet, storyBal, storyOk, useStory, WALLETS } from "./film/story";
 import s from "./story-flow.module.css";
 
-const stops = [0.28, 0.5, 0.74];
+const stops = [0.28, 0.5, 0.77];
 
 // All three tracks (type, handset and pass) are driven by the same reversible playhead.
 function draw(stage: HTMLElement, p: number) {
@@ -18,6 +18,7 @@ function draw(stage: HTMLElement, p: number) {
     title: 1 - cue(0.12, 0.167),
     spread: cue(0, 0.12),
     open: cue(0.04, 0.19),
+    count: cue(0.113, 0.214),
     enter: cue(0.155, 0.25),
     macro: cue(0.335, 0.465),
     depart: cue(0.545, 0.68),
@@ -32,7 +33,8 @@ function draw(stage: HTMLElement, p: number) {
   for (const [name, value] of Object.entries(vars)) {
     stage.style.setProperty("--" + name, value.toFixed(4));
   }
-  return p < 0.19 || p > 0.844 ? -1 : Math.round(roll);
+  if (p < 0.19) return -1;
+  return p > 0.844 ? stops.length : Math.round(roll);
 }
 
 function Handset({ tr, bal, min }: { tr: boolean; bal: number; min: number }) {
@@ -68,8 +70,8 @@ function Handset({ tr, bal, min }: { tr: boolean; bal: number; min: number }) {
           <b>{tr ? "Kulis daveti" : "Backstage pass"}</b>
           <small>itarel · Stellar testnet</small>
           <div className={s.check}>
-            <label>{tr ? "Gereken bakiye" : "Required balance"}<b>{min}+ XLM</b></label>
-            <label>{tr ? "Cüzdanın" : "Your wallet"}<b>{bal} XLM</b></label>
+            <div>{tr ? "Gereken bakiye" : "Required balance"}<b>{min}+ XLM</b></div>
+            <div>{tr ? "Cüzdanın" : "Your wallet"}<b>{bal} XLM</b></div>
             <span data-ok={ok}>{ok ? (tr ? "✓  Şart sağlandı" : "✓  Rule met") : (tr ? "×  Bakiye yetersiz" : "×  Below minimum")}</span>
           </div>
         </div>
@@ -113,10 +115,13 @@ export function StoryFlow({ lang }: { lang: Lang }) {
     const canvas = stage.current!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
+    let last = -1;
     const update = () => {
       frame = 0;
       const { top, height } = root.getBoundingClientRect();
       const p = reduced.matches ? stops[manual] : clamp01(-top / Math.max(1, height - canvas.offsetHeight));
+      if (last === p) return;
+      last = p;
       setActive(draw(canvas, p));
     };
     const schedule = () => {
@@ -147,17 +152,17 @@ export function StoryFlow({ lang }: { lang: Lang }) {
     {
       name: tr ? "Cüzdan" : "Wallet",
       title: tr ? "Cüzdanını seç." : "Pick a wallet.",
-      body: tr ? "Bir bakiye seç. Gerçek bir linkte tek imzayla cüzdanın sana ait olduğunu kanıtlarsın." : "Try a sample balance. On a real link, one signature proves the wallet is yours.",
+      body: tr ? "Bir bakiye seç. Gerçek bir davette tek imzayla cüzdanın sana ait olduğunu kanıtlarsın." : "Try a sample balance. On a real link, one signature proves the wallet is yours.",
       value: bal,
     },
     {
       name: tr ? "Erişim kuralı" : "Access rule",
       title: tr ? "Sınırı belirle." : "Set the limit.",
-      body: tr ? `Kulis davetini açmak için kaç XLM gereksin? Seçtiğin cüzdanda ${bal} XLM var.` : `How much XLM should it take to open the pass? Your wallet holds ${bal} XLM.`,
+      body: tr ? `Davet için minimum bakiyeyi seç. Cüzdanında ${bal} XLM var.` : `How much XLM should it take to open the pass? Your wallet holds ${bal} XLM.`,
       value: `${story.min}+`,
     },
     {
-      name: tr ? "Şifreli davet" : "Encrypted pass",
+      name: tr ? "Kulis daveti" : "Backstage pass",
       title: ok ? (tr ? "İçeridesin." : "You’re in.") : (tr ? "Kapı kapalı." : "No entry."),
       body: ok
         ? (tr ? `${bal} XLM, ${story.min} XLM şartını karşılıyor. Cüzdanın daveti açtı. Kapı şifren 4471.` : `Your ${bal} XLM meets the ${story.min} XLM minimum. The pass opens to reveal door code 4471.`)
@@ -181,12 +186,18 @@ export function StoryFlow({ lang }: { lang: Lang }) {
             {tr ? <>Yalnızca doğru<br/>cüzdan açar.</> : <>Only the right<br/>wallet opens it.</>}
           </span>
         </h2>
+        <button type="button" className={s.start} inert={active !== -1} onClick={() => jump(0)}>
+          {tr ? "Kaydırıp dene" : "Scroll to try"}
+          <svg aria-hidden width="16" height="20" viewBox="0 0 16 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M8 2v15m-6-6 6 6 6-6" />
+          </svg>
+        </button>
         <div className={s.visual}><Handset tr={tr} bal={bal} min={story.min}/><Pass tr={tr} ok={ok}/></div>
         <div className={s.ribbon}>
           <div className={s.reel} aria-hidden>
             {steps.map(({ value }, i) => (
               <div key={i} className={s.number}>
-                <b key={value}>{value}</b>{i < 2 && <span>XLM</span>}
+                <b>{value}</b>{i < 2 && <span>XLM</span>}
               </div>
             ))}
           </div>
@@ -199,7 +210,7 @@ export function StoryFlow({ lang }: { lang: Lang }) {
                 <h3>{title}</h3>
               </div>
               <div className={s.bottom}>
-                <p aria-live="polite">{body}</p>
+                <p aria-live={i === 2 ? "polite" : undefined}>{body}</p>
                 <div className={s.choices} role="group" aria-label={i === 1 ? steps[1].name : steps[0].name}>
                   {(i === 1 ? RULES : WALLETS).map(n => (
                     <button type="button" key={n} aria-pressed={n === (i === 1 ? story.min : bal)}
@@ -215,7 +226,7 @@ export function StoryFlow({ lang }: { lang: Lang }) {
               </div>
             </div>
           ))}
-          <nav className={s.nav} aria-label={tr ? "Örnek adımları" : "Demo steps"} inert={active < 0}>
+          <nav className={s.nav} aria-label={tr ? "Örnek adımları" : "Demo steps"} inert={active < 0 || active >= steps.length}>
             {steps.map(({name}, i) => (
               <button type="button" key={name} aria-label={name} aria-current={i === active ? "step" : undefined} onClick={() => jump(i)}>0{i+1}</button>
             ))}

@@ -391,7 +391,7 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
             <circle cx="5.5" cy="8" r="1.4" />
             <circle cx="9.5" cy="12" r="1.4" />
           </svg>
-          {tr ? "Gelişmiş ayarlar" : "Advanced"}
+          <span className="max-[420px]:sr-only">{tr ? "Gelişmiş ayarlar" : "Advanced"}</span>
         </button>
       </div>
     </div>
