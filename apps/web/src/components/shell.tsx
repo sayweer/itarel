@@ -12,8 +12,8 @@ export function Shell({ lang, children, bleed = false }: { lang: Lang; children:
     <WalletProvider lang={lang}>
       <Header lang={lang} />
       <main className={bleed ? "flex-1" : "mx-auto w-full max-w-[1440px] flex-1 px-5 pb-24 md:px-20"}>{children}</main>
-      <footer className="mx-auto w-full max-w-[1440px] px-5 md:px-20">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-rule py-10">
+      <footer className="w-full bg-black px-5 md:px-20">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-4 border-t border-rule py-10">
           <Link href="/" className="flex items-center" aria-label="itarel">
             <Lockup className="h-8 w-auto" />
           </Link>

@@ -33,7 +33,7 @@ export function FooterSignature() {
           </filter>
         </defs>
         <use href="#itarel-signature" fill="white" stroke="#ff4b08" strokeWidth="1.15" filter="url(#itarel-soft)" />
-        <use href="#itarel-signature" mask="url(#itarel-falloff)" filter="url(#itarel-halo)" />
+        <use className={styles.halo} href="#itarel-signature" mask="url(#itarel-falloff)" filter="url(#itarel-halo)" />
       </svg>
     </div>
   );
