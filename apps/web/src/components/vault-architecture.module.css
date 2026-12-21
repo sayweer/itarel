@@ -17,7 +17,7 @@
 }
 .intro { grid-template-columns: 56% 36% }
 .vault h2, .panel h3, .outro h3 {
-  font: 900 min(6.8vw, 100px)/.99 var(--font-display), sans-serif;
+  font: 900 min(6.8vw, 100px)/1.07 var(--font-display), sans-serif;
   letter-spacing: -.047em;
   text-wrap: balance;
 }
@@ -100,6 +100,8 @@
 }
 .output > div:first-child { color: var(--gold); margin-bottom: .75em }
 .output [data-type] { display: inline-block; white-space: nowrap }
+.terminal[data-live="true"] [data-type] { clip-path: none !important }
+.terminal[data-live="true"] .result { opacity: 1 !important }
 .result {
   margin-top: 1.5em;
   border-top: 1px dashed #373737;
@@ -260,7 +262,7 @@
   .intro, .experiment { display: flex; flex-direction: column; align-items: stretch }
   .vault h2, .panel h3 { font-size: min(11.7vw, 72px) }
   .thrower { width: min(39vw, 200px); margin: 74px 12% 0 auto }
-  .experiment { margin: 150px 0 110px; gap: 46px }
+  .experiment { margin: 150px 0 110px; gap: 65px }
   .terminal { font-size: min(3.55vw, 19px) }
   .bar { padding: 12px 6px }
   .output { padding: 5% }
@@ -287,3 +289,16 @@
 @media (prefers-reduced-motion: no-preference) {
   .switches i::before { transition: translate .24s cubic-bezier(.2,.8,.35,1) }
 }
+
+.flight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.flight [data-spear] { filter: drop-shadow(0 2px 3px #67190060) }
+.flight [data-trail] { stroke-width: clamp(2px, .25vw, 4px) }

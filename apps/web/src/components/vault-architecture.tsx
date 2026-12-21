@@ -6,6 +6,7 @@ import { dicts, type Lang } from "@/lib/i18n";
 import { Lockup, LogoMark, MARK_PATH } from "./brand";
 import { Guardian } from "./guardian";
 import { FieldBook } from "./field-book";
+import { SpearFlight } from "./spear-flight";
 import s from "./vault-architecture.module.css";
 
 function Thrower() {
@@ -31,7 +32,12 @@ function Thrower() {
 }
 
 function Console({ tr }: { tr: boolean }) {
-  const [online, setOnline] = useState([true, true, true]);
+  const [online, updateNodes] = useState([true, true, true]);
+  const [interacted, setInteracted] = useState(false);
+  function setOnline(next: boolean[]) {
+    setInteracted(true);
+    updateNodes(next);
+  }
   const count = online.filter(Boolean).length;
   const unlocked = count >= 2;
   const lines = tr
@@ -40,7 +46,7 @@ function Console({ tr }: { tr: boolean }) {
 
   return (
     <div className={s.experiment}>
-      <div className={s.terminal} data-console>
+      <div className={s.terminal} data-console data-live={interacted}>
         <div className={s.bar}>
           <i/><i/><i/>
           <span>itarel  /  {tr ? "simülasyon" : "simulation"}</span>
@@ -63,7 +69,7 @@ function Console({ tr }: { tr: boolean }) {
           : "Stellar checks the access rule. If your wallet qualifies, replies from any two nodes let your browser open the pass. Switch one off, then another."}</p>
         <div className={s.switches} role="group" aria-label={tr ? "Anahtar düğümleri" : "Key nodes"}>
           {online.map((on, i) => (
-            <button key={i} type="button" aria-pressed={on} onClick={() => setOnline(prev => prev.map((v, j) => i === j ? !v : v))}>
+            <button key={i} type="button" aria-pressed={on} onClick={() => setOnline(online.map((v, j) => i === j ? !v : v))}>
               <span>{tr ? "Düğüm" : "Node"} {"ABC"[i]}</span>
               <i aria-hidden />
             </button>
@@ -99,7 +105,7 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
         <Console tr={tr}/>
         <FieldBook tr={tr}/>
         <div className={s.outro}>
-          <h3><span data-underline>{tr ? "Sıra sende." : "Your turn."}</span></h3>
+          <h3 data-underline><span>{tr ? "Sıra sende." : "Your turn."}</span></h3>
           <Link href="/app#lock">{t.land.dockLock} <span aria-hidden>↗</span></Link>
         </div>
       </section>
@@ -112,6 +118,7 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
           <p>{t.land.footNote}</p>
         </div>
       </footer>
+      <SpearFlight/>
     </div>
   );
 }
