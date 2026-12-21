@@ -899,12 +899,6 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   const bounds = new THREE.Sphere();
   const hit = (r: THREE.Ray) => live && guardian.visible && r.intersectsSphere(bounds.set(guardian.position, 1.1));
 
-  const point = new THREE.Vector3();
-  const ray = new THREE.Raycaster();
-  const plane = new THREE.Plane();
-  const ndc = new THREE.Vector2();
-  const camDir = new THREE.Vector3();
-
   function update(f: DoorFrame) {
     const { t, dt } = f;
     const story = getStory();
@@ -1129,18 +1123,11 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     guardianShadow.position.set(guardian.position.x + 0.15, 0.015, guardian.position.z - 0.05);
     guardianShadow.scale.set(2.1 - bob * 3, 1, 0.95 - bob * 1.4).multiplyScalar(1 - land);
 
-    // ── Parçacıklar (Act) ──
-    solid.visible = !dusty;
-    dust.visible = dusty;
-    if (dusty) {
-      dustMat.uniforms.uNoise!.value = noise;
-      dustMat.uniforms.uTime!.value = t;
-      dustMat.uniforms.uPx!.value = f.bufferH * f.camera.projectionMatrix.elements[5]! * 0.5;
-      f.camera.getWorldDirection(camDir);
-      plane.setFromNormalAndCoplanarPoint(camDir, guardian.position);
-      ray.setFromCamera(ndc.set(f.px, f.py), f.camera);
-      if (f.pointed && ray.ray.intersectPlane(plane, point)) dustMat.uniforms.uPoint!.value.copy(guardian.worldToLocal(point));
-    }
+    // ── Parçacık dağılması kapalı: fedai her zaman tek parça heykelimsi 3D olarak kalır ve dizüstü kapağına konar ──
+    void noise;
+    void dusty;
+    solid.visible = true;
+    dust.visible = false;
     return { power };
   }
 

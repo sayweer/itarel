@@ -9,6 +9,7 @@ import { Lockup } from "./brand";
 import { ChapterDock } from "./chapter-dock";
 import { Devices } from "./devices";
 import { DoorScene } from "./door-scene";
+import { StoryFlow } from "./story-flow";
 import { FilmProvider, knock, useFilm, useGuest } from "./film/provider";
 import {
   ROLES,
@@ -51,7 +52,7 @@ const FACT_GROUND = ["bg-orange text-white", "bg-lilac text-black", "bg-sun text
 
 export function Landing({ lang }: { lang: Lang }) {
   return (
-    <div className="ground-black relative isolate bg-paper text-ink">
+    <div className="ground-black relative isolate bg-black text-ink">
       <FilmProvider lang={lang}>
         <Tour lang={lang} />
       </FilmProvider>
@@ -479,24 +480,18 @@ function Tour({ lang }: { lang: Lang }) {
             )}
           </section>
         </div>
-
-        {/* Sahnenin temiz bitiş perdesi: kaydırınca orman sahnesi bozulmadan bu yumuşak geçişle kapanır */}
-        <div aria-hidden={false} className="relative z-10 flex h-[18svh] min-h-[120px] w-full flex-col items-center justify-end bg-gradient-to-b from-transparent via-[#160e11]/92 to-[#0e0e10] pb-6">
-          <div className="h-px w-[min(86vw,56rem)] bg-gradient-to-r from-transparent via-[#df6b2c]/45 to-transparent" />
-          <a href="#story" className="mt-4 inline-flex items-center gap-2 font-mono text-[12px] font-semibold tracking-[0.06em] text-[#f5dec8]/80 uppercase transition-colors hover:text-white">
-            <span>{lang === "tr" ? "Aşağıda nasıl çalışır" : "Scroll to see how it works"}</span>
-            <span aria-hidden>↓</span>
-          </a>
-        </div>
       </div>
 
-      {/* ───── Fikir: üç cümle, parçacıklara dağılıp toplanan fedai ───── */}
+      {/* ───── Keskin 3D eşik ve kopkoyu siyah etkileşimli Neo-Pop hikâye kartları ───── */}
+      <StoryFlow lang={lang} />
+
+      {/* ───── Kural Bekçisi: tek parça 3D fedai (parçalanma yok) -> dizüstü kapağına iniş ───── */}
       <Act lang={lang} />
 
       {/* ───── İki ekran: dizüstünde yazılır, link telefona uçar, ziyaretçi açmayı dener; sonra kart ───── */}
       <Devices lang={lang} />
 
-      <div className="bg-paper pt-16 sm:pt-24">
+      <div className="bg-black pt-16 sm:pt-24">
         {/* ───── Güven: üç sayı ve açık konuşma; ayrıntısı /how sayfasında ───── */}
         <section className={`${wrap} pb-16 sm:pb-24`}>
           <div className="grid items-end gap-x-16 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -535,7 +530,7 @@ function Tour({ lang }: { lang: Lang }) {
         </section>
       </div>
 
-      <footer className="relative border-t-2 border-rule bg-paper">
+      <footer className="relative border-t-2 border-rule bg-black">
         <div className={`${wrap} flex flex-wrap items-center gap-x-8 gap-y-4 py-8 text-[14px] font-bold`}>
           <Lockup className="h-8 w-auto" />
           <span className="ml-auto text-ink-3">Stellar testnet</span>

@@ -31,8 +31,8 @@ const SHOTS = ["hero", "noise", "devices"] as const;
 type Shot = (typeof SHOTS)[number];
 /** Sayfanın zemin rengi (#0e0e10) ve onun ton eşlemesinden önceki karşılığı: nötr ton eşlemesi koyu
     tonları daha da koyulttuğu için sahne bu açık griyle boyanır, ekrana sayfanın rengi olarak çıkar. */
-const PAPER = 0x0e0e10;
-const BG = 0x2d2d2e;
+const PAPER = 0x000000;
+const BG = 0x000000;
 const HERO_PAPER = 0x24161b;
 const HERO_BG = 0x382022;
 const DARK_PAPER = new THREE.Color(PAPER);
@@ -251,13 +251,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
 
         vec3 dayCol = mix(courtyardCol, skyCol, terraceMask);
 
-        // ── Koyu sahne (Act / Devices): sıcak kehribar dokunuşlu derin obsidyen ──
-        float dc = length(vW.xz - uPool.xz * 0.5);
-        float dr1 = ringLine(dc, 3.0, 0.022);
-        float dr2 = ringLine(dc, 5.4, 0.020);
-        vec3 darkCol = uBg + vec3(0.032, 0.018, 0.014) * exp(-dc * 0.16) + vec3(1.0, 0.36, 0.1) * (pool * 0.085);
-        float quiet = mix(1.0, smoothstep(0.18, 0.58, gl_FragCoord.x / max(uRes.x, 1.0)), uSide);
-        darkCol = mix(darkCol, uBg + vec3(0.095, 0.068, 0.058), max(dr1, dr2 * 0.7) * 0.35 * uDots * quiet * clamp(far * 1.4, 0.0, 1.0));
+        // ── Koyu sahne (Act / Devices): kopkoyu saf siyah (#000000) zemin, yalnızca fedai/cihaz altında hafif sıcak yansıma ──
+        vec3 darkCol = vec3(0.0) + vec3(1.0, 0.34, 0.1) * (pool * 0.065);
 
         vec3 col = mix(darkCol, dayCol, uTheme);
         // Gökyüzü (terraceMask) uzaklık sisine karışmasın; yalnızca zemin ve alt koyu sahne sislenir.

@@ -151,10 +151,10 @@ export function Devices({ lang }: { lang: Lang }) {
     <section ref={root} data-chapter data-shot="devices" className="relative h-[500svh] motion-reduce:h-auto" aria-label={tl.devTitle}>
       {/* Son perdenin bölüm işareti: kart ekrana geldiğinde gezinti "Sıra sende"yi gösterir. */}
       <span aria-hidden data-chapter className="pointer-events-none absolute left-0 size-px motion-reduce:top-auto! motion-reduce:bottom-[34rem]" style={{ top: `calc((100% - 100svh) * ${DEV.card[0]} + 50svh)` }} />
-      <div ref={stage} className={`sticky top-0 flex h-svh flex-col overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:py-12 ${mode === "3d" ? "" : "bg-stage"}`} style={{ "--o": 0, "--ph": 0, "--c": 0, "--in": 0 } as CSSProperties}>
+      <div ref={stage} className={`sticky top-0 flex h-svh flex-col overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:py-12 ${mode === "3d" ? "" : "bg-black"}`} style={{ "--o": 0, "--ph": 0, "--c": 0, "--in": 0 } as CSSProperties}>
         {/* Altyazının arkası: sahne ne gösterirse göstersin metin okunur kalsın. Ekrana sabittir (bölümle
             birlikte kaymaz), bu yüzden sahnenin üstünde kenarı görünen bir bant olmaz. */}
-        {mode === "3d" && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 h-[42svh] bg-gradient-to-b from-paper/90 via-paper/55 to-transparent opacity-[var(--in)]" />}
+        {mode === "3d" && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 h-[42svh] bg-gradient-to-b from-black/95 via-black/60 to-transparent opacity-[var(--in)]" />}
         <div className={`relative mx-auto w-full max-w-[1440px] flex-1 px-5 md:px-20 ${film ? "pt-[clamp(1rem,6svh,4rem)]" : "grid grid-rows-[auto_minmax(0,1fr)] gap-4 pt-6 pb-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:grid-rows-1 lg:items-center lg:gap-10"}`}>
           {captions}
 

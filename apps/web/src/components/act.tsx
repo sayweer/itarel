@@ -2,47 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
-import { MARK_PATH } from "./brand";
 import { useFilm } from "./film/provider";
-import { storyOk, useStory } from "./film/story";
+import { setWallet, storyBal, storyOk, useStory } from "./film/story";
+import { Guardian } from "./guardian";
 
 /*
-  Fikir perdesi: ekrana sabitlenir. Solda sırayla beliren üç kısa cümle, sağda binlerce parçacık.
-  Cümleler ziyaretçinin kapıdaki seçimini taşır (film/story.ts): ikincisi cüzdanının girip girmediğini,
-  üçüncüsü koyduğu kuralı söyler.
-  Film oynuyorsa (film/door.ts) parçacıklar üç boyutlu fedainin kendisidir: ilk cümlede gürültüye
-  dağılır, ikincide toplanmaya başlar, üçüncüde tamamlanır ve kapı aydınlanır; bu bileşen yalnızca
-  metni çizer. Film yoksa aşağıdaki iki boyutlu tuval aynı hikâyeyi anlatır: dağınık noktalar marka
-  işaretini kurar, imleç yaklaşınca kaçar. "Hareketi azalt" açıksa perde sabitlenmez: üç cümle alt alta
-  durur, işaret kurulu çizilir.
+  Kopkoyu siyah (#000000) Fedai Sahnesi (eski patlayan parçacık/nokta bulutu kaldırıldı):
+  - Solda seçili cüzdan ve kurala göre güncellenen iki vuruşluk cesur anlatım + etkileşimli kobalt/siyah link hapı
+  - Sağda tek parça, heykelimsi 3D turuncu itarel fedaisi; kaydırdıkça doğrudan aşağıdaki 3D dizüstü kapağına konar.
 */
-interface Dot {
-  /** Evdeki yer: işaretin içinde, 0..1. */
-  hx: number;
-  hy: number;
-  /** Dağınıkken yer, 0..1. */
-  sx: number;
-  sy: number;
-  /** İmleçten kaçış. */
-  ox: number;
-  oy: number;
-  delay: number;
-  seed: number;
-}
-
-const ease = (t: number) => 1 - (1 - t) ** 3;
-
 export function Act({ lang }: { lang: Lang }) {
+  const tr = lang === "tr";
   const tl = dicts[lang].land;
   const mode = useFilm();
   const story = useStory();
-  const lines = tl.manifesto(story.min, story.bal, storyOk(story));
+  const bal = storyBal(story);
+  const ok = storyOk(story);
+  const lines = tl.manifesto(story.min, bal, ok);
+
   const root = useRef<HTMLElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const veil = useRef<HTMLDivElement>(null);
-  const progress = useRef(0);
-  /** Hangi cümle ekranda: 0, 1, 2. */
-  const [said, setSaid] = useState(0);
+  const [beat, setBeat] = useState(0);
 
   useEffect(() => {
     const el = root.current;
@@ -50,143 +29,89 @@ export function Act({ lang }: { lang: Lang }) {
     const onScroll = () => {
       const r = el.getBoundingClientRect();
       const vh = window.innerHeight;
-      const p = Math.max(0, Math.min(1, -r.top / (r.height - vh)));
-      progress.current = p;
-      setSaid(p < 0.3 ? 0 : p < 0.68 ? 1 : 2);
-      if (veil.current) {
-        const hi = vh * 0.16;
-        const lo = -vh * 0.04;
-        const op = Math.max(0, Math.min(1, (r.top - lo) / (hi - lo)));
-        veil.current.style.opacity = op.toFixed(3);
-      }
+      const p = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - vh)));
+      setBeat(p < 0.48 ? 0 : 1);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    const cv = canvas.current;
-    const ctx = cv?.getContext("2d");
-    if (mode !== "2d" || !cv || !ctx) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    // İşareti küçük bir tuvale boyayıp dolu piksellerden parçacık evleri çıkar.
-    const W = 128;
-    const H = 121;
-    const off = document.createElement("canvas");
-    off.width = W;
-    off.height = H;
-    const octx = off.getContext("2d")!;
-    octx.scale(W / 256, H / 242);
-    octx.fill(new Path2D(MARK_PATH), "evenodd");
-    const px = octx.getImageData(0, 0, W, H).data;
-    const dots: Dot[] = [];
-    for (let y = 0; y < H; y += 2) {
-      for (let x = 0; x < W; x += 2) {
-        if (px[(y * W + x) * 4 + 3]! < 128) continue;
-        dots.push({ hx: x / W, hy: y / H, sx: Math.random(), sy: Math.random(), ox: 0, oy: 0, delay: Math.random() * 0.45, seed: Math.random() * 6.28 });
-      }
-    }
-
-    let w = 0;
-    let h = 0;
-    const resize = () => {
-      const r = cv.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      w = r.width;
-      h = r.height;
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-
-    const pointer = { x: -999, y: -999 };
-    let raf = 0;
-    let visible = true;
-    const draw = (now: number) => {
-      raf = 0;
-      const p = reduced ? 1 : progress.current;
-      ctx.clearRect(0, 0, w, h);
-      // İşaret, tuvalin ortasında, kısa kenarın %78'i.
-      const mh = Math.min(h, w * (242 / 256)) * 0.78;
-      const mw = mh * (256 / 242);
-      const mx = (w - mw) / 2;
-      const my = (h - mh) / 2;
-      const size = Math.max(1.6, mw / 150);
-      for (const d of dots) {
-        const k = ease(Math.max(0, Math.min(1, (p - d.delay) / 0.5)));
-        // Dağınıkken hafifçe titrer; yerine oturdukça durulur.
-        const wob = (1 - k) * 14;
-        const x = (d.sx * w) * (1 - k) + (mx + d.hx * mw) * k + Math.sin(now / 900 + d.seed) * wob;
-        const y = (d.sy * h) * (1 - k) + (my + d.hy * mh) * k + Math.cos(now / 1100 + d.seed) * wob;
-        const dx = x - pointer.x;
-        const dy = y - pointer.y;
-        const dist = Math.hypot(dx, dy);
-        const push = dist < 110 ? (1 - dist / 110) * 46 : 0;
-        d.ox += ((dist ? (dx / dist) * push : 0) - d.ox) * 0.14;
-        d.oy += ((dist ? (dy / dist) * push : 0) - d.oy) * 0.14;
-        ctx.fillStyle = k > 0.98 ? "#f26b3f" : k > 0.5 ? "#f5f0e8" : "#6f6a62";
-        ctx.fillRect(x + d.ox, y + d.oy, size, size);
-      }
-      if (!reduced && visible) raf = requestAnimationFrame(draw);
-    };
-    const start = () => {
-      if (!raf) raf = requestAnimationFrame(draw);
-    };
-
-    start();
-    const io = new IntersectionObserver(([e]) => {
-      visible = !!e?.isIntersecting;
-      if (visible) start();
-    });
-    io.observe(cv);
-    const ro = new ResizeObserver(() => {
-      resize();
-      start();
-    });
-    ro.observe(cv);
-    const onMove = (e: PointerEvent) => {
-      const r = cv.getBoundingClientRect();
-      pointer.x = e.clientX - r.left;
-      pointer.y = e.clientY - r.top;
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      cancelAnimationFrame(raf);
-      io.disconnect();
-      ro.disconnect();
-      window.removeEventListener("pointermove", onMove);
-    };
-  }, [mode]);
-
   const film = mode !== "2d";
+  const shownLines = [lines[0], lines[1]];
 
   return (
-    <section ref={root} id="story" data-chapter data-shot="noise" className="relative h-[230svh] motion-reduce:h-auto">
-      <div className={`sticky top-0 flex h-svh overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:py-[14svh] ${film ? "items-start pt-[14svh] lg:items-center lg:pt-0" : "items-center"}`}>
-        {film && <div ref={veil} aria-hidden className="pointer-events-none absolute inset-0 -z-[1] bg-[#0e0e10]" style={{ opacity: 1 }} />}
-        {mode === "2d" && <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />}
-        <div className="relative mx-auto w-full max-w-[1440px] px-5 md:px-20">
-          <div className="relative h-[3.2em] text-[clamp(2.25rem,6.4vw,6.25rem)] leading-[0.95] font-extrabold tracking-[-0.05em] motion-reduce:h-auto motion-reduce:space-y-[0.45em] motion-reduce:text-[clamp(1.875rem,4.2vw,3.75rem)] lg:max-w-[52%]">
-            {lines.map((line, i) => (
-              <p key={i} className={`say absolute inset-x-0 top-0 max-w-[11ch] text-balance motion-reduce:static motion-reduce:max-w-none motion-reduce:translate-y-0! lg:top-1/2 lg:-translate-y-1/2 ${i === said ? "on" : i < said ? "past" : ""}`}>
-                {line.split(" ").map((word, w) => (
-                  <span key={w} className="inline-block overflow-hidden pb-[0.12em] align-top">
-                    <span className="say-word inline-block" style={{ transitionDelay: `${w * 55}ms` }}>
-                      {word}&nbsp;
-                    </span>
-                  </span>
-                ))}
-              </p>
-            ))}
+    <section
+      ref={root}
+      id="guardian-stage"
+      data-shot="noise"
+      className={`relative h-[135svh] motion-reduce:h-auto ${film ? "bg-transparent" : "bg-black"}`}
+    >
+      <div className="sticky top-0 flex h-svh items-start overflow-hidden pt-[14svh] motion-reduce:static motion-reduce:h-auto motion-reduce:py-[14svh] lg:items-center lg:pt-0">
+        <div className="relative mx-auto grid w-full max-w-[1440px] items-center gap-10 px-5 md:px-20 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+          <div className="lg:max-w-[38rem]">
+            <p className="font-mono text-[12px] font-bold tracking-[0.1em] text-orange uppercase">
+              {tr ? "02 · Kural Bekçisi" : "02 · The Guardian"}
+            </p>
+
+            <div className="relative mt-4 min-h-[2.9em] text-[clamp(2.35rem,5.4vw,4.9rem)] leading-[0.94] font-extrabold tracking-[-0.045em] text-white motion-reduce:min-h-0 motion-reduce:space-y-4">
+              {shownLines.map((line, i) => (
+                <p
+                  key={i}
+                  className={`font-serif text-balance transition-[opacity,transform] duration-500 ease-out motion-reduce:static motion-reduce:translate-y-0! motion-reduce:opacity-100! ${
+                    i === beat
+                      ? "translate-y-0 opacity-100"
+                      : `pointer-events-none absolute inset-x-0 top-0 opacity-0 ${i < beat ? "-translate-y-5" : "translate-y-5"}`
+                  }`}
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+
+            <ol aria-hidden className="mt-6 flex gap-2 motion-reduce:hidden">
+              {shownLines.map((_, i) => (
+                <li
+                  key={i}
+                  className={`h-1 rounded-full transition-[width,background-color] duration-500 ${
+                    i === beat ? "w-12 bg-orange" : "w-4 bg-white/25"
+                  }`}
+                />
+              ))}
+            </ol>
+
+            {/* Etkileşimli kobalt + siyah + altın dalga link hapı */}
+            <button
+              type="button"
+              onClick={() => setWallet(ok ? 12 : 250)}
+              className="group mt-9 inline-flex max-w-full flex-col items-start rounded-[24px] bg-[#3559e0] p-2.5 pr-4 text-left shadow-[0_18px_48px_-12px_rgba(53,89,224,0.45)] transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:rotate-[-1deg] hover:shadow-[0_24px_60px_-10px_rgba(53,89,224,0.65)] active:scale-[0.98]"
+            >
+              <div className="rounded-[18px] bg-black px-5 py-3.5">
+                <p className="font-mono text-[13.5px] font-bold tracking-[0.02em] text-white sm:text-[15px]">
+                  itarel.xyz/l/kulis · ≥ {story.min} XLM
+                </p>
+                <svg aria-hidden viewBox="0 0 220 22" fill="none" className="mt-1.5 h-4 w-40 transition-transform duration-300 ease-out group-hover:translate-x-1.5">
+                  <path
+                    d="M 4 11 C 18 2, 28 20, 42 11 C 56 2, 66 20, 80 11 C 94 2, 104 20, 118 11 C 132 2, 146 16, 168 11 C 186 7, 202 13, 216 11"
+                    stroke={ok ? "#ffc83d" : "#ff5c7a"}
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+              <span className="mt-2 ml-2 font-mono text-[11px] font-bold tracking-[0.04em] text-white/90">
+                {ok
+                  ? (tr ? `✓ ${bal} XLM onaylı · tıkla 12 XLM dene` : `✓ ${bal} XLM cleared · click to try 12 XLM`)
+                  : (tr ? `✕ ${bal} XLM reddedildi · tıkla 250 XLM dene` : `✕ ${bal} XLM blocked · click to try 250 XLM`)}
+              </span>
+            </button>
           </div>
-          <ol aria-hidden className="mt-6 flex gap-2 motion-reduce:hidden lg:mt-10">
-            {lines.map((_, i) => (
-              <li key={i} className={`h-1 rounded-full transition-[width,background-color] duration-500 ${i === said ? "w-12 bg-orange" : "w-4 bg-rule-strong"}`} />
-            ))}
-          </ol>
+
+          {!film && (
+            <div className="flex justify-center lg:justify-end">
+              <Guardian className="h-auto w-56 text-[#d53e0f] sm:w-72" />
+            </div>
+          )}
         </div>
       </div>
     </section>
