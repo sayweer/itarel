@@ -28,19 +28,19 @@ const BIG = 1.85 / 242;
 const POST = new THREE.Vector3(2.65, 0, -1.08);
 const HOVER = 1.5;
 const ELEV = 0.62;
-const PLAZA = { wide: { w: 14.4, h: 5.2, x: 0.75, z: -0.55 }, narrow: { w: 11.4, h: 5.2, x: 1.45, z: -0.05 } };
+const PLAZA = { wide: { w: 14.8, h: 5.4, x: 0.75, z: -0.25 }, narrow: { w: 11.4, h: 5.4, x: 1.45, z: -0.05 } };
 const ACT_ANGLE = 1.82;
 const ACT_YAW = Math.PI / 2 - ACT_ANGLE;
 const ORANGE = 0xd53e0f;
 const PALETTE = ["#f5f0e8", "#b8a4ff", "#ffc83d", "#ff8fb8", "#7c97ff"];
 
-const SKY_GROUND_DAY = new THREE.Color(0x26324a);
+const SKY_GROUND_DAY = new THREE.Color(0x3b2c26);
 const SKY_GROUND_DARK = new THREE.Color(0x1a0d07);
-const SKY_TOP_DAY = new THREE.Color(0x6f8ec4);
+const SKY_TOP_DAY = new THREE.Color(0xff9b5c);
 const SKY_TOP_DARK = new THREE.Color(0xc9d2ff);
-const KEY_DAY = new THREE.Color(0xffe4bc);
+const KEY_DAY = new THREE.Color(0xffb76b);
 const KEY_DARK = new THREE.Color(0xfff1e0);
-const RIM_DAY = new THREE.Color(0x7aa4e8);
+const RIM_DAY = new THREE.Color(0xff7b42);
 const RIM_DARK = new THREE.Color(0x9fb3ff);
 
 const UP_VEC = new THREE.Vector3(0, 1, 0);
@@ -101,7 +101,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   rim.position.set(-7, 7, -8);
   const doorLight = new THREE.PointLight(0xff9b52, 4, 12, 1.8);
   doorLight.position.set(BORDER_X + 0.5, 2.0, 0);
-  const sanctuaryLight = new THREE.PointLight(0xffba63, 5.5, 15, 1.6);
+  const sanctuaryLight = new THREE.PointLight(0xffa64d, 6.0, 15, 1.6);
   sanctuaryLight.position.set(5.5, 2.4, -0.8);
   const sky = new THREE.HemisphereLight(SKY_TOP_DAY.getHex(), SKY_GROUND_DAY.getHex(), 0.92);
   group.add(key, rim, doorLight, sanctuaryLight, sky);
@@ -372,6 +372,82 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     tree.add(trunk, t1, t2, t3);
     archGroup.add(tree);
   };
+  // ── Gerçekçi 3D Orman Çam Ağaçları ve Yosunlu Kayalar (dış orman yolu + sığınak sırtı) ──
+  const pineDeepMat = keep(new THREE.MeshStandardMaterial({ color: 0x1f3a28, roughness: 0.88, metalness: 0 }));
+  const pineOliveMat = keep(new THREE.MeshStandardMaterial({ color: 0x2f4e2e, roughness: 0.86, metalness: 0 }));
+  const pineSunMat = keep(new THREE.MeshStandardMaterial({ color: 0x4a6334, roughness: 0.84, metalness: 0 }));
+  const boulderMat = keep(new THREE.MeshStandardMaterial({ color: 0x5b564b, roughness: 0.94, metalness: 0.02 }));
+  const boulderMossMat = keep(new THREE.MeshStandardMaterial({ color: 0x3f5e34, roughness: 0.92, metalness: 0 }));
+  const cedarTrunkGeo = keep(new THREE.CylinderGeometry(0.055, 0.11, 0.62, 7));
+  const pineCone1 = keep(new THREE.ConeGeometry(0.46, 0.78, 7));
+  const pineCone2 = keep(new THREE.ConeGeometry(0.37, 0.72, 7));
+  const pineCone3 = keep(new THREE.ConeGeometry(0.27, 0.64, 7));
+  const pineCone4 = keep(new THREE.ConeGeometry(0.16, 0.5, 7));
+  const addPineTree = (x: number, z: number, s = 1, sunlit = false) => {
+    const pine = new THREE.Group();
+    pine.position.set(x, 0, z);
+    pine.scale.setScalar(s);
+    const trunk = new THREE.Mesh(cedarTrunkGeo, trunkMat);
+    trunk.position.y = 0.31;
+    const c1 = new THREE.Mesh(pineCone1, pineDeepMat);
+    c1.position.y = 0.74;
+    const c2 = new THREE.Mesh(pineCone2, sunlit ? pineOliveMat : pineDeepMat);
+    c2.position.y = 1.15;
+    c2.rotation.y = 0.45;
+    const c3 = new THREE.Mesh(pineCone3, sunlit ? pineSunMat : pineOliveMat);
+    c3.position.y = 1.54;
+    c3.rotation.y = 0.9;
+    const c4 = new THREE.Mesh(pineCone4, sunlit ? pineSunMat : pineOliveMat);
+    c4.position.y = 1.88;
+    c4.rotation.y = 1.3;
+    pine.add(trunk, c1, c2, c3, c4);
+    archGroup.add(pine);
+  };
+  const boulderGeo = keep(new THREE.DodecahedronGeometry(0.28, 0));
+  const addBoulder = (x: number, z: number, s = 1) => {
+    const b = new THREE.Mesh(boulderGeo, boulderMat);
+    b.position.set(x, 0.14 * s, z);
+    b.scale.set(1.25 * s, 0.68 * s, 1.0 * s);
+    b.rotation.set(0.2, x * 1.1, 0.1);
+    const moss = new THREE.Mesh(boulderGeo, boulderMossMat);
+    moss.position.set(x + 0.04 * s, 0.24 * s, z - 0.03 * s);
+    moss.scale.set(0.85 * s, 0.24 * s, 0.72 * s);
+    archGroup.add(b, moss);
+  };
+
+  // Sol dış orman yolu kenarları (8 çam + 5 yosunlu kaya — kalabalık ve V-huni dışında)
+  const leftPines: [number, number, number][] = [
+    [-7.3, -3.55, 1.08],
+    [-6.1, -3.95, 1.2],
+    [-4.85, -3.55, 0.98],
+    [-3.15, -3.75, 1.06],
+    [-1.95, -3.15, 0.88],
+    [-6.9, 3.45, 0.96],
+    [-4.65, 3.65, 0.86],
+    [-2.4, 3.35, 0.78],
+  ];
+  for (const [px, pz, ps] of leftPines) addPineTree(px, pz, ps, false);
+  const leftBoulders: [number, number, number][] = [
+    [-6.4, -2.9, 1.15],
+    [-4.55, -2.95, 0.9],
+    [-2.25, -2.62, 0.78],
+    [-5.8, 3.05, 1.05],
+    [-3.35, 2.95, 0.85],
+  ];
+  for (const [bx, bz, bs] of leftBoulders) addBoulder(bx, bz, bs);
+
+  // Sağ sığınak sırtı ve açıklık kenarları (7 uzun gün batımı çamı)
+  const rightPines: [number, number, number][] = [
+    [2.7, -4.25, 1.16],
+    [3.85, -4.35, 1.26],
+    [5.1, -4.38, 1.32],
+    [6.45, -4.32, 1.24],
+    [7.75, -4.22, 1.18],
+    [8.95, -3.65, 1.12],
+    [8.55, 2.95, 0.94],
+  ];
+  for (const [px, pz, ps] of rightPines) addPineTree(px, pz, ps, true);
+
   addCypress(3.75, -2.82, 0.94);
   addCypress(5.05, -2.82, 1.06);
   addCypress(6.35, -2.82, 0.96);
@@ -441,13 +517,13 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
           float r1 = sin(vUv.x * 28.0 + uTime * 1.6) * cos(vUv.y * 15.0 - uTime * 1.2);
           float r2 = sin((vUv.x + vUv.y) * 21.0 - uTime * 1.05);
           float caustic = smoothstep(-0.45, 0.92, (r1 + r2) * 0.5);
-          vec3 deep = vec3(0.08, 0.36, 0.44);
-          vec3 bright = vec3(0.28, 0.72, 0.76);
-          vec3 col = mix(deep, bright, caustic * 0.72 + 0.16);
+          vec3 deep = vec3(0.08, 0.25, 0.28);
+          vec3 sunsetRef = vec3(0.92, 0.46, 0.16);
+          vec3 col = mix(deep, sunsetRef, caustic * 0.62 + 0.16);
           float ring = abs(length((vUv - 0.5) * vec2(3.0, 1.0)) - fract(uTime * 0.42) * 0.85);
-          col += vec3(0.45, 0.82, 0.84) * (1.0 - smoothstep(0.0, 0.06, ring)) * 0.32;
+          col += vec3(0.98, 0.72, 0.36) * (1.0 - smoothstep(0.0, 0.06, ring)) * 0.36;
           float spark = pow(max(0.0, sin(vUv.x * 54.0 - uTime * 2.0) * cos(vUv.y * 28.0 + uTime * 1.5)), 12.0);
-          col += vec3(1.0, 0.84, 0.48) * spark * 0.65;
+          col += vec3(1.0, 0.84, 0.48) * spark * 0.72;
           float rim = smoothstep(0.0, 0.1, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
           col *= mix(0.68, 1.0, rim);
           gl_FragColor = vec4(col, 1.0);
@@ -561,14 +637,14 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   const drops = new THREE.Points(dropsGeo, dropsMat);
   group.add(drops);
 
-  // Sağ iç avluda süzülen 44 altın ateşböceği zerresi
-  const MOTE_COUNT = 44;
+  // Sağ iç avluda süzülen 55 altın gün batımı poleni / ateşböceği zerresi
+  const MOTE_COUNT = 55;
   const moteBase = new Float32Array(MOTE_COUNT * 3);
   const motePhase = new Float32Array(MOTE_COUNT);
   for (let i = 0; i < MOTE_COUNT; i++) {
-    moteBase[i * 3] = 2.2 + Math.random() * 7.4;
-    moteBase[i * 3 + 1] = 0.3 + Math.random() * 2.2;
-    moteBase[i * 3 + 2] = -3.2 + Math.random() * 6.2;
+    moteBase[i * 3] = 2.1 + Math.random() * 7.7;
+    moteBase[i * 3 + 1] = 0.3 + Math.random() * 2.4;
+    moteBase[i * 3 + 2] = -3.4 + Math.random() * 6.4;
     motePhase[i] = Math.random() * Math.PI * 2;
   }
   const motesGeo = keep(new THREE.BufferGeometry());
@@ -843,10 +919,10 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     const noise = f.actOn ? noiseAt(f.act) : 0;
     const dusty = f.actOn && f.act > 0.004 && f.act < NOISE.formed + 0.05;
 
-    // Devir: mimari ve mızrak yere inip gizlenir, ışıklar koyu sahneye döner.
+    // Devir: bitiş perdesinin arkasında (heroOut > 0.76) sahne dağılmadan yumuşakça iner ve koyu perdeye geçer.
     const sink = smooth(0, 0.5, f.hand);
     const dim = 1 - smooth(0.25, 0.9, f.hand);
-    const plaza = 1 - smooth(0.08, 0.36, f.heroOut);
+    const plaza = 1 - smooth(0.76, 0.96, f.heroOut);
     key.color.copy(KEY_DARK).lerp(KEY_DAY, f.theme);
     key.intensity = lerp(2.1, 1.95, f.theme) * dim;
     rim.color.copy(RIM_DARK).lerp(RIM_DAY, f.theme);
@@ -854,15 +930,15 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     sky.color.copy(SKY_TOP_DARK).lerp(SKY_TOP_DAY, f.theme);
     sky.groundColor.copy(SKY_GROUND_DARK).lerp(SKY_GROUND_DAY, f.theme);
     sky.intensity = lerp(0.4, 0.92, f.theme) * dim;
-    sanctuaryLight.intensity = lerp(0, 5.5, f.theme) * plaza * dim;
+    sanctuaryLight.intensity = lerp(0, 6.0, f.theme) * plaza * dim;
     waterMat.uniforms.uTime!.value = t;
 
     const power = (1.1 + Math.max(0, react) * 0.4) * (1 - sink);
     doorLight.intensity = lerp(2.6, 1.6, f.theme) * power;
 
     archGroup.visible = plaza > 0.02;
-    archGroup.position.y = -(1 - plaza) * 1.4;
-    archGroup.scale.set(1, Math.max(0.01, plaza), 1);
+    archGroup.position.y = plaza < 0.98 ? -(1 - plaza) * 1.4 : 0;
+    archGroup.scale.set(1, 1, 1);
 
     drops.visible = plaza > 0.04;
     if (drops.visible) {
@@ -1001,9 +1077,9 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       gPos.z + (chase ? 0 : inspect * 0.12),
     );
     const heroYaw = -0.35 + chaseYaw;
-    const turn = smooth(0.15, 1, f.heroOut) * (ACT_YAW - heroYaw);
+    const turn = smooth(0.74, 1, f.heroOut) * (ACT_YAW - heroYaw);
     yawBase += (lookX * 0.24 + heroYaw + turn - yawBase) * Math.min(1, dt * 5);
-    const up = 1 - smooth(0.15, 0.9, f.heroOut);
+    const up = 1 - smooth(0.74, 0.96, f.heroOut);
     pitchBase += (-lookY * 0.08 + inspect * 0.1 - up * 0.14 - pitchBase) * Math.min(1, dt * 4);
     guardian.rotation.y = yawBase + Math.sin((1 - shake) * Math.PI * 5) * 0.24 * shake;
     guardian.rotation.x = pitchBase + Math.sin((1 - nod) * Math.PI * 4) * 0.18 * nod;
@@ -1072,7 +1148,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   const look = new THREE.Vector3();
   function cam(f: DoorFrame) {
     const far = f.portrait ? 1.3 : 1;
-    const k = smooth(0.15, 1, f.heroOut);
+    const k = smooth(0.74, 1, f.heroOut);
     const orbit = f.actOn ? f.act * 0.55 : 0;
     const plaza = f.portrait ? PLAZA.narrow : PLAZA.wide;
     let dist = f.portrait ? 19 : 23;

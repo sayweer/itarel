@@ -39,6 +39,7 @@ export function Act({ lang }: { lang: Lang }) {
   const lines = tl.manifesto(story.min, story.bal, storyOk(story));
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   const progress = useRef(0);
   /** Hangi cümle ekranda: 0, 1, 2. */
   const [said, setSaid] = useState(0);
@@ -48,9 +49,16 @@ export function Act({ lang }: { lang: Lang }) {
     if (!el) return;
     const onScroll = () => {
       const r = el.getBoundingClientRect();
-      const p = Math.max(0, Math.min(1, -r.top / (r.height - window.innerHeight)));
+      const vh = window.innerHeight;
+      const p = Math.max(0, Math.min(1, -r.top / (r.height - vh)));
       progress.current = p;
       setSaid(p < 0.3 ? 0 : p < 0.68 ? 1 : 2);
+      if (veil.current) {
+        const hi = vh * 0.16;
+        const lo = -vh * 0.04;
+        const op = Math.max(0, Math.min(1, (r.top - lo) / (hi - lo)));
+        veil.current.style.opacity = op.toFixed(3);
+      }
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -158,6 +166,7 @@ export function Act({ lang }: { lang: Lang }) {
   return (
     <section ref={root} id="story" data-chapter data-shot="noise" className="relative h-[230svh] motion-reduce:h-auto">
       <div className={`sticky top-0 flex h-svh overflow-hidden motion-reduce:static motion-reduce:h-auto motion-reduce:py-[14svh] ${film ? "items-start pt-[14svh] lg:items-center lg:pt-0" : "items-center"}`}>
+        {film && <div ref={veil} aria-hidden className="pointer-events-none absolute inset-0 -z-[1] bg-[#0e0e10]" style={{ opacity: 1 }} />}
         {mode === "2d" && <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full opacity-35 lg:left-[42%] lg:w-[58%] lg:opacity-100" />}
         <div className="relative mx-auto w-full max-w-[1440px] px-5 md:px-20">
           <div className="relative h-[3.2em] text-[clamp(2.25rem,6.4vw,6.25rem)] leading-[0.95] font-extrabold tracking-[-0.05em] motion-reduce:h-auto motion-reduce:space-y-[0.45em] motion-reduce:text-[clamp(1.875rem,4.2vw,3.75rem)] lg:max-w-[52%]">

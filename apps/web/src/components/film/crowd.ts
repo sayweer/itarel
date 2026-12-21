@@ -734,7 +734,7 @@ export function buildCrowd(o: {
     }
 
     let inspecting = false;
-    const away = (1 - f.crowd) ** 2 * 4.4;
+    const away = 0;
 
     for (const p of people) {
       if (p.mode !== "gone") p.clock += dt;

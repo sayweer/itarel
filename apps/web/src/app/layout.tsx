@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat, JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
+import { Bricolage_Grotesque, Caveat, JetBrains_Mono, Schibsted_Grotesk } from "next/font/google";
 import { siteUrl } from "@/lib/config";
 import { LANG_COOKIE } from "@/lib/i18n";
 import "./globals.css";
 
-const sans = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin", "latin-ext"], display: "swap" });
+const display = Bricolage_Grotesque({ variable: "--font-display", subsets: ["latin", "latin-ext"], weight: ["700", "800"], display: "swap" });
+const sans = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin", "latin-ext"], weight: ["500", "600", "700", "800", "900"], display: "swap" });
 const mono = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin", "latin-ext"], display: "swap" });
 // El yazısı: ana sayfadaki şema notları.
 const hand = Caveat({ variable: "--font-caveat", subsets: ["latin", "latin-ext"], weight: "700", display: "swap" });
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${sans.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
+      className={`${display.variable} ${sans.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

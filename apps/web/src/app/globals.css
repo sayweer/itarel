@@ -199,9 +199,10 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-field: var(--field);
+  --font-display: var(--font-display), var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-schibsted);
   --font-mono: var(--font-jetbrains);
-  --font-serif: var(--font-schibsted);
+  --font-serif: var(--font-display), var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -223,10 +224,10 @@ body {
   font-weight: 500;
 }
 
-/* Başlıklar: Schibsted Grotesk 800, -0.04em. */
+/* Başlıklar: Bricolage Grotesque 800, -0.045em. */
 .font-serif {
   font-weight: 800;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.045em;
 }
 
 ::selection {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
 import { Act } from "./act";
@@ -74,10 +74,29 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
   const bal = guest ? guest.bal : story.bal;
   const plaza = useFilm() === "3d";
   const accent = SCENARIO_ACCENT[story.scenario];
+  const [advOpen, setAdvOpen] = useState(false);
+
+  useEffect(() => {
+    if (!advOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAdvOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [advOpen]);
 
   const tabLabels: Record<Scenario, string> = tr
     ? { holders: "Bakiye", wallets: "VIP Liste", capsule: "Zaman", role: "Rol" }
     : { holders: "Balance", wallets: "Wallet list", capsule: "Time lock", role: "Role" };
+
+  const activeSummary =
+    story.scenario === "holders"
+      ? `${tabLabels.holders} · ${tl.ruleOpt(story.min)}`
+      : story.scenario === "wallets"
+        ? tabLabels.wallets
+        : story.scenario === "capsule"
+          ? `${tabLabels.capsule} · ${story.unlocked ? "20:00 🔓" : "19:00 🔒"}`
+          : `${tabLabels.role} · ${tr ? (story.reqRole === "backstage" ? "Kulis" : "Ekip") : (story.reqRole === "backstage" ? "Stage" : "Crew")}`;
 
   let said: string;
   if (guest?.event === "smuggle_caught") {
@@ -113,156 +132,268 @@ function TryDoor({ lang, className }: { lang: Lang; className: string }) {
 
   const tabBtn = "h-8 rounded-full px-3 text-[12px] font-bold whitespace-nowrap transition-[background-color,color,scale] duration-150 active:scale-95";
   const chip = "h-8 rounded-full px-2.5 font-mono text-[12px] font-bold whitespace-nowrap transition-[background-color,color,scale,opacity] duration-150 active:scale-95 disabled:opacity-60 sm:px-3";
-  const label = "text-[12px] font-bold whitespace-nowrap text-[#b7c2d9]";
+  const label = "text-[12px] font-bold whitespace-nowrap text-[#e5cbb3]";
 
   return (
-    <div data-stage-foot className={`flex flex-col items-center gap-2 ${className}`}>
+    <div data-stage-foot className={`relative flex flex-col items-center gap-2 ${className}`}>
       <p className="sr-only">{(plaza ? tl.plaza.alt : tl.sceneAlt)(story.min)}</p>
-      <div className="flex w-full max-w-[46rem] flex-col items-center gap-2 rounded-[22px] border border-white/14 bg-[#0f182a]/76 p-2.5 shadow-[0_18px_42px_-16px_rgb(0_0_0/0.55)] backdrop-blur-md">
-        <div role="tablist" aria-label={tr ? "Kural senaryosu" : "Rule scenario"} className="flex flex-wrap justify-center gap-1 rounded-full bg-white/[0.06] p-1">
-          {SCENARIOS.map((sc) => {
-            const active = story.scenario === sc;
-            return (
-              <button
-                key={sc}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setScenario(sc)}
-                className={`${tabBtn} ${active ? "text-white shadow-sm" : "text-[#c8d1e3] hover:text-white"}`}
-                style={active ? { backgroundColor: SCENARIO_ACCENT[sc] } : undefined}
-              >
-                {tabLabels[sc]}
-              </button>
-            );
-          })}
-        </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-1">
-          {story.scenario === "holders" && (
-            <>
-              <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1">
-                <span className={label}>{tl.ruleLabel}</span>
-                <div role="group" aria-label={tl.ruleLabel} className="flex flex-nowrap gap-1.5">
-                  {RULES.map((min) => (
-                    <button
-                      key={min}
-                      type="button"
-                      aria-pressed={min === story.min}
-                      disabled={busy}
-                      onClick={() => {
-                        setRule(min);
-                        if (story.bal !== null) knock(story.bal);
-                      }}
-                      className={`${chip} ${min === story.min ? "text-white" : "bg-white/[0.08] text-[#e2e8f5] hover:bg-white/[0.14] hover:text-white"}`}
-                      style={min === story.min ? { backgroundColor: accent } : undefined}
-                    >
-                      {tl.ruleOpt(min)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <span aria-hidden className="hidden h-4 w-px bg-white/14 md:block" />
-              <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1">
-                <span className={label}>{tl.walletLabel}</span>
-                <div role="group" aria-label={tl.walletLabel} className="flex flex-nowrap gap-1.5">
-                  {WALLETS.map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      aria-pressed={w === story.bal}
-                      disabled={busy}
-                      onClick={() => {
-                        setWallet(w);
-                        knock(w);
-                      }}
-                      className={`${chip} ${w === story.bal ? "bg-lilac text-[#0e0e10]" : "bg-lilac/25 text-[#ebe5ff] hover:bg-lilac/40"}`}
-                    >
-                      {w} XLM
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
+      {/* Genişletilebilir Gelişmiş Ayarlar çekmecesi (sıfır yerleşim kayması) */}
+      {advOpen && (
+        <div
+          role="dialog"
+          aria-label={tr ? "Gelişmiş Kurallar ve Simülasyon" : "Advanced Rules and Simulation"}
+          className="absolute bottom-full left-1/2 z-30 mb-3 w-[min(94vw,38rem)] -translate-x-1/2 rounded-[24px] border border-[#ffd3a8]/22 bg-[#150e11]/92 p-4 text-left shadow-[0_28px_72px_-16px_rgb(0_0_0/0.85)] backdrop-blur-2xl"
+        >
+          <div className="mb-3 flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+            <span className="font-mono text-[11.5px] font-bold tracking-[0.06em] text-[#ffd7b0] uppercase">
+              {tr ? "Gelişmiş Kurallar & Simülasyon" : "Advanced Rules & Simulation"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdvOpen(false)}
+              aria-label={tr ? "Kapat" : "Close"}
+              className="grid size-7 place-items-center rounded-full bg-white/[0.08] text-[15px] leading-none font-bold text-[#ffe9d6] transition-colors hover:bg-white/[0.18]"
+            >
+              ×
+            </button>
+          </div>
 
-          {story.scenario === "wallets" && (
-            <>
-              <span className="rounded-full bg-lilac/20 px-3 py-1 font-mono text-[12px] font-bold text-[#ebe5ff]">
-                {tr ? "Yalnızca VIP adresler" : "Allowlisted addresses only"}
-              </span>
-              <span aria-hidden className="hidden h-4 w-px bg-white/14 sm:block" />
-              <div className="flex items-center gap-1.5">
-                <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("vip"); }} className={`${chip} bg-[#f5f0e8] text-[#131d33] hover:opacity-90`}>
-                  {tr ? "VIP dene (G7K…2A)" : "Try VIP (G7K…2A)"}
-                </button>
-                <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} bg-white/[0.08] text-[#e2e8f5] hover:bg-white/[0.14] hover:text-white`}>
-                  {tr ? "Liste dışı (G2X…8P)" : "Unlisted (G2X…8P)"}
-                </button>
-              </div>
-            </>
-          )}
-
-          {story.scenario === "capsule" && (
-            <>
-              <div role="group" aria-label={tr ? "Saat" : "Time"} className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-pressed={!story.unlocked}
-                  onClick={() => setUnlocked(false)}
-                  className={`${chip} ${!story.unlocked ? "bg-[#f5f0e8] text-[#131d33]" : "bg-white/[0.08] text-[#e2e8f5] hover:bg-white/[0.14]"}`}
-                >
-                  {tr ? "19:00 🔒 Kilitli" : "19:00 🔒 Locked"}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={story.unlocked}
-                  onClick={() => setUnlocked(true)}
-                  className={`${chip} ${story.unlocked ? "text-[#0e0e10]" : "bg-white/[0.08] text-[#e2e8f5] hover:bg-white/[0.14]"}`}
-                  style={story.unlocked ? { backgroundColor: "#ffc83d" } : undefined}
-                >
-                  {tr ? "20:00 🔓 Açık" : "20:00 🔓 Open"}
-                </button>
-              </div>
-              <span aria-hidden className="hidden h-4 w-px bg-white/14 sm:block" />
-              <button type="button" disabled={busy} onClick={() => { setWallet(story.unlocked ? 250 : 12); knock(story.unlocked ? "pass" : "fail"); }} className={`${chip} bg-lilac/25 text-[#ebe5ff] hover:bg-lilac/40`}>
-                {tr ? "Cüzdan gönder ↗" : "Send wallet ↗"}
-              </button>
-            </>
-          )}
-
-          {story.scenario === "role" && (
-            <>
-              <div role="group" aria-label={tr ? "Gerekli rol" : "Required role"} className="flex items-center gap-1.5">
-                <span className={label}>{tr ? "Şart" : "Rule"}</span>
-                {ROLES.map((r) => (
+          <div className="flex flex-col items-center gap-3">
+            <div role="tablist" aria-label={tr ? "Kural senaryosu" : "Rule scenario"} className="flex flex-wrap justify-center gap-1 rounded-full bg-white/[0.07] p-1">
+              {SCENARIOS.map((sc) => {
+                const active = story.scenario === sc;
+                return (
                   <button
-                    key={r}
+                    key={sc}
                     type="button"
-                    aria-pressed={story.reqRole === r}
-                    onClick={() => setReqRole(r)}
-                    className={`${chip} ${story.reqRole === r ? "text-white" : "bg-white/[0.08] text-[#e2e8f5] hover:bg-white/[0.14]"}`}
-                    style={story.reqRole === r ? { backgroundColor: accent } : undefined}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setScenario(sc)}
+                    className={`${tabBtn} ${active ? "text-white shadow-sm" : "text-[#e5cbb3] hover:text-white"}`}
+                    style={active ? { backgroundColor: SCENARIO_ACCENT[sc] } : undefined}
                   >
-                    {tr ? (r === "backstage" ? "Kulis" : "Ekip") : (r === "backstage" ? "Stage" : "Crew")}
+                    {tabLabels[sc]}
                   </button>
-                ))}
-              </div>
-              <span aria-hidden className="hidden h-4 w-px bg-white/14 sm:block" />
-              <div className="flex items-center gap-1.5">
-                <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("pass"); }} className={`${chip} bg-[#f5f0e8] text-[#131d33] hover:opacity-90`}>
-                  {tr ? (story.reqRole === "backstage" ? "Kulis dene" : "Ekip dene") : (story.reqRole === "backstage" ? "Try Stage" : "Try Crew")}
-                </button>
-                <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} bg-white/[0.08] text-[#e2e8f5] hover:bg-white/[0.14] hover:text-white`}>
-                  {tr ? "Misafir dene" : "Try Guest"}
-                </button>
-              </div>
-            </>
-          )}
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col items-center gap-2.5 px-1">
+              {story.scenario === "holders" && (
+                <>
+                  <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1">
+                    <span className={label}>{tl.ruleLabel}</span>
+                    <div role="group" aria-label={tl.ruleLabel} className="flex flex-nowrap gap-1.5">
+                      {RULES.map((min) => (
+                        <button
+                          key={min}
+                          type="button"
+                          aria-pressed={min === story.min}
+                          disabled={busy}
+                          onClick={() => {
+                            setRule(min);
+                            if (story.bal !== null) knock(story.bal);
+                          }}
+                          className={`${chip} ${min === story.min ? "text-white" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
+                          style={min === story.min ? { backgroundColor: accent } : undefined}
+                        >
+                          {tl.ruleOpt(min)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1">
+                    <span className={label}>{tl.walletLabel}</span>
+                    <div role="group" aria-label={tl.walletLabel} className="flex flex-nowrap gap-1.5">
+                      {WALLETS.map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          aria-pressed={w === story.bal}
+                          disabled={busy}
+                          onClick={() => {
+                            setWallet(w);
+                            knock(w);
+                          }}
+                          className={`${chip} ${w === story.bal ? "bg-lilac text-[#0e0e10]" : "bg-lilac/25 text-[#f0eaff] hover:bg-lilac/40"}`}
+                        >
+                          {w} XLM
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {story.scenario === "wallets" && (
+                <>
+                  <span className="rounded-full bg-lilac/20 px-3 py-1 font-mono text-[12px] font-bold text-[#f0eaff]">
+                    {tr ? "Yalnızca VIP adresler" : "Allowlisted addresses only"}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("vip"); }} className={`${chip} bg-[#fff6eb] text-[#1a110f] hover:opacity-90`}>
+                      {tr ? "VIP dene (G7K…2A)" : "Try VIP (G7K…2A)"}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]`}>
+                      {tr ? "Liste dışı (G2X…8P)" : "Unlisted (G2X…8P)"}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {story.scenario === "capsule" && (
+                <>
+                  <div role="group" aria-label={tr ? "Saat" : "Time"} className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={!story.unlocked}
+                      onClick={() => setUnlocked(false)}
+                      className={`${chip} ${!story.unlocked ? "bg-[#fff6eb] text-[#1a110f]" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
+                    >
+                      {tr ? "19:00 🔒 Kilitli" : "19:00 🔒 Locked"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={story.unlocked}
+                      onClick={() => setUnlocked(true)}
+                      className={`${chip} ${story.unlocked ? "text-[#0e0e10]" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
+                      style={story.unlocked ? { backgroundColor: "#ffc83d" } : undefined}
+                    >
+                      {tr ? "20:00 🔓 Açık" : "20:00 🔓 Open"}
+                    </button>
+                  </div>
+                  <button type="button" disabled={busy} onClick={() => { setWallet(story.unlocked ? 250 : 12); knock(story.unlocked ? "pass" : "fail"); }} className={`${chip} bg-lilac/25 text-[#f0eaff] hover:bg-lilac/40`}>
+                    {tr ? "Cüzdan gönder ↗" : "Send wallet ↗"}
+                  </button>
+                </>
+              )}
+
+              {story.scenario === "role" && (
+                <>
+                  <div role="group" aria-label={tr ? "Gerekli rol" : "Required role"} className="flex items-center gap-1.5">
+                    <span className={label}>{tr ? "Şart" : "Rule"}</span>
+                    {ROLES.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        aria-pressed={story.reqRole === r}
+                        onClick={() => setReqRole(r)}
+                        className={`${chip} ${story.reqRole === r ? "text-white" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
+                        style={story.reqRole === r ? { backgroundColor: accent } : undefined}
+                      >
+                        {tr ? (r === "backstage" ? "Kulis" : "Ekip") : (r === "backstage" ? "Stage" : "Crew")}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("pass"); }} className={`${chip} bg-[#fff6eb] text-[#1a110f] hover:opacity-90`}>
+                      {tr ? (story.reqRole === "backstage" ? "Kulis dene" : "Ekip dene") : (story.reqRole === "backstage" ? "Try Stage" : "Try Crew")}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]`}>
+                      {tr ? "Misafir dene" : "Try Guest"}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <p
+              aria-live="polite"
+              className={`w-full border-t border-white/10 pt-2 text-center text-[12px] font-bold ${
+                ok === false ? "text-[#fda4af]" : ok ? "text-[#6ee7b7]" : "text-[#e5cbb3]/90"
+              }`}
+            >
+              {said}
+            </p>
+          </div>
         </div>
-        <p aria-live="polite" className={`mt-0.5 w-full border-t border-white/10 pt-1.5 text-center text-[12.5px] leading-snug font-bold ${ok === false ? "text-[#fda4af]" : ok ? "text-[#6ee7b7]" : "text-[#c8d1e3]"}`}>
+      )}
+
+      {/* Canlı durum bildirimi hapı (çekmece kapalıyken tek yerde görünür) */}
+      {!advOpen && (
+        <p
+          aria-live="polite"
+          className={`max-w-[38rem] rounded-full border px-3.5 py-1 text-center text-[11.5px] leading-snug font-bold shadow-[0_8px_24px_-8px_rgb(0_0_0/0.6)] backdrop-blur-md sm:text-[12px] ${
+            ok === false
+              ? "border-[#fda4af]/30 bg-[#2a1015]/82 text-[#fecdd3]"
+              : ok
+                ? "border-[#6ee7b7]/30 bg-[#0d2219]/82 text-[#a7f3d0]"
+                : "border-[#ffd3a8]/18 bg-[#150e11]/72 text-[#ffe9d6]/90"
+          }`}
+        >
           {said}
         </p>
+      )}
+
+      {/* Kompakt tek satır alt komut çubuğu (390px mobilde bile tek satırda kırpılmadan oturur) */}
+      <div className="flex max-w-full flex-nowrap items-center justify-center gap-1.5 rounded-full border border-[#ffd3a8]/20 bg-[#150e11]/82 px-2 py-1 shadow-[0_20px_48px_-14px_rgb(0_0_0/0.72)] backdrop-blur-xl sm:gap-2 sm:px-2.5 sm:py-1.5">
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 font-mono text-[11px] font-bold whitespace-nowrap text-[#fff3e6] sm:gap-2 sm:px-3 sm:text-[11.5px]">
+          <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: accent }} />
+          {activeSummary}
+        </span>
+
+        <span aria-hidden className="hidden h-4 w-px bg-white/14 sm:block" />
+
+        {story.scenario === "holders" && (
+          <div className="flex items-center gap-1.5">
+            <button type="button" disabled={busy} onClick={() => { setWallet(12); knock(12); }} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
+              12 XLM
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setWallet(250); knock(250); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
+              250 XLM
+            </button>
+          </div>
+        )}
+        {story.scenario === "wallets" && (
+          <div className="flex items-center gap-1.5">
+            <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
+              {tr ? "Liste dışı" : "Unlisted"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("vip"); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
+              VIP
+            </button>
+          </div>
+        )}
+        {story.scenario === "capsule" && (
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => setUnlocked(!story.unlocked)} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
+              {story.unlocked ? (tr ? "19:00'a al" : "Set 19:00") : (tr ? "20:00'a al" : "Set 20:00")}
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setWallet(story.unlocked ? 250 : 12); knock(story.unlocked ? "pass" : "fail"); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
+              {tr ? "Dene ↗" : "Try ↗"}
+            </button>
+          </div>
+        )}
+        {story.scenario === "role" && (
+          <div className="flex items-center gap-1.5">
+            <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
+              {tr ? "Misafir" : "Guest"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("pass"); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
+              {tr ? (story.reqRole === "backstage" ? "Kulis" : "Ekip") : (story.reqRole === "backstage" ? "Stage" : "Crew")}
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          aria-expanded={advOpen}
+          onClick={() => setAdvOpen((v) => !v)}
+          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-[background-color,color,border-color,scale] duration-150 active:scale-95 sm:px-3 sm:text-[12px] ${
+            advOpen
+              ? "border-[#ffd3a8]/45 bg-[#fff6eb] text-[#1a110f]"
+              : "border-[#ffd3a8]/24 bg-white/[0.08] text-[#fff6eb] hover:bg-white/[0.16]"
+          }`}
+        >
+          <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="size-3.5">
+            <path d="M2 4h8M13 4h1M2 8h2M7 8h7M2 12h6M11 12h3" />
+            <circle cx="11.5" cy="4" r="1.4" />
+            <circle cx="5.5" cy="8" r="1.4" />
+            <circle cx="9.5" cy="12" r="1.4" />
+          </svg>
+          {tr ? "Gelişmiş ayarlar" : "Advanced"}
+        </button>
       </div>
     </div>
   );
@@ -286,72 +417,77 @@ function Tour({ lang }: { lang: Lang }) {
 
   return (
     <div ref={root}>
-      {/* ───── Açılış: Ege Alacakaranlığı — ortalı üst başlık, usturlap filigranı ve altta yatay sınır sahnesi ───── */}
-      <div data-shot="hero" className={`relative flex min-h-svh flex-col overflow-hidden text-[#f5f0e8] ${film ? "bg-transparent" : "bg-[#131d33]"}`}>
-        {/* İnce mimari usturlap / pusula filigranı */}
-        <svg aria-hidden viewBox="0 0 800 520" fill="none" className="pointer-events-none absolute top-[-120px] left-1/2 h-[540px] w-[840px] -translate-x-1/2 text-[#d8c49a] opacity-[0.09]">
-          <circle cx="400" cy="260" r="140" stroke="currentColor" strokeWidth="1" />
-          <circle cx="400" cy="260" r="215" stroke="currentColor" strokeWidth="0.9" strokeDasharray="4 6" />
-          <circle cx="400" cy="260" r="295" stroke="currentColor" strokeWidth="0.8" />
-          <line x1="65" y1="260" x2="735" y2="260" stroke="currentColor" strokeWidth="0.7" />
-          <line x1="400" y1="12" x2="400" y2="508" stroke="currentColor" strokeWidth="0.7" />
-          <line x1="190" y1="50" x2="610" y2="470" stroke="currentColor" strokeWidth="0.55" />
-          <line x1="610" y1="50" x2="190" y2="470" stroke="currentColor" strokeWidth="0.55" />
-        </svg>
-        <header className={`${wrap} relative z-10 flex h-[68px] items-center gap-3 sm:h-[76px] sm:gap-5`}>
-          <Link href="/" aria-label="itarel" className="rounded-md text-[#f5f0e8]">
-            <Lockup className="h-7 w-auto md:h-9" />
-          </Link>
-          <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-white/[0.08] p-1 whitespace-nowrap backdrop-blur-sm min-[880px]:flex">
-            <Link href="/how" className="rounded-full px-4 py-1.5 text-[14.5px] font-bold text-[#dce4f5] transition-colors hover:bg-white/[0.08] hover:text-white">
-              {t.navHow}
+      {/* ───── Açılış: Gün Batımı Ormanı — sade, güçlü başlık, açık orta sahne, altta kompakt komut çubuğu + bitiş perdesi ───── */}
+      <div data-shot="hero" className={`relative flex flex-col text-[#fff7ee] ${film ? "bg-transparent" : "bg-[#24161b]"}`}>
+        <div className="relative flex h-svh min-h-[640px] flex-col">
+          <header className={`${wrap} relative z-20 flex h-[68px] items-center gap-3 sm:h-[76px] sm:gap-5`}>
+            <Link href="/" aria-label="itarel" className="rounded-md text-[#fff8f0]">
+              <Lockup className="h-7 w-auto md:h-9" />
             </Link>
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <LangSwitch lang={lang} className="bg-white/[0.08] text-[#dce4f5] backdrop-blur-sm hover:bg-white/[0.15] hover:text-white" />
-            <Link href="/app" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#f5f0e8] px-4 text-[14.5px] font-bold whitespace-nowrap text-[#131d33] transition-[opacity,scale] duration-150 hover:bg-white active:scale-[0.97] sm:h-11 sm:px-5 sm:text-[15px]">
-              <span className="sm:hidden">{t.navOpenShort}</span>
-              <span className="max-sm:hidden">{t.navOpen}</span>
-              <span aria-hidden className="max-sm:hidden">↗</span>
-            </Link>
-          </div>
-        </header>
-
-        <section data-chapter className="relative z-10 flex flex-1 flex-col">
-          <div className="mx-auto flex w-full max-w-[1120px] flex-col items-center px-5 pt-0.5 text-center sm:pt-1 md:px-10">
-            <span className="rise inline-flex items-center gap-2 rounded-full border border-white/14 bg-white/[0.07] px-3 py-0.5 font-mono text-[11.5px] font-semibold tracking-[0.04em] text-[#dce4f5] backdrop-blur-sm">
-              <span aria-hidden className="live-dot size-1.5 rounded-full bg-orange" />
-              Stellar testnet
-            </span>
-            <h1 className="font-serif mt-2 text-[clamp(2.25rem,10vw,3.3rem)] leading-[0.93] tracking-[-0.045em] text-[#f5f0e8] sm:text-[clamp(2.6rem,4.7vw,4rem)]">
-              {tt.hookTitle.map((line, i) => (
-                <span key={line} className="block overflow-hidden pb-[0.06em]">
-                  <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
-                    {line}
-                  </span>
-                </span>
-              ))}
-            </h1>
-            <p className="rise mt-2 max-w-[56ch] text-balance text-[clamp(0.9rem,1.15vw,1.0625rem)] leading-[1.4] text-[#c8d1e3] [animation-delay:240ms]">{tl.heroBody}</p>
-            <div className="rise mt-2.5 flex flex-wrap items-center justify-center gap-2 [animation-delay:300ms]">
-              <Link href="/app#lock" className="inline-flex h-10 items-center gap-2 rounded-full bg-orange px-5 text-[14.5px] font-bold text-white shadow-[0_12px_28px_-10px_rgb(213_62_15/0.55)] transition-[background-color,scale] duration-150 hover:bg-orange-deep active:scale-[0.97]">
-                {tl.dockLock}
-                <span aria-hidden>↗</span>
-              </Link>
-              <a href="#story" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/18 bg-white/[0.08] px-4 text-[14.5px] font-bold text-[#f5f0e8] backdrop-blur-sm transition-[background-color,scale] duration-150 hover:bg-white/[0.15] active:scale-[0.97]">
+            <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full border border-[#ffd4aa]/16 bg-[#160e12]/55 p-1 whitespace-nowrap backdrop-blur-md min-[880px]:flex">
+              <Link href="/how" className="rounded-full px-4 py-1.5 text-[14.5px] font-bold text-[#ffe9d6] transition-colors hover:bg-white/[0.1] hover:text-white">
                 {t.navHow}
-              </a>
+              </Link>
+            </nav>
+            <div className="ml-auto flex items-center gap-2">
+              <LangSwitch lang={lang} className="border border-[#ffd4aa]/16 bg-[#160e12]/55 text-[#ffe9d6] backdrop-blur-md hover:bg-white/[0.14] hover:text-white" />
+              <Link href="/app" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#fff6eb] px-4 text-[14.5px] font-extrabold whitespace-nowrap text-[#1a110f] shadow-[0_10px_28px_-10px_rgb(0_0_0/0.55)] transition-[opacity,scale] duration-150 hover:bg-white active:scale-[0.97] sm:h-11 sm:px-5 sm:text-[15px]">
+                <span className="sm:hidden">{t.navOpenShort}</span>
+                <span className="max-sm:hidden">{t.navOpen}</span>
+                <span aria-hidden className="max-sm:hidden">↗</span>
+              </Link>
             </div>
-            <TryDoor lang={lang} className={`z-10 mt-2.5 w-full ${mode === "pending" ? "invisible" : ""}`} />
-          </div>
-          {film ? (
-            <div data-stage className="mx-auto min-h-[44svh] w-full max-w-[1600px] flex-1 sm:min-h-[50svh]" />
-          ) : (
-            <div className="rise mx-auto w-full max-w-[920px] px-5 pb-10 pt-4 [animation-delay:200ms]">
-              <DoorScene lang={lang} />
+          </header>
+
+          <section data-chapter className="relative z-10 flex flex-1 flex-col">
+            <div className="mx-auto flex w-full max-w-[1120px] flex-col items-center px-5 pt-1 text-center sm:pt-2 md:px-10">
+              <span className="rise inline-flex items-center gap-2 rounded-full border border-[#ffd4aa]/20 bg-[#160e12]/55 px-3 py-0.5 font-mono text-[11.5px] font-semibold tracking-[0.04em] text-[#ffe9d6] backdrop-blur-md">
+                <span aria-hidden className="live-dot size-1.5 rounded-full bg-orange" />
+                Stellar testnet
+              </span>
+              <h1 className="font-serif mt-2.5 text-[clamp(2.85rem,11vw,3.8rem)] leading-[0.9] tracking-[-0.045em] text-[#fff8f0] drop-shadow-[0_6px_28px_rgba(24,10,8,0.5)] sm:text-[clamp(3.6rem,6.1vw,5.25rem)]">
+                {tt.hookTitle.map((line, i) => (
+                  <span key={line} className="block overflow-hidden pb-[0.06em]">
+                    <span className="line-up block" style={{ animationDelay: `${i * 110}ms` }}>
+                      {line}
+                    </span>
+                  </span>
+                ))}
+              </h1>
+              <p className="rise mt-2.5 max-w-[50ch] text-balance text-[clamp(0.95rem,1.25vw,1.15rem)] leading-[1.38] font-semibold text-[#ffe9d6]/92 drop-shadow-[0_2px_14px_rgba(24,10,8,0.55)] [animation-delay:220ms]">{tl.heroBody}</p>
+              <div className="rise mt-3.5 flex flex-wrap items-center justify-center gap-2.5 [animation-delay:280ms]">
+                <Link href="/app#lock" className="inline-flex h-11 items-center gap-2 rounded-full bg-[#fff6eb] px-6 text-[15px] font-extrabold text-[#1a110f] shadow-[0_14px_34px_-10px_rgb(0_0_0/0.55)] transition-[opacity,scale] duration-150 hover:bg-white active:scale-[0.97]">
+                  {tl.dockLock}
+                  <span aria-hidden>↗</span>
+                </Link>
+                <a href="#story" className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/22 bg-[#160f12]/55 px-5 text-[15px] font-bold text-[#fff6eb] backdrop-blur-md transition-[background-color,scale] duration-150 hover:bg-[#160f12]/78 active:scale-[0.97]">
+                  {t.navHow}
+                </a>
+              </div>
             </div>
-          )}
-        </section>
+
+            {film ? (
+              <>
+                <div data-stage className="mx-auto min-h-0 w-full max-w-[1600px] flex-1" />
+                <TryDoor lang={lang} className={`z-20 mx-auto w-full max-w-[46rem] px-3 pb-3 sm:px-4 sm:pb-4 ${mode === "pending" ? "invisible" : ""}`} />
+              </>
+            ) : (
+              <div className="rise mx-auto w-full max-w-[920px] px-5 pb-10 pt-4 [animation-delay:200ms]">
+                <DoorScene lang={lang} />
+                <TryDoor lang={lang} className="z-20 mx-auto mt-6 w-full max-w-[46rem]" />
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Sahnenin temiz bitiş perdesi: kaydırınca orman sahnesi bozulmadan bu yumuşak geçişle kapanır */}
+        <div aria-hidden={false} className="relative z-10 flex h-[18svh] min-h-[120px] w-full flex-col items-center justify-end bg-gradient-to-b from-transparent via-[#160e11]/92 to-[#0e0e10] pb-6">
+          <div className="h-px w-[min(86vw,56rem)] bg-gradient-to-r from-transparent via-[#df6b2c]/45 to-transparent" />
+          <a href="#story" className="mt-4 inline-flex items-center gap-2 font-mono text-[12px] font-semibold tracking-[0.06em] text-[#f5dec8]/80 uppercase transition-colors hover:text-white">
+            <span>{lang === "tr" ? "Aşağıda nasıl çalışır" : "Scroll to see how it works"}</span>
+            <span aria-hidden>↓</span>
+          </a>
+        </div>
       </div>
 
       {/* ───── Fikir: üç cümle, parçacıklara dağılıp toplanan fedai ───── */}
