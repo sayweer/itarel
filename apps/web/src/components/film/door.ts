@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MARK_PATH } from "../brand";
 import { lerp, NOISE, noiseAt, smooth } from "./beats";
 import { BORDER_X, buildCrowd, CHECK, type GuestEvent } from "./crowd";
@@ -582,6 +583,26 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     roof.position.set(lx, 0.745, lz);
     archGroup.add(base, post, core, roof);
   }
+
+  // Sabit mimari parça parça çizilmez: aynı malzemeyi paylaşan gövdeler tek geometriye kaynar (yüzlerce
+  // çizim çağrısı malzeme sayısına iner). Kıpırdayan kristaller ile saydam ve gölgelendiricili yüzeyler yerinde kalır.
+  archGroup.updateMatrixWorld(true);
+  const fused = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const still: THREE.Mesh[] = [];
+  archGroup.traverse((obj) => {
+    const mesh = obj as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    if (!mesh.isMesh || !mesh.material.isMeshStandardMaterial || mesh.material.transparent || crystals.some((c) => c.mesh === mesh)) return;
+    const part = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    part.deleteAttribute("uv");
+    part.applyMatrix4(mesh.matrixWorld);
+    fused.set(mesh.material, [...(fused.get(mesh.material) ?? []), part]);
+    still.push(mesh);
+  });
+  still.forEach((mesh) => mesh.removeFromParent());
+  fused.forEach((parts, material) => {
+    archGroup.add(new THREE.Mesh(keep(mergeGeometries(parts)), material));
+    parts.forEach((part) => part.dispose());
+  });
   group.add(archGroup);
 
   // Çeşmeden fışkıran 28 parıltılı su damlacığı (parabolik yay)

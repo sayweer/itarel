@@ -1,12 +1,9 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { clamp01, DEV, lerp, smooth } from "./beats";
 import { buildDesk } from "./desk";
 import { buildDoor, type Guest } from "./door";
+import { createGlow } from "./glow";
 import type { Copy, Fonts } from "./paint";
 import { filmRects, tryOpen } from "./story";
 
@@ -44,7 +41,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   const mobile = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
   // Geniş ekranda kareler ışıma geçişinden (bloom) geçer; kenar yumuşatma orada, çok örnekli hedefte yapılır.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: mobile, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75));
+  let ratio = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75);
+  renderer.setPixelRatio(ratio);
   renderer.toneMapping = THREE.NeutralToneMapping;
 
   const scene = new THREE.Scene();
@@ -119,6 +117,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
         return base + hill + max(spire, subSpike);
       }
       void main(){
+        // Koyu sahnede (Act / Devices) zemin saf siyahtır: desenin hiçbiri hesaplanmaz.
+        if (uTheme <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
         float dist = length(vW.xz - cameraPosition.xz);
         float far = exp(-dist * mix(0.055, 0.015, uTheme));
         vec2 sUv = gl_FragCoord.xy / max(uRes, vec2(1.0));
@@ -270,15 +270,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   desk.group.visible = false;
   scene.add(door.group, desk.group);
 
-  let composer: EffectComposer | null = null;
-  let bloomPass: UnrealBloomPass | null = null;
-  if (!mobile) {
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.05, 0.45, 2.2);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-  }
+  const bloom = mobile ? null : createGlow(renderer);
 
   let w = 0;
   let h = 0;
@@ -287,9 +279,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    composer?.setPixelRatio(renderer.getPixelRatio());
-    composer?.setSize(w, h);
-    renderer.getDrawingBufferSize(floorMat.uniforms.uRes!.value);
+    const px = renderer.getDrawingBufferSize(floorMat.uniforms.uRes!.value);
+    bloom?.setSize(px.x, px.y);
   };
   resize();
   const ro = new ResizeObserver(resize);
@@ -403,6 +394,30 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     return { on: r.bottom > 0 && r.top < vh, pin: clamp01(-r.top / Math.max(1, r.height - vh)), out: clamp01(-r.top / Math.max(1, r.height)), enter: clamp01((vh - r.top) / vh) };
   };
 
+  // Gölgelendiriciler ilk karede değil, arka planda derlenir; tuval ancak açılış sahnesi hazır olunca çizilir.
+  // Programlar çizilecekleri hedefe ve o an görünen ışıklara göre ayrışır: kapı sahnesinden masaya geçerken
+  // ışık sayısı değiştiği için malzemeler yeniden derlenir. O iki düzen (devir, masa) film ekranda değilken
+  // ısıtılır, yoksa sahne devrinde kare takılır.
+  let ready = false;
+  let warmed = false;
+  let dead = false;
+  const warm = (doorOn: boolean, deskOn: boolean) => {
+    if (dead) return;
+    const was = [door.group.visible, desk.group.visible] as const;
+    // Sahnede olmayanın malzemesi derlenmez, görünmeyenin ışığı sayılmaz.
+    scene.remove(door.group, desk.group);
+    if (doorOn) scene.add(door.group);
+    if (deskOn) scene.add(desk.group);
+    door.group.visible = desk.group.visible = true;
+    renderer.setRenderTarget(bloom ? bloom.target : null);
+    const done = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    scene.remove(door.group, desk.group).add(door.group, desk.group);
+    [door.group.visible, desk.group.visible] = was;
+    return done;
+  };
+  void warm(true, false)?.then(() => (ready = true));
+
   let curLang: "tr" | "en" = o.lang;
   const cur = { heroOut: 0, act: 0, dev: 0, hand: 0 };
   const from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), ox: 0, oy: 0 };
@@ -412,9 +427,15 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   let raf = 0;
   const start = performance.now();
 
+  // Çözünürlük ayarı: karelerin dörtte birinden fazlası iki pencere üst üste gecikirse piksel oranı bir
+  // basamak iner. Geri çıkmaz: gidip gelen netlik, biraz yumuşak ama akıcı bir sahneden daha çok göze batar.
+  const pace = { n: 0, late: 0, strikes: 0 };
+
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    if (!ready) return;
+    const gap = now - last;
+    const dt = Math.min(0.05, gap / 1000);
     last = now;
     if (frame++ % 90 === 0) find();
     const hero = measure(els.hero);
@@ -423,12 +444,30 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     if (!hero.on && !noise.on && !dev.on) {
       first = true;
       filmRects.band = null;
+      if (!warmed) {
+        warmed = true;
+        void warm(true, true)?.then(() => warm(false, true));
+      }
       return;
     }
     if (!w || !h) return;
 
     // Yumuşatma: ilk karede ve bir çekime yeni girildiğinde değerler doğrudan oturur.
     const k = first ? 1 : 1 - Math.exp(-dt * 8);
+    if (!first && gap < 100) {
+      pace.n++;
+      if (gap > 20) pace.late++;
+      if (pace.n === 60) {
+        pace.strikes = pace.late > 15 ? pace.strikes + 1 : 0;
+        pace.n = pace.late = 0;
+        if (pace.strikes === 2 && ratio > 1) {
+          pace.strikes = 0;
+          ratio = Math.max(1, ratio - 0.25);
+          renderer.setPixelRatio(ratio);
+          resize();
+        }
+      }
+    }
     first = false;
     cur.heroOut += (hero.out - cur.heroOut) * k;
     cur.act += (noise.pin - cur.act) * k;
@@ -449,11 +488,6 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     floorMat.uniforms.uTheme!.value = heroTheme;
     floorMat.uniforms.uTime!.value = t;
     scene.environmentIntensity = lerp(0.32, 0.46, heroTheme);
-    if (bloomPass) {
-      // Gün batımında güneş, fenerler, kristaller ve su parıltıları sıcak sinematik bir ışıma taşır.
-      bloomPass.strength = lerp(0.32, 0.24, heroTheme);
-      bloomPass.threshold = lerp(1.0, 1.12, heroTheme);
-    }
 
     camera.fov = portrait ? 38 : 28;
     camera.aspect = w / h;
@@ -506,7 +540,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     camera.updateMatrixWorld();
     filmRects.band = hand < 1 ? null : desk.band(camera, w, h);
 
-    if (composer) composer.render(dt);
+    // Gün batımında güneş, fenerler, kristaller ve su parıltıları sıcak sinematik bir ışıma taşır.
+    if (bloom) bloom.render(scene, camera, lerp(0.32, 0.24, heroTheme), lerp(1.0, 1.12, heroTheme));
     else renderer.render(scene, camera);
     if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
   };
@@ -518,6 +553,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     /** Ziyaretçinin cüzdanını kapıya gönderir. */
     knock: (choice: number | string) => door.knock(choice),
     dispose() {
+      dead = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("pointermove", onMove);
@@ -536,7 +572,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
       desk.dispose();
       floor.geometry.dispose();
       floorMat.dispose();
-      composer?.dispose();
+      bloom?.dispose();
       env.dispose();
       pmrem.dispose();
       renderer.dispose();
