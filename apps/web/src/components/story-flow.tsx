@@ -17,8 +17,8 @@ function draw(stage: HTMLElement, p: number) {
     zoom: cue(0.02, 0.2),
     title: 1 - cue(0.12, 0.167),
     spread: cue(0, 0.12),
-    open: cue(0.04, 0.19),
-    count: cue(0.113, 0.214),
+    open: cue(0, 0.138),
+    count: cue(0.135, 0.225),
     enter: cue(0.155, 0.25),
     macro: cue(0.335, 0.465),
     depart: cue(0.545, 0.68),
@@ -195,6 +195,7 @@ export function StoryFlow({ lang }: { lang: Lang }) {
         <div className={s.visual}><Handset tr={tr} bal={bal} min={story.min}/><Pass tr={tr} ok={ok}/></div>
         <div className={s.ribbon}>
           <div className={s.reel} aria-hidden>
+            <div className={s.introMark}><LogoMark className={s.ribbonLogo} /></div>
             {steps.map(({ value }, i) => (
               <div key={i} className={s.number}>
                 <b>{value}</b>{i < 2 && <span>XLM</span>}

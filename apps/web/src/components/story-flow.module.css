@@ -104,7 +104,7 @@
   padding: 12px;
   font: 600 12px var(--mono);
   color: #bbb;
-  opacity: calc(1 - var(--spread) * 1.8);
+  opacity: calc(1 - var(--spread) * 2.6);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -118,7 +118,7 @@
   translate: 0 -50%;
   width: 100%;
   background: var(--fire);
-  clip-path: inset(calc((50% - 2px) * (1 - var(--open))) calc(42% * (1 - var(--spread))));
+  clip-path: inset(calc(50% * (1 - var(--open))) calc(50% * (1 - var(--spread))));
   overflow: hidden;
   color: #080503;
   height: calc(var(--band) + (100% - var(--band)) * var(--flood));
@@ -127,6 +127,18 @@
 .reel {
   height: 100%;
   transform: translateY(calc((1 - var(--count) - var(--roll) - var(--leave)) * 100%));
+}
+.introMark {
+  position: absolute;
+  bottom: 100%;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.ribbonLogo {
+  height: 65%;
+  scale: var(--open);
 }
 .number {
   display: flex;
