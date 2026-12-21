@@ -302,3 +302,81 @@
 
 .flight [data-spear] { filter: drop-shadow(0 2px 3px #67190060) }
 .flight [data-trail] { stroke-width: clamp(2px, .25vw, 4px) }
+
+.footer {
+  position: relative;
+  margin-top: clamp(85px, 13vw, 180px);
+  overflow: clip;
+  padding-top: clamp(70px, 9vw, 130px);
+}
+.footerGrid {
+  width: min(95%, 1530px);
+  min-height: 355px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 2fr .72fr .72fr .58fr;
+  gap: 6vw;
+  align-content: space-between;
+  padding-bottom: 35px;
+}
+.footerBrand { max-width: 440px }
+.footerBrand .lockup { height: 76px; max-width: 430px }
+.footerBrand p, .footerBrand a {
+  display: block;
+  color: #aaa;
+  font-size: clamp(15px, 1.08vw, 18px);
+  line-height: 1.7;
+}
+.footerBrand p { margin-top: 40px }
+.footerBrand a { margin-top: 18px }
+.footerBrand a b { color: white; font-weight: 600 }
+.footer nav { display: flex; flex-direction: column; gap: 16px; align-items: flex-start }
+.footer nav h4 {
+  font-size: 13px;
+  letter-spacing: .035em;
+  margin-bottom: 8px;
+  color: white;
+}
+.footer nav a { color: #aaa; font-size: 15px; transition: color .18s }
+.footer nav a:hover, .footerBrand a:hover { color: var(--fire) }
+.legal {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  color: #858585;
+  font-size: 13px;
+}
+.wordmark {
+  font: 500 clamp(210px, 32.7vw, 510px)/.72 var(--font-schibsted), sans-serif;
+  letter-spacing: -.075em;
+  white-space: nowrap;
+  text-align: center;
+  color: white;
+  background:
+    radial-gradient(ellipse, transparent 25%, black 70%),
+    linear-gradient(90deg,#fff 0 32%,#ff7c24 38%,#ffecba 46%,#fff 50%,#ffb15d 60%,#fff 70% 100%);
+  background-size: 100% 100%, 180% 100%;
+  background-position: center, 120% 0;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 14px #f50);
+}
+@media (max-width: 840px) {
+  .footerGrid {
+    min-height: auto;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 34px 18px;
+    padding-bottom: 38px;
+  }
+  .footerBrand { grid-column: 1/-1 }
+  .footerBrand .lockup { height: 57px }
+  .footerBrand p { margin-top: 14px }
+  .footer nav { gap: 11px }
+  .footer nav a { font-size: 13px }
+  .footer nav h4 { font-size: 11px }
+  .legal { font-size: 11px }
+  .wordmark { font-size: 35vw; letter-spacing: -.075em }
+}

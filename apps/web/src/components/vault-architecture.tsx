@@ -110,13 +110,35 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
         </div>
       </section>
       <footer className={s.footer}>
-        <div className={s.wrap}>
-          <Lockup className={s.lockup}/>
-          <span>Stellar testnet</span>
-          <Link href="/how">{t.navHow}</Link>
-          <Link href="/stats">{t.navStats}</Link>
-          <p>{t.land.footNote}</p>
+        <div className={s.footerGrid}>
+          <div className={s.footerBrand}>
+            <Lockup className={s.lockup}/>
+            <p>{tr
+              ? "Stellar üzerinde kurallı erişimle kilitli bağlantılar."
+              : "Locked links with rule based access on Stellar."}</p>
+            <a href="mailto:hello@itarel.xyz">{tr ? "Bize ulaş" : "Reach us"} <b>hello@itarel.xyz</b></a>
+          </div>
+          <nav aria-label={tr ? "Itarel bağlantıları" : "Itarel links"}>
+            <h4>{tr ? "ITAREL" : "ITAREL"}</h4>
+            <Link href="/app">{tr ? "Bağlantı oluştur" : "Create a link"}</Link>
+            <Link href="/how">{tr ? "Nasıl çalışır?" : "How it works"}</Link>
+            <Link href="/stats">{tr ? "İstatistikler" : "In numbers"}</Link>
+          </nav>
+          <nav aria-label={tr ? "Belgeler" : "Documentation"}>
+            <h4>{tr ? "BELGELER" : "DOCS"}</h4>
+            <Link href="/how">{tr ? "Teknik mimari" : "Architecture"}</Link>
+            <a href="https://github.com/itarel" target="_blank" rel="noreferrer">GitHub ↗</a>
+            <Link href="/how">{tr ? "Protokol rehberi" : "Protocol guide"}</Link>
+            <Link href="/stats">{tr ? "Ağ istatistikleri" : "Network stats"}</Link>
+          </nav>
+          <nav aria-label={tr ? "Topluluk" : "Socials"}>
+            <h4>{tr ? "TOPLULUK" : "SOCIALS"}</h4>
+            <a href="mailto:hello@itarel.xyz">{tr ? "İletişim" : "Contact us"}</a>
+            <a href="https://github.com/itarel" target="_blank" rel="noreferrer">GitHub</a>
+          </nav>
+          <p className={s.legal}>{t.land.footNote}<span>© {new Date().getFullYear()} itarel</span></p>
         </div>
+        <div className={s.wordmark} aria-hidden="true">itarel</div>
       </footer>
       <SpearFlight/>
     </div>
