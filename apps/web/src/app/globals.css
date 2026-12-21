@@ -493,21 +493,6 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   }
 }
 
-/* Yolculuk sahnesi (components/journey.tsx): zemin bölümle birlikte renk değiştirir. */
-.journey-stage {
-  transition:
-    background-color 700ms var(--ease-out-quart),
-    color 500ms var(--ease-out-quart);
-}
-/* İmza: cüzdan kapıya gelince kalemle çizilir. */
-.sign-line {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  transition: stroke-dashoffset 900ms var(--ease-out-quart) 300ms;
-}
-.sign-line.on {
-  stroke-dashoffset: 0;
-}
 /* Kahramandaki yüzen rozetler hafifçe salınır. */
 @keyframes float {
   0%, 100% { translate: 0 0; }

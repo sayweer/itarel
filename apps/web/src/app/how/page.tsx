@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { How } from "@/components/how";
+import styles from "@/components/how/how.module.css";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { currentLang } from "@/lib/server";
 
 export const metadata: Metadata = { title: "How it works" };
 
-/** Ana sayfadaki kısa turun ayrıntısı: sırrın yolculuğu, deneme terminali, karşılaştırma, mimari. */
+/** Kapı nöbeti: canlı şifreleme, üç şeritli sahne, deneme raporu ve teknik özet. */
 export default function Page() {
   return (
-    <Suspense fallback={<ShellSkeleton />}>
-      <HowPage />
-    </Suspense>
+    <div className={styles.page}>
+      <Suspense fallback={<ShellSkeleton />}>
+        <HowPage />
+      </Suspense>
+    </div>
   );
 }
 
