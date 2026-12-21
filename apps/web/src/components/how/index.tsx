@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import type { Lang } from "@/lib/i18n";
 import { copy } from "./copy";
 import { Exhibit } from "./exhibit";
-import { Hood } from "./hood";
 import { act } from "./machine";
 import { Outro } from "./outro";
 import { Slip } from "./slip";
@@ -30,7 +29,6 @@ export function How({ lang }: { lang: Lang }) {
       </div>
       <Exhibit lang={lang} />
       <Slip lang={lang} />
-      <Hood lang={lang} />
       <Outro lang={lang} />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { isTestnet, itarelConfig } from "@/lib/config";
 import { dicts, type Lang } from "@/lib/i18n";
 import { CopyButton } from "../ui";
@@ -13,18 +13,16 @@ type PartKey = "magic" | "threshold" | "ids" | "nonce" | "pieces" | "commit" | "
 
 const SEGMENTS: readonly {
   readonly key: PartKey;
-  readonly flex: number;
-  readonly color: string;
   readonly start: number;
   readonly end: number;
 }[] = [
-  { key: "magic", flex: 4, color: "var(--cream)", start: 0, end: 4 },
-  { key: "threshold", flex: 2, color: "var(--lilac)", start: 4, end: 6 },
-  { key: "ids", flex: 96, color: "rgb(255 200 61 / 0.65)", start: 6, end: 102 },
-  { key: "nonce", flex: 96, color: "var(--orange)", start: 102, end: 198 },
-  { key: "pieces", flex: 96, color: "var(--sun)", start: 198, end: 294 },
-  { key: "commit", flex: 32, color: "var(--cream)", start: 294, end: 326 },
-  { key: "body", flex: 64, color: "var(--seal-text)", start: -1, end: -1 },
+  { key: "magic", start: 0, end: 4 },
+  { key: "threshold", start: 4, end: 6 },
+  { key: "ids", start: 6, end: 102 },
+  { key: "nonce", start: 102, end: 198 },
+  { key: "pieces", start: 198, end: 294 },
+  { key: "commit", start: 294, end: 326 },
+  { key: "body", start: -1, end: -1 },
 ];
 
 export function Hood({ lang }: { lang: Lang }) {
@@ -60,11 +58,8 @@ export function Hood({ lang }: { lang: Lang }) {
   const showContracts = Boolean(itarelConfig.engineId && itarelConfig.registryId);
 
   return (
-    <section className={styles.band} aria-labelledby="how-hood-title">
-      <p className={`hand ${styles.hoodKicker}`}>{c.hood.kicker}</p>
-      <h2 id="how-hood-title" className="section-title mt-2 text-white">
-        {c.hood.title}
-      </h2>
+    <details className={styles.topic}>
+      <summary>{c.hood.title}</summary>
       <p className={styles.hoodLede}>{machine.sealed ? c.hood.lede : c.hood.ledeEmpty}</p>
 
       <div className={styles.hoodPanel}>
@@ -77,8 +72,7 @@ export function Hood({ lang }: { lang: Lang }) {
                 type="button"
                 aria-pressed={selected === s.key}
                 onClick={() => setSelected(s.key)}
-                className={`${styles.rulerSeg} ${s.key === "body" ? styles.rulerSegBody : ""}`}
-                style={{ "--seg-flex": s.flex, backgroundColor: s.color } as CSSProperties}
+                className={styles.rulerSeg}
               >
                 <span>{label}</span>
               </button>
@@ -86,13 +80,13 @@ export function Hood({ lang }: { lang: Lang }) {
           })}
         </div>
 
-        <div className={styles.rulerDetail}>
+        <div className={styles.rulerDetail} aria-live="polite">
           <div className={styles.rulerHead}>
             <span className={styles.rulerName}>{partName}</span>
             <span className={styles.rulerSize}>{partSize}</span>
           </div>
           <p className={styles.rulerDesc}>{partDesc}</p>
-          {sampleHex && <p className={styles.rulerHex}>{sampleHex}…</p>}
+          {sampleHex && <p className={styles.rulerHex}>{sampleHex}{seg.end - seg.start > 8 || seg.key === "body" ? "…" : ""}</p>}
         </div>
 
         <div className={styles.hoodCols}>
@@ -145,6 +139,6 @@ export function Hood({ lang }: { lang: Lang }) {
           </div>
         )}
       </div>
-    </section>
+    </details>
   );
 }

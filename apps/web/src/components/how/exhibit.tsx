@@ -48,7 +48,7 @@ export function Exhibit({ lang }: { lang: Lang }) {
   }, []);
 
   return (
-    <section id="exhibit" className={styles.section} aria-label={c.exhibit.heading}>
+    <section id="exhibit" tabIndex={-1} className={styles.section} aria-label={c.exhibit.heading}>
       <div className={styles.grid}>
         <Stage lang={lang} machine={machine} />
         <Panel lang={lang} machine={machine} />

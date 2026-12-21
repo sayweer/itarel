@@ -5,7 +5,7 @@ import { copy } from "./copy";
 import { deriveBars, MIN, type Machine } from "./machine";
 import styles from "./stage.module.css";
 
-export function Ticket({ lang, text, bars, sealed = false }: {
+function Ticket({ lang, text, bars, sealed = false }: {
   lang: Lang;
   text: string;
   bars: readonly number[];
