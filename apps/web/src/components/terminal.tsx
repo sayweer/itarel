@@ -11,10 +11,17 @@ import { toCipher } from "./journey";
   an gösteri durur. Ağa hiçbir şey gitmez.
 */
 const WALLETS: Record<string, number> = { alice: 250, bob: 12 };
-const CHIPS = ["lock", "open --as bob", "open --as alice", "cat secret.txt", "reset"];
+const CHIPS = ["lock", "open --as bob", "open --as alice", "cat shares/k1", "cat secret.txt", "reset"];
 const DEMO = ["lock", "open --as bob", "open --as alice"];
 const STEP = 420;
+const SHARE_DATA = {
+  k1: { server: 1, hash: "9f4a8c12e7b043d1…62c9" },
+  k2: { server: 2, hash: "3b8e1f04a9c271d8…04e1" },
+  k3: { server: 3, hash: "d40c6a91b25f803a…9a7e" },
+} as const;
 
+type ShareId = keyof typeof SHARE_DATA;
+type Tab = "secret" | "rule" | ShareId;
 type Line = { k: "in" | "out" | "ok" | "no"; s: string };
 
 export function Terminal({ lang }: { lang: Lang }) {
@@ -29,11 +36,17 @@ export function Terminal({ lang }: { lang: Lang }) {
   const touched = useRef(false);
   const busy = useRef(false);
   const lockedRef = useRef(false);
+  const openedRef = useRef(false);
   const [lines, setLines] = useState<Line[]>([{ k: "out", s: tm.help }]);
   const [locked, setLocked] = useState(false);
   const [opened, setOpened] = useState(false);
   const [value, setValue] = useState("");
-  const [tab, setTab] = useState<"secret" | "rule">("secret");
+  const [tab, setTab] = useState<Tab>("secret");
+
+  const shareState = (id: ShareId, isOpened: boolean) => {
+    if (!isOpened) return tm.shareSealed;
+    return id === "k3" ? tm.shareStandby : tm.shareReleased;
+  };
 
   const later = (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
@@ -62,6 +75,7 @@ export function Terminal({ lang }: { lang: Lang }) {
     }
     if (cmd === "reset") {
       lockedRef.current = false;
+      openedRef.current = false;
       setLocked(false);
       setOpened(false);
       setTab("secret");
@@ -69,6 +83,14 @@ export function Terminal({ lang }: { lang: Lang }) {
     }
     if (cmd === "ls") return emit([{ k: "out", s: isLocked ? "secret.enc  rule.json  shares/k1  shares/k2  shares/k3" : "secret.txt" }]);
     if (cmd.startsWith("cat")) {
+      const shareMatch = cmd.match(/\b(?:shares\/)?(k[123])\b/);
+      if (shareMatch) {
+        const shareId = shareMatch[1] as ShareId;
+        if (!isLocked) return emit([{ k: "no", s: tm.notLocked }]);
+        setTab(shareId);
+        const state = shareState(shareId, openedRef.current);
+        return emit([{ k: openedRef.current && shareId !== "k3" ? "ok" : "out", s: tm.shareLine(`shares/${shareId}`, state) }]);
+      }
       if (cmd.includes("rule")) return emit([isLocked ? { k: "out", s: '{ "holds": "XLM", "min": 100 }' } : { k: "no", s: tm.noRule }]);
       return emit([{ k: "out", s: isLocked ? cipher : sample }]);
     }
@@ -76,6 +98,7 @@ export function Terminal({ lang }: { lang: Lang }) {
       if (isLocked) return emit([{ k: "no", s: tm.already }]);
       return emit([...tm.locking.map((s): Line => ({ k: "out", s })), { k: "ok", s: tm.locked }], () => {
         lockedRef.current = true;
+        openedRef.current = false;
         setLocked(true);
         setOpened(false);
       });
@@ -88,7 +111,10 @@ export function Terminal({ lang }: { lang: Lang }) {
       setTab("secret");
       return emit(
         [{ k: "out", s: tm.asking(who, bal) }, yes ? { k: "ok", s: tm.granted } : { k: "no", s: tm.refused }, ...(yes ? [{ k: "out", s: sample } as Line] : [])],
-        () => setOpened(yes),
+        () => {
+          openedRef.current = yes;
+          setOpened(yes);
+        },
       );
     }
     return emit([{ k: "no", s: tm.unknown(shown) }]);
@@ -141,37 +167,61 @@ export function Terminal({ lang }: { lang: Lang }) {
   }, [lines]);
 
   const file = locked ? "secret.enc" : "secret.txt";
-  const body = tab === "rule" ? (locked ? '{\n  "any": [\n    { "holds": "XLM", "min": 100 }\n  ]\n}' : `// ${tm.noRule}`) : opened || !locked ? sample : cipher;
-  const files: { name: string; tab?: "secret" | "rule"; on: boolean }[] = [
+  const body =
+    tab === "rule"
+      ? locked
+        ? '{\n  "any": [\n    { "holds": "XLM", "min": 100 }\n  ]\n}'
+        : `// ${tm.noRule}`
+      : tab === "k1" || tab === "k2" || tab === "k3"
+        ? JSON.stringify(
+            {
+              server: tl.keyServer(SHARE_DATA[tab].server),
+              threshold: "2-of-3 (BLS12-381)",
+              share: SHARE_DATA[tab].hash,
+              status: shareState(tab, opened),
+            },
+            null,
+            2,
+          )
+        : opened || !locked
+          ? sample
+          : cipher;
+  const files: { name: string; tab: Tab; on: boolean }[] = [
     { name: file, tab: "secret", on: true },
     { name: "rule.json", tab: "rule", on: locked },
-    { name: "shares/k1", on: locked },
-    { name: "shares/k2", on: locked },
-    { name: "shares/k3", on: locked },
+    { name: "shares/k1", tab: "k1", on: locked },
+    { name: "shares/k2", tab: "k2", on: locked },
+    { name: "shares/k3", tab: "k3", on: locked },
   ];
   const tone = { in: "text-white", out: "text-white/60", ok: "text-sun", no: "text-pink" } as const;
 
   return (
-    <section ref={root} data-chapter className="ground ground-cream bg-paper text-ink">
+    <section ref={root} id="sandbox" className="ground-cream scroll-mt-[84px] bg-cream text-ink">
       <div className="mx-auto w-full max-w-[1440px] px-5 py-20 sm:py-28 md:px-20">
         <h2 className="display max-w-[16ch]">{tl.termTitle}</h2>
         <p className="mt-5 max-w-[52ch] text-[1.1875rem] leading-relaxed text-ink-2">{tl.termLede}</p>
 
         <div className="mt-10 overflow-hidden rounded-[28px] border-2 border-black bg-black text-white shadow-[10px_10px_0_var(--orange)]">
-          <div className="flex items-center gap-2 border-b-2 border-white/15 px-4 py-3">
-            <span className="size-3 rounded-full bg-orange" />
-            <span className="size-3 rounded-full bg-sun" />
-            <span className="size-3 rounded-full bg-lilac" />
-            <div className="ml-3 flex gap-1 font-mono text-[12.5px] font-bold">
-              {(["secret", "rule"] as const).map((k) => (
-                <button key={k} type="button" onClick={() => setTab(k)} disabled={k === "rule" && !locked} className={`rounded-full px-3 py-1 transition-colors disabled:opacity-30 ${tab === k ? "bg-white text-black" : "text-white/60 hover:text-white"}`}>
-                  {k === "secret" ? file : "rule.json"}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 border-b-2 border-white/15 px-4 py-3 sm:flex-nowrap">
+            <span className="size-3 shrink-0 rounded-full bg-orange" />
+            <span className="size-3 shrink-0 rounded-full bg-sun" />
+            <span className="size-3 shrink-0 rounded-full bg-lilac" />
+            <span className={`ml-auto shrink-0 rounded-full px-3 py-1 text-[12px] font-bold sm:order-last ${opened ? "bg-sun text-black" : locked ? "bg-orange text-white" : "bg-white/10 text-white/75"}`}>
+              {opened ? t.tour.opened : locked ? t.tour.sealed : tm.plain}
+            </span>
+            <div className="flex w-full min-w-0 gap-1 overflow-x-auto font-mono text-[12.5px] font-bold sm:ml-2 sm:w-auto sm:flex-1">
+              {(["secret", "rule", ...(locked ? (["k1", "k2", "k3"] as const) : [])] as Tab[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setTab(k)}
+                  disabled={k === "rule" && !locked}
+                  className={`shrink-0 rounded-full px-3 py-1 transition-colors disabled:opacity-45 ${tab === k ? "bg-white text-black" : "text-white/75 hover:text-white"}`}
+                >
+                  {k === "secret" ? file : k === "rule" ? "rule.json" : k}
                 </button>
               ))}
             </div>
-            <span className={`ml-auto rounded-full px-3 py-1 text-[12px] font-bold ${opened ? "bg-sun text-black" : locked ? "bg-orange text-white" : "bg-white/10 text-white/60"}`}>
-              {opened ? t.tour.opened : locked ? t.tour.sealed : "plain"}
-            </span>
           </div>
 
           <div className="grid md:grid-cols-[210px_minmax(0,1fr)]">
@@ -180,7 +230,12 @@ export function Terminal({ lang }: { lang: Lang }) {
               <ul className="space-y-1">
                 {files.map((f) => (
                   <li key={f.name} className={`transition-[opacity,transform] duration-500 ${f.on ? "opacity-100" : "translate-x-2 opacity-0"}`}>
-                    <button type="button" disabled={!f.tab || !f.on} onClick={() => f.tab && setTab(f.tab)} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left ${f.tab === tab ? "bg-white/10 text-white" : "text-white/60"}`}>
+                    <button
+                      type="button"
+                      disabled={!f.on}
+                      onClick={() => setTab(f.tab)}
+                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none ${f.tab === tab ? "bg-white/10 text-white" : "text-white/70"}`}
+                    >
                       <span className={`size-2 rounded-full ${f.name.startsWith("shares") ? "bg-sun" : f.tab === "rule" ? "bg-lilac" : "bg-orange"}`} />
                       {f.name}
                     </button>
@@ -190,7 +245,7 @@ export function Terminal({ lang }: { lang: Lang }) {
             </div>
 
             <div className="min-w-0">
-              <pre className="h-36 overflow-hidden border-b-2 border-white/15 p-4 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap sm:h-40 sm:text-[14px]">
+              <pre className="h-36 overflow-y-auto border-b-2 border-white/15 p-4 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap sm:h-40 sm:text-[14px]">
                 {body.split("\n").map((l, i) => (
                   <span key={i} className="flex gap-4">
                     <span className="w-4 shrink-0 text-right text-white/30 select-none">{i + 1}</span>

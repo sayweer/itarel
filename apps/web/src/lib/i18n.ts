@@ -246,7 +246,7 @@ const en = {
     termLede: "A sandbox of the real flow, in your browser. Nothing here touches the network.",
     termTry: "Try",
     term: {
-      help: "commands: lock · open --as alice · open --as bob · cat secret.txt · ls · reset",
+      help: "commands: lock · open --as alice · open --as bob · cat shares/k1 · cat secret.txt · ls · reset",
       locking: ["encrypting in this browser…", "splitting the key in three: k1 k2 k3", "writing the rule to the contract: XLM ≥ 100"],
       locked: "locked. your link: itarel.xyz/l/7Qk2…",
       already: "already locked. try: open --as alice",
@@ -258,6 +258,11 @@ const en = {
       reset: "back to the start.",
       noRule: "no rule yet. run: lock",
       files: "Files",
+      plain: "plain",
+      shareReleased: "released ✓ (contract approved)",
+      shareSealed: "sealed (waiting for contract)",
+      shareStandby: "standby (2/3 already met)",
+      shareLine: (id: string, state: string) => `${id} · ${state}`,
     },
     devTitle: "Two screens",
     dev: [
@@ -303,7 +308,7 @@ const en = {
       {
         k: "Ruling",
         t: "The guest list is public code",
-        b: "Holds a token, is on a list, after a date, has a role in another contract. Join conditions with and, or open several ways in. The rule sits in a Soroban contract, where anyone can read it.",
+        b: "Holds a token, is on a list, after a date, has a role in another contract. Join conditions with “and”, or open several ways in. The rule sits in a Soroban contract, where anyone can read it.",
       },
       {
         k: "Knocking",
@@ -357,6 +362,10 @@ const en = {
     trustLede: "The secret is encrypted in your browser. Its key is split across three servers, and two of them answer only after a contract on Stellar says the wallet meets your rule.",
     trustMore: "How it works, step by step",
     howLede: "Follow one secret from your screen to their wallet, then try it yourself in a sandbox.",
+    howNav: ["Follow the secret", "Sandbox terminal", "vs. passwords", "Architecture"],
+    keyServer: (n: number) => `key server ${n}`,
+    howCtaEyebrow: "Ready to lock one?",
+    howCtaTitle: "Try it on Stellar testnet.",
     footNote: "itarel is an independent project and is not affiliated with the Stellar Development Foundation.",
   },
 
@@ -640,7 +649,7 @@ const tr: Dict = {
     termLede: "Gerçek akışın tarayıcındaki bir kum havuzu. Buradaki hiçbir şey ağa dokunmaz.",
     termTry: "Dene",
     term: {
-      help: "komutlar: lock · open --as alice · open --as bob · cat secret.txt · ls · reset",
+      help: "komutlar: lock · open --as alice · open --as bob · cat shares/k1 · cat secret.txt · ls · reset",
       locking: ["bu tarayıcıda şifreleniyor…", "anahtar üçe bölünüyor: k1 k2 k3", "kural sözleşmeye yazılıyor: XLM ≥ 100"],
       locked: "kilitlendi. linkin: itarel.xyz/l/7Qk2…",
       already: "zaten kilitli. dene: open --as alice",
@@ -652,6 +661,11 @@ const tr: Dict = {
       reset: "başa dönüldü.",
       noRule: "henüz kural yok. çalıştır: lock",
       files: "Dosyalar",
+      plain: "düz metin",
+      shareReleased: "verildi ✓ (sözleşme onayladı)",
+      shareSealed: "mühürlü (sözleşme onayı bekliyor)",
+      shareStandby: "beklemede (2/3 eşiği sağlandı)",
+      shareLine: (id: string, state: string) => `${id} · ${state}`,
     },
     devTitle: "İki ekran",
     dev: [
@@ -697,7 +711,7 @@ const tr: Dict = {
       {
         k: "Kuralı yazarken",
         t: "Davetli listesi herkese açık kod",
-        b: "Bir tokena sahip olmak, bir listede yer almak, bir tarihin geçmesi, başka bir sözleşmede rol taşımak. Şartları ve ile birleştir ya da birden çok giriş yolu aç. Kural, herkesin okuyabildiği bir Soroban sözleşmesinde durur.",
+        b: "Bir tokena sahip olmak, bir listede yer almak, bir tarihin geçmesi, başka bir sözleşmede rol taşımak. Şartları “ve” ile birleştir ya da birden çok giriş yolu aç. Kural, herkesin okuyabildiği bir Soroban sözleşmesinde durur.",
       },
       {
         k: "Kapıyı çalarken",
@@ -751,6 +765,10 @@ const tr: Dict = {
     trustLede: "Sır tarayıcında şifrelenir. Anahtarı üç sunucuya bölünür; ikisi, ancak Stellar'daki sözleşme cüzdanın kuralı tuttuğunu söyledikten sonra yanıt verir.",
     trustMore: "Adım adım nasıl çalışır",
     howLede: "Bir sırrı ekranından onun cüzdanına kadar izle, sonra kum havuzunda kendin dene.",
+    howNav: ["Sırrın yolculuğu", "Deneme terminali", "Parola farkı", "Mimari"],
+    keyServer: (n: number) => `sunucu ${n}`,
+    howCtaEyebrow: "Hazırsan deneyelim",
+    howCtaTitle: "Stellar testnet'te ilk linkini oluştur.",
     footNote: "itarel bağımsız bir projedir; Stellar Development Foundation ile bağlantısı yoktur.",
   },
 
