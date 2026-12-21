@@ -10,6 +10,7 @@ import { ChapterDock } from "./chapter-dock";
 import { Devices } from "./devices";
 import { DoorScene } from "./door-scene";
 import { StoryFlow } from "./story-flow";
+import { VaultArchitecture } from "./vault-architecture";
 import { FilmProvider, knock, useFilm, useGuest } from "./film/provider";
 import {
   ROLES,
@@ -26,7 +27,6 @@ import {
   WALLETS,
   type Scenario,
 } from "./film/story";
-import { Guardian } from "./guardian";
 import { LangSwitch } from "./header";
 import { useReveal } from "./use-reveal";
 
@@ -48,7 +48,6 @@ import { useReveal } from "./use-reveal";
 */
 
 const wrap = "mx-auto w-full max-w-[1440px] px-5 md:px-20";
-const FACT_GROUND = ["bg-orange text-white", "bg-lilac text-black", "bg-sun text-black"] as const;
 
 export function Landing({ lang }: { lang: Lang }) {
   return (
@@ -492,42 +491,7 @@ function Tour({ lang }: { lang: Lang }) {
       <Devices lang={lang} />
 
       <div className="bg-black pt-16 sm:pt-24">
-        {/* ───── Güven: üç sayı ve açık konuşma; ayrıntısı /how sayfasında ───── */}
-        <section className={`${wrap} pb-16 sm:pb-24`}>
-          <div className="grid items-end gap-x-16 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <h2 data-rv className="rv display max-w-[12ch]">
-              {tl.trustTitle}
-            </h2>
-            <div data-rv className="rv">
-              <p className="max-w-[52ch] text-[1.125rem] leading-relaxed text-ink-2">{tl.trustLede}</p>
-              <Link href="/how" className="link-u mt-4 inline-block text-[1.0625rem] font-bold text-seal-text">
-                {tl.trustMore}
-              </Link>
-            </div>
-          </div>
-          <dl className="mt-10 grid gap-4 sm:grid-cols-3">
-            {tl.facts.map(([n, what], i) => (
-              <div key={what} data-rv className={`rv flex flex-col-reverse justify-end rounded-[28px] p-6 sm:p-7 ${FACT_GROUND[i]}`} style={{ transitionDelay: `${i * 90}ms` }}>
-                <dt className="mt-2 text-[1.0625rem] leading-snug font-bold">{what}</dt>
-                <dd className="text-[clamp(3.5rem,7vw,6rem)] leading-none font-extrabold tracking-[-0.05em]">{n}</dd>
-              </div>
-            ))}
-          </dl>
-          <div data-rv className="rv mt-4 rounded-[28px] border-2 border-rule-strong bg-paper-2 p-6 sm:p-8">
-            <div className="flex items-end justify-between gap-6">
-              <h3 className="hand text-[2.25rem] leading-none text-sun">{tt.honestTitle}</h3>
-              <Guardian className="-mb-2 h-auto w-16 shrink-0 text-ink sm:w-20" />
-            </div>
-            <ul className="mt-5 grid gap-x-10 gap-y-3 border-t-2 border-rule pt-5 text-[1rem] leading-relaxed text-ink-2 lg:grid-cols-3">
-              {tt.honest.map((h) => (
-                <li key={h} className="flex gap-3">
-                  <span aria-hidden className="mt-[0.62em] size-1.5 shrink-0 rounded-full bg-sun" />
-                  {h}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+        <VaultArchitecture lang={lang} />
       </div>
 
       <footer className="relative border-t-2 border-rule bg-black">

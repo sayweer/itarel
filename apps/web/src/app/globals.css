@@ -224,9 +224,10 @@ body {
   font-weight: 500;
 }
 
-/* Başlıklar: Bricolage Grotesque 800, -0.045em. */
+/* Başlıklar: Poppins Black 900, -0.045em. */
 .font-serif {
-  font-weight: 800;
+  font-family: var(--font-display), var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
   letter-spacing: -0.045em;
 }
 
@@ -254,12 +255,13 @@ body {
   color: var(--ink-3);
 }
 
-/* Bölüm başlığı (koul: 48px / 800). */
+/* Bölüm başlığı (Poppins Black 900). */
 .section-title {
-  font-weight: 800;
+  font-family: var(--font-display), var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
   font-size: clamp(2.125rem, 4.4vw, 3rem);
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.04em;
 }
 
 /* Kart: koul'un #111 / 28px kartı. */
@@ -326,6 +328,15 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
   animation: pulse-dot 2s ease-in-out infinite;
 }
 
+/* Canlı SVG sinyal akışı (2-of-3 eşik anahtarı simülatörü). */
+@keyframes signal-flow {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+.signal-flow {
+  animation: signal-flow 1.15s linear infinite;
+}
+
 /* Mühür, kısa bir taşmayla basılır. */
 @keyframes stamp-slam {
   0% { opacity: 0; transform: scale(1.8) rotate(-24deg); }
@@ -358,9 +369,10 @@ input[type="datetime-local"].field::-webkit-calendar-picker-indicator {
 
 /* Bölüm başlığı: sayfanın en iri yazısı. */
 .display {
-  font-weight: 800;
+  font-family: var(--font-display), var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
   font-size: clamp(2.5rem, 6.2vw, 5rem);
-  line-height: 0.95;
+  line-height: 0.94;
   letter-spacing: -0.045em;
   text-wrap: balance;
 }

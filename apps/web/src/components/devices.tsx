@@ -110,7 +110,7 @@ export function Devices({ lang }: { lang: Lang }) {
       <div aria-live="polite" className={`relative mt-4 motion-reduce:min-h-0! motion-reduce:space-y-8 ${film ? "min-h-[8.5rem] sm:min-h-[11rem]" : "min-h-[10.5rem] sm:min-h-[19rem]"}`}>
         {steps.map((c, i) => (
           <div key={i} className={`absolute inset-0 motion-reduce:static motion-reduce:translate-y-0! motion-reduce:opacity-100! ${pop} ${i === phase ? "translate-y-0 opacity-100" : `pointer-events-none opacity-0 ${i < phase ? "-translate-y-6" : "translate-y-6"}`}`}>
-            <h2 className={`leading-[0.95] font-extrabold tracking-[-0.045em] text-balance ${film ? "text-[clamp(1.875rem,4.4vw,3.75rem)]" : "max-w-[12ch] text-[clamp(1.875rem,4.6vw,4rem)]"} ${i === 2 && result !== null ? (result ? "text-sun" : "text-pink") : ""}`}>{c.t}</h2>
+            <h2 className={`font-serif leading-[0.95] font-black tracking-[-0.045em] text-balance ${film ? "text-[clamp(1.875rem,4.4vw,3.75rem)]" : "max-w-[12ch] text-[clamp(1.875rem,4.6vw,4rem)]"} ${i === 2 && result !== null ? (result ? "text-sun" : "text-pink") : ""}`}>{c.t}</h2>
             <p className={`text-ink-2 ${film ? "mx-auto mt-3 max-w-[44ch] text-[clamp(0.9375rem,1.25vw,1.125rem)] leading-snug [@media(max-height:520px)]:hidden" : "mt-3 max-w-[40ch] text-[0.9375rem] leading-snug sm:mt-6 sm:text-[1.125rem] sm:leading-relaxed"}`}>{c.b}</p>
           </div>
         ))}
