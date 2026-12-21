@@ -1,0 +1,27 @@
+.signature {
+  background: #000;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  width: 100%;
+  margin-top: auto;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+}
+
+.signature svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Overlay leaves the black field and white core untouched. */
+.signature::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: overlay;
+  opacity: 0.63;
+  background: url("data:image/svg+xml,%3Csvg width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.71' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncG type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncB type='linear' slope='2' intercept='-.5'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath filter='url(%23grain)' d='M0 0H160V160H0Z'/%3E%3C/svg%3E");
+}

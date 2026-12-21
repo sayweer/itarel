@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Caveat, JetBrains_Mono, Poppins, Schibsted_Grotesk } from "next/font/google";
+import { FooterSignature } from "@/components/footer-signature";
 import { siteUrl } from "@/lib/config";
 import { LANG_COOKIE } from "@/lib/i18n";
 import "./globals.css";
@@ -36,7 +37,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: setLang }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <FooterSignature />
+      </body>
     </html>
   );
 }
