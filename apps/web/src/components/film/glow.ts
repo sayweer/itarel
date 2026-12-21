@@ -72,13 +72,18 @@ export function createGlow(renderer: THREE.WebGLRenderer) {
   const out = new THREE.ShaderMaterial({
     ...flat,
     uniforms: { tScene: { value: target.texture }, tGlow: { value: sum.texture } },
+    // Koyu, geniş geçişler 8 bitte bantlanmasın.
+    dithering: true,
     vertexShader: VERT,
     fragmentShader: /* glsl */ `
       varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tGlow;
+      #include <common>
+      #include <dithering_pars_fragment>
       void main(){
         gl_FragColor = vec4(texture2D(tScene, vUv).rgb + texture2D(tGlow, vUv).rgb, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #include <dithering_fragment>
       }`,
   });
   const quad = new FullScreenQuad();
