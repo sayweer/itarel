@@ -251,8 +251,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
 
         vec3 dayCol = mix(courtyardCol, skyCol, terraceMask);
 
-        // ── Koyu sahne (Act / Devices): kopkoyu saf siyah (#000000) zemin, yalnızca fedai/cihaz altında hafif sıcak yansıma ──
-        vec3 darkCol = vec3(0.0) + vec3(1.0, 0.34, 0.1) * (pool * 0.065);
+        // ── Koyu sahne (Act / Devices): %100 saf siyah (#000000), sıfır parlama ──
+        vec3 darkCol = vec3(0.0);
 
         vec3 col = mix(darkCol, dayCol, uTheme);
         // Gökyüzü (terraceMask) uzaklık sisine karışmasın; yalnızca zemin ve alt koyu sahne sislenir.

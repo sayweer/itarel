@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { useFilm } from "./film/provider";
-import { setWallet, storyBal, storyOk, useStory } from "./film/story";
+import { setScenario, setWallet, storyBal, storyOk, useStory, WALLETS } from "./film/story";
 import { Guardian } from "./guardian";
 
 /*
-  Kopkoyu siyah (#000000) Fedai Sahnesi (eski patlayan parçacık/nokta bulutu kaldırıldı):
-  - Solda seçili cüzdan ve kurala göre güncellenen iki vuruşluk cesur anlatım + etkileşimli kobalt/siyah link hapı
-  - Sağda tek parça, heykelimsi 3D turuncu itarel fedaisi; kaydırdıkça doğrudan aşağıdaki 3D dizüstü kapağına konar.
+  Saf siyah (#000000) Fedai Sahnesi:
+  - Kopyalanmış mavi hap veya neon parlama yok
+  - Sol sütunda sarı el yazısı (.hand) giriş, cesur Bricolage Grotesque anlatım ve sade monokrom cüzdan seçici
+  - Sağ sütunda tek parça 3D turuncu fedai -> kaydırdıkça doğrudan kapalı dizüstü kapağına konar.
 */
 export function Act({ lang }: { lang: Lang }) {
   const tr = lang === "tr";
@@ -50,8 +51,8 @@ export function Act({ lang }: { lang: Lang }) {
       <div className="sticky top-0 flex h-svh items-start overflow-hidden pt-[14svh] motion-reduce:static motion-reduce:h-auto motion-reduce:py-[14svh] lg:items-center lg:pt-0">
         <div className="relative mx-auto grid w-full max-w-[1440px] items-center gap-10 px-5 md:px-20 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
           <div className="lg:max-w-[38rem]">
-            <p className="font-mono text-[12px] font-bold tracking-[0.1em] text-orange uppercase">
-              {tr ? "02 · Kural Bekçisi" : "02 · The Guardian"}
+            <p className="hand text-[2.1rem] leading-none text-sun sm:text-[2.45rem]">
+              {tr ? "Aracı yok. Sadece kural." : "No middleman. Just the rule."}
             </p>
 
             <div className="relative mt-4 min-h-[2.9em] text-[clamp(2.35rem,5.4vw,4.9rem)] leading-[0.94] font-extrabold tracking-[-0.045em] text-white motion-reduce:min-h-0 motion-reduce:space-y-4">
@@ -80,31 +81,43 @@ export function Act({ lang }: { lang: Lang }) {
               ))}
             </ol>
 
-            {/* Etkileşimli kobalt + siyah + altın dalga link hapı */}
-            <button
-              type="button"
-              onClick={() => setWallet(ok ? 12 : 250)}
-              className="group mt-9 inline-flex max-w-full flex-col items-start rounded-[24px] bg-[#3559e0] p-2.5 pr-4 text-left shadow-[0_18px_48px_-12px_rgba(53,89,224,0.45)] transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:rotate-[-1deg] hover:shadow-[0_24px_60px_-10px_rgba(53,89,224,0.65)] active:scale-[0.98]"
-            >
-              <div className="rounded-[18px] bg-black px-5 py-3.5">
-                <p className="font-mono text-[13.5px] font-bold tracking-[0.02em] text-white sm:text-[15px]">
-                  itarel.xyz/l/kulis · ≥ {story.min} XLM
-                </p>
-                <svg aria-hidden viewBox="0 0 220 22" fill="none" className="mt-1.5 h-4 w-40 transition-transform duration-300 ease-out group-hover:translate-x-1.5">
-                  <path
-                    d="M 4 11 C 18 2, 28 20, 42 11 C 56 2, 66 20, 80 11 C 94 2, 104 20, 118 11 C 132 2, 146 16, 168 11 C 186 7, 202 13, 216 11"
-                    stroke={ok ? "#ffc83d" : "#ff5c7a"}
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
-                </svg>
+            {/* Sade, sıfır parlamalı monokrom cüzdan seçici */}
+            <div className="mt-9 flex flex-col items-start gap-3">
+              <div
+                role="group"
+                aria-label={tr ? "Test cüzdanı" : "Test wallet"}
+                className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#242429] bg-[#0a0a0c] p-1"
+              >
+                {WALLETS.map((w) => {
+                  const active = bal === w;
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setScenario("holders");
+                        setWallet(w);
+                      }}
+                      className={`h-9 rounded-full px-4 font-mono text-[12.5px] font-bold whitespace-nowrap transition-colors duration-150 ${
+                        active ? "bg-sun text-black" : "text-[#b5b0a8] hover:text-white"
+                      }`}
+                    >
+                      {w} XLM
+                    </button>
+                  );
+                })}
               </div>
-              <span className="mt-2 ml-2 font-mono text-[11px] font-bold tracking-[0.04em] text-white/90">
+              <p className="font-mono text-[12px] font-semibold tracking-[0.02em] text-[#9d978d]">
                 {ok
-                  ? (tr ? `✓ ${bal} XLM onaylı · tıkla 12 XLM dene` : `✓ ${bal} XLM cleared · click to try 12 XLM`)
-                  : (tr ? `✕ ${bal} XLM reddedildi · tıkla 250 XLM dene` : `✕ ${bal} XLM blocked · click to try 250 XLM`)}
-              </span>
-            </button>
+                  ? tr
+                    ? `✓ ${bal} XLM geçti · şart: ≥ ${story.min} XLM`
+                    : `✓ ${bal} XLM cleared · rule: ≥ ${story.min} XLM`
+                  : tr
+                    ? `✕ ${bal} XLM durduruldu · şart: ≥ ${story.min} XLM`
+                    : `✕ ${bal} XLM blocked · rule: ≥ ${story.min} XLM`}
+              </p>
+            </div>
           </div>
 
           {!film && (
