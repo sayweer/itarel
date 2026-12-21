@@ -1,183 +1,95 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
+import { LogoMark } from "./brand";
+import { clamp01, smooth } from "./film/beats";
 import { RULES, setRule, setScenario, setWallet, storyBal, storyOk, useStory, WALLETS } from "./film/story";
+import s from "./story-flow.module.css";
 
-/*
-  Gün batımı ormanı sahnesinden sonra yazısız, çizgisiz, keskin bir 3D obsidyen levha
-  doğrudan saf siyah (#000000) bölüme açılır. Üç kartın her biri kendi özgün etkileşim
-  dilini taşır — aynı dalga grafiği hiçbir yerde tekrar edilmez:
-    1) Kobalt cüzdan kartı: siyah iç hap + altın dalga (tek kullanım)
-    2) Obsidyen şifre kasası: imleci izleyen optik X-Ray merceği (clip-path)
-    3) Sıcak krem kural rayı: kayan mekanik eşik anahtarı ve seçicilik göstergesi
-*/
+const stops = [0.28, 0.5, 0.74];
 
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-const CIPHER_ROWS = [
-  "a8f1 9c0e 44b2 7d1a 3e8c",
-  "f210 6b7a 9e3d 01c4 b8a2",
-  "7c44 d912 e50b 2fa9 61ce",
-  "3b9a 0e77 8f21 c4d5 a06f",
-  "d5e2 1a4c 69f0 7b83 4e11",
-  "94c7 3f8e 2d5a 06b1 e73d",
-];
-
-const SELECTIVITY: Record<number, number> = {
-  10: 28,
-  100: 62,
-  200: 91,
-};
-
-/** İmlece göre hafif 3D eğim ve kaydırma paralaksı veren kart kabuğu. */
-function ReactiveCard({
-  className,
-  parallaxY,
-  onClick,
-  ariaLabel,
-  children,
-}: {
-  className: string;
-  parallaxY: number;
-  onClick?: () => void;
-  ariaLabel?: string;
-  children: ReactNode;
-}) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, hot: false });
-
-  const onMove = (e: MouseEvent<HTMLDivElement>) => {
-    const el = cardRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width;
-    const py = (e.clientY - r.top) / r.height;
-    setTilt({
-      rx: (0.5 - py) * 9,
-      ry: (px - 0.5) * 11,
-      hot: true,
-    });
+// All three tracks (type, handset and pass) are driven by the same reversible playhead.
+function draw(stage: HTMLElement, p: number) {
+  const cue = (a: number, b: number) => smooth(a, b, p);
+  const vars: Record<string, number> = {
+    zoom: cue(0.02, 0.2),
+    title: 1 - cue(0.12, 0.167),
+    spread: cue(0, 0.12),
+    open: cue(0.04, 0.19),
+    enter: cue(0.155, 0.25),
+    macro: cue(0.335, 0.465),
+    depart: cue(0.545, 0.68),
+    ticket: cue(0.59, 0.71),
+    scan: cue(0.68, 0.76),
+    leave: cue(0.805, 0.905),
   };
+  const roll = cue(0.36, 0.44) + cue(0.575, 0.655);
+  vars.roll = roll;
+  for (const [name, value] of Object.entries(vars)) {
+    stage.style.setProperty("--" + name, value.toFixed(4));
+  }
+  return p < 0.19 || p > 0.86 ? -1 : Math.round(roll);
+}
 
-  const onLeave = () => setTilt((prev) => ({ ...prev, rx: 0, ry: 0, hot: false }));
-
+function Handset({ tr, bal, min }: { tr: boolean; bal: number; min: number }) {
+  const ok = bal >= min;
+  const address = bal === 250 ? "GB7M ··· K2QX" : bal === 100 ? "GCX4 ··· WZRL" : "G2X9 ··· 8P4L";
   return (
-    <div style={{ transform: `translate3d(0, ${parallaxY.toFixed(1)}px, 0)` }} className="will-change-transform">
-      <div
-        ref={cardRef}
-        onMouseMove={onMove}
-        onMouseLeave={onLeave}
-        onClick={onClick}
-        role={onClick ? "button" : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        aria-label={ariaLabel}
-        onKeyDown={
-          onClick
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onClick();
-                }
-              }
-            : undefined
-        }
-        style={{
-          transform: `perspective(980px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
-          transition: tilt.hot ? "transform 110ms ease-out" : "transform 480ms cubic-bezier(0.22, 1, 0.36, 1)",
-        }}
-        className={`group relative flex h-full flex-col overflow-hidden rounded-[28px] p-6 will-change-transform sm:p-7 ${onClick ? "cursor-pointer" : ""} ${className}`}
-      >
-        {children}
+    <div className={s.phone} aria-hidden>
+      <div className={s.screen}>
+        <div className={s.status}>
+          19:00
+          <svg width="18%" viewBox="0 0 60 14" fill="currentColor">
+            <path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12z" />
+            <rect x="34" y="2" width="23" height="11" rx="3" fill="none" stroke="currentColor"/>
+            <rect x="36" y="4" width="19" height="7" rx="1.4"/>
+          </svg>
+        </div>
+        <div className={s.walletTitle}>{tr ? "Cüzdanım" : "My wallet"} <span>•••</span></div>
+        <div className={s.banknote}>
+          <svg className={s.wave} viewBox="0 0 300 190" fill="none" stroke="currentColor" strokeWidth=".75">
+            {Array.from({ length: 32 }, (_, i) => (
+              <path key={i} d={`M-10 ${114+i*3} C100 ${250-i*3} 166 ${-100+i*11} 318 ${53+i*1.9}`} />
+            ))}
+          </svg>
+          <span>Stellar</span>
+          <svg className={s.stellar} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="3">
+            <path d="M7 22A13 13 0 0 1 29 10M33 18A13 13 0 0 1 11 30M2 25 38 7M2 33 38 15"/>
+          </svg>
+          <strong>{bal} <small>XLM</small></strong>
+          <code>{address}</code>
+        </div>
+        <div className={s.request}>
+          <LogoMark className={s.mark} />
+          <b>{tr ? "Kulis daveti" : "Backstage pass"}</b>
+          <small>itarel · Stellar testnet</small>
+          <div className={s.check}>
+            <label>{tr ? "Gereken bakiye" : "Required balance"}<b>{min}+ XLM</b></label>
+            <label>{tr ? "Cüzdanın" : "Your wallet"}<b>{bal} XLM</b></label>
+            <span data-ok={ok}>{ok ? (tr ? "✓  Şart sağlandı" : "✓  Rule met") : (tr ? "×  Bakiye yetersiz" : "×  Below minimum")}</span>
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-/** Kart 2: İmleci izleyen optik X-Ray merceğiyle şifreli kasa. */
-function XRayVault({ ok, min, tr }: { ok: boolean; min: number; tr: boolean }) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [lens, setLens] = useState({ x: 150, y: 84, active: false });
-
-  const updateLens = (clientX: number, clientY: number) => {
-    const el = boxRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setLens({
-      x: Math.max(0, Math.min(r.width, clientX - r.left)),
-      y: Math.max(0, Math.min(r.height, clientY - r.top)),
-      active: true,
-    });
-  };
-
-  const decoded = ok
-    ? tr
-      ? "KULİS · KAPIB-2100"
-      : "STAGE · GATEB-2100"
-    : tr
-      ? `KİLİTLİ · ≥ ${min} XLM`
-      : `LOCKED · ≥ ${min} XLM`;
-
+function Pass({ tr, ok }: { tr: boolean; ok: boolean }) {
   return (
-    <div
-      ref={boxRef}
-      onMouseMove={(e) => updateLens(e.clientX, e.clientY)}
-      onMouseLeave={() => setLens((prev) => ({ ...prev, active: false }))}
-      onTouchMove={(e) => {
-        const t = e.touches[0];
-        if (t) updateLens(t.clientX, t.clientY);
-      }}
-      className="relative mt-auto h-[168px] cursor-crosshair overflow-hidden rounded-[20px] border border-[#222226] bg-[#050506] select-none"
-    >
-      {/* Alt katman: sessiz hex şifre dokusu */}
-      <div aria-hidden className="flex h-full flex-col justify-between p-4 font-mono text-[12px] leading-none tracking-[0.06em] text-white/22">
-        {CIPHER_ROWS.map((row) => (
-          <span key={row} className="truncate whitespace-nowrap">
-            {row}
-          </span>
-        ))}
+    <div className={s.pass} aria-hidden>
+      <div className={s.stub}><LogoMark className={s.mark} /> ITAREL <span>№ 001</span></div>
+      <strong>{tr ? "Kulis" : "Backstage"}</strong>
+      <div className={s.gate}>{tr ? "CUMARTESİ" : "SATURDAY"} <i/> 19:00 <i/> {tr ? "B KAPISI" : "GATE B"}</div>
+      <div className={s.perforation}/>
+      <div className={s.secret} data-ok={ok}>
+        {ok && <><span>{tr ? "Kapı şifresi" : "Door code"}</span><b>4471</b></>}
+        <div className={s.cipher}>
+          91f2 0c44 7af8 9a20 3b3e<br/>f210 6b7a 9e3d 01c4 b8a2<br/>
+          7c44 d912 e50b 2fa9 61ce<br/>3b9a 0e77 8f21 c4d5 a06f
+        </div>
       </div>
-
-      {/* Üst katman: dairesel optik X-Ray merceği içinde çözülen sır */}
-      <div
-        style={{
-          clipPath: `circle(${lens.active ? 108 : 98}px at ${lens.x.toFixed(1)}px ${lens.y.toFixed(1)}px)`,
-          transition: lens.active ? "clip-path 60ms ease-out" : "clip-path 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-        }}
-        className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4 text-center ${
-          ok ? "bg-[#1a1506]" : "bg-[#1d0b10]"
-        }`}
-      >
-        <span
-          className={`font-mono text-[10px] font-bold tracking-[0.14em] uppercase ${
-            ok ? "text-sun/80" : "text-[#ff5c7a]/85"
-          }`}
-        >
-          {ok ? (tr ? "ÇÖZÜLDÜ" : "DECRYPTED") : tr ? "ERİŞİM YOK" : "DENIED"}
-        </span>
-        <span
-          className={`mt-1.5 font-mono text-[13.5px] font-bold tracking-[0.01em] whitespace-nowrap sm:text-[14.5px] ${
-            ok ? "text-sun" : "text-[#ff5c7a]"
-          }`}
-        >
-          {decoded}
-        </span>
-      </div>
-
-      {/* İnce nişangâh çemberi */}
-      <div
-        aria-hidden
-        style={{
-          transform: `translate(${(lens.x - (lens.active ? 108 : 98)).toFixed(1)}px, ${(lens.y - (lens.active ? 108 : 98)).toFixed(1)}px)`,
-          width: `${(lens.active ? 108 : 98) * 2}px`,
-          height: `${(lens.active ? 108 : 98) * 2}px`,
-          transition: lens.active ? "transform 60ms ease-out" : "transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-        }}
-        className={`pointer-events-none absolute top-0 left-0 rounded-full border ${
-          ok ? "border-sun/65" : "border-[#ff5c7a]/65"
-        }`}
-      />
+      <div className={s.barcode}/>
     </div>
   );
 }
@@ -187,248 +99,120 @@ export function StoryFlow({ lang }: { lang: Lang }) {
   const story = useStory();
   const bal = storyBal(story);
   const ok = storyOk(story);
-
-  const sectionRef = useRef<HTMLElement>(null);
-  const [scrollP, setScrollP] = useState(0);
-  const [slabTilt, setSlabTilt] = useState(1);
-  const [reduced, setReduced] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(-1);
+  const [manual, setManual] = useState(0);
 
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let raf = 0;
-    const read = () => {
-      raf = 0;
-      if (mq.matches) {
-        setReduced(true);
-        setSlabTilt(0);
-        setScrollP(1);
-        return;
-      }
-      setReduced(false);
-      const el = sectionRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const enter = clamp01((vh - r.top) / (vh * 0.6));
-      setSlabTilt(1 - enter);
-      const deckP = clamp01((vh * 0.92 - r.top) / (vh * 0.85));
-      setScrollP(deckP);
+    const root = section.current!;
+    const canvas = stage.current!;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const { top, height } = root.getBoundingClientRect();
+      const p = reduced.matches ? stops[manual] : clamp01(-top / Math.max(1, height - canvas.offsetHeight));
+      setActive(draw(canvas, p));
     };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(read);
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
     };
-    raf = requestAnimationFrame(read);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    mq.addEventListener("change", onScroll);
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    reduced.addEventListener("change", schedule);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      mq.removeEventListener("change", onScroll);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      reduced.removeEventListener("change", schedule);
     };
-  }, []);
+  }, [manual]);
 
-  const addrLabel = ok ? "GB7M...K2QX" : "G2X9...8P4L";
-  const ruleIdx = Math.max(0, RULES.indexOf(story.min as (typeof RULES)[number]));
-  const selectivity = SELECTIVITY[story.min] ?? 62;
+  function jump(i: number) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setManual(i);
+      return;
+    }
+    const { top, height } = section.current!.getBoundingClientRect();
+    window.scrollTo({ top: scrollY + top + stops[i] * (height - stage.current!.offsetHeight), behavior: "smooth" });
+  }
 
-  const p1 = reduced ? 0 : lerp(34, 0, scrollP);
-  const p2 = reduced ? 0 : lerp(64, -10, scrollP);
-  const p3 = reduced ? 0 : lerp(92, 4, scrollP);
-
-  const slabAngle = reduced ? 0 : slabTilt * 32;
-  const slabScaleX = reduced ? 1 : lerp(1, 0.95, slabTilt);
+  const steps = [
+    {
+      name: tr ? "Cüzdan" : "Wallet",
+      title: tr ? "Cüzdanını seç." : "Pick a wallet.",
+      body: tr ? "Bir bakiye seç. Gerçek bir linkte tek imzayla cüzdanın sana ait olduğunu kanıtlarsın." : "Try a sample balance. On a real link, one signature proves the wallet is yours.",
+      value: bal,
+    },
+    {
+      name: tr ? "Erişim kuralı" : "Access rule",
+      title: tr ? "Sınırı belirle." : "Set the limit.",
+      body: tr ? `Kulis davetini açmak için kaç XLM gereksin? Seçtiğin cüzdanda ${bal} XLM var.` : `How much XLM should it take to open the pass? Your wallet holds ${bal} XLM.`,
+      value: `${story.min}+`,
+    },
+    {
+      name: tr ? "Şifreli davet" : "Encrypted pass",
+      title: ok ? (tr ? "İçeridesin." : "You’re in.") : (tr ? "Kapı kapalı." : "No entry."),
+      body: ok
+        ? (tr ? `${bal} XLM, ${story.min} XLM şartını karşılıyor. Cüzdanın daveti açtı. Kapı şifren 4471.` : `Your ${bal} XLM meets the ${story.min} XLM minimum. The pass opens to reveal door code 4471.`)
+        : (tr ? `${story.min} XLM gerekiyor. ${bal} XLM ile davet şifreli kalır. Başka bir cüzdan dene.` : `The pass needs ${story.min} XLM. With ${bal} XLM it stays encrypted. Try another wallet.`),
+      value: ok ? (tr ? "Açık" : "Open") : (tr ? "Kilitli" : "Locked"),
+    },
+  ];
 
   return (
-    <section ref={sectionRef} id="story" data-chapter className="relative z-10 bg-black text-[#f5f0e8]">
-      {/* Yazısız, çizgisiz, saf #000000 keskin 3D eşik levhası */}
-      <div className="pointer-events-none relative h-[48px] overflow-visible bg-transparent">
-        <div
-          style={{
-            transform: `perspective(1100px) rotateX(${slabAngle.toFixed(2)}deg) scaleX(${slabScaleX.toFixed(3)})`,
-            transformOrigin: "bottom center",
-          }}
-          className="h-full w-full bg-black shadow-[0_-24px_48px_-12px_rgba(0,0,0,0.92)] will-change-transform"
-        />
-      </div>
-
-      {/* Saf siyah (#000000) editöryel üçlü */}
-      <div
-        id="flow-deck"
-        className="relative mx-auto flex min-h-svh w-full max-w-[1440px] flex-col justify-center bg-black px-5 pt-14 pb-24 sm:pt-20 sm:pb-28 md:px-16 lg:px-20"
-      >
-        <div className="mx-auto max-w-[52rem] text-center">
-          <p className="hand text-[2.1rem] leading-none text-sun sm:text-[2.45rem]">
-            {tr ? "Nasıl işler?" : "How it works"}
-          </p>
-          <h2 className="font-serif mt-3 text-[clamp(2.35rem,6vw,4.75rem)] leading-[0.94] tracking-[-0.045em] text-white text-balance">
-            {tr
-              ? "Linki herkes tutar. Sırrı yalnızca şartı sağlayan açar."
-              : "Anyone can hold the link. Only the qualifying wallet opens it."}
-          </h2>
-        </div>
-
-        <div className="mt-14 grid gap-5 lg:mt-16 lg:grid-cols-3 lg:gap-6">
-          {/* 1) Elektrik Kobalt — siyah iç hap + altın dalga (sadece burada) */}
-          <ReactiveCard
-            parallaxY={p1}
-            onClick={() => setWallet(bal >= story.min ? WALLETS[0] : WALLETS[2])}
-            ariaLabel={tr ? "Cüzdanı değiştir" : "Switch wallet"}
-            className="bg-[#3559e0] text-white"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11.5px] font-bold tracking-[0.08em] text-white/80 uppercase">
-                01 · {tr ? "Cüzdan" : "Wallet"}
-              </span>
-              <span
-                className={`rounded-full px-3 py-1 font-mono text-[11px] font-bold uppercase ${
-                  ok ? "bg-[#ffc83d] text-black" : "bg-black text-[#ff738f]"
-                }`}
-              >
-                {ok ? (tr ? "Geçti" : "Passed") : tr ? "Durdu" : "Blocked"}
-              </span>
-            </div>
-
-            <h3 className="font-serif mt-5 text-[1.9rem] leading-[0.98] tracking-[-0.035em] text-white">
-              {tr ? "Sen kimsin?" : "Who are you?"}
-            </h3>
-            <p className="mt-2 text-[0.95rem] leading-snug font-medium text-white/85">
-              {tr
-                ? "Linke giren her cüzdan tek bir imzayla doğrulanır."
-                : "Every visitor verifies their wallet with a single signature."}
-            </p>
-
-            <div className="mt-auto pt-8">
-              <div className="rounded-[20px] bg-black px-5 py-4 transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
-                <p className="font-mono text-[15px] font-bold tracking-[0.02em] text-white sm:text-[16px]">
-                  {addrLabel} · {bal} XLM
-                </p>
-                <svg
-                  aria-hidden
-                  viewBox="0 0 220 24"
-                  fill="none"
-                  className="mt-2 h-5 w-44 transition-transform duration-500 ease-out group-hover:translate-x-1"
-                >
-                  <path
-                    d="M 4 12 C 18 2, 28 22, 42 12 C 56 2, 66 22, 80 12 C 94 2, 104 22, 118 12 C 132 2, 146 18, 168 12 C 186 8, 202 14, 216 12"
-                    stroke={ok ? "#ffc83d" : "#ff5c7a"}
-                    strokeWidth="4.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
+    <section ref={section} id="story" data-chapter className={s.story} aria-labelledby="story-title">
+      <div className={s.stage} ref={stage}>
+        <h2 className={s.heading} id="story-title">
+          <span className={s.upper}>
+            <em className="hand">{tr ? "Nasıl işler?" : "How it works"}</em>
+            {tr ? <>Link herkeste<br/>olabilir.</> : <>Anyone can hold<br/>the link.</>}
+          </span>{" "}
+          <span className={s.lower}>
+            {tr ? <>Yalnızca doğru<br/>cüzdan açar.</> : <>Only the right<br/>wallet opens it.</>}
+          </span>
+        </h2>
+        <div className={s.visual}><Handset tr={tr} bal={bal} min={story.min}/><Pass tr={tr} ok={ok}/></div>
+        <div className={s.ribbon}>
+          <div className={s.reel} aria-hidden>
+            {steps.map(({ value }, i) => (
+              <div key={i} className={s.number}>
+                <b key={value}>{value}</b>{i < 2 && <span>XLM</span>}
               </div>
-              <p className="mt-3 font-mono text-[11.5px] font-semibold text-white/80">
-                {tr ? "Tıkla · cüzdanı değiştir" : "Click to switch wallet"}
-              </p>
-            </div>
-          </ReactiveCard>
-
-          {/* 2) Saf Obsidyen Kasa — imleci izleyen optik X-Ray merceği */}
-          <ReactiveCard
-            parallaxY={p2}
-            className="border border-[#222226] bg-[#0a0a0c] text-white"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11.5px] font-bold tracking-[0.08em] text-[#9d978d] uppercase">
-                02 · {tr ? "Mühür" : "Seal"}
-              </span>
-              <span className="hand text-[1.45rem] leading-none text-[#ff7847]">
-                {tr ? "imleci üstünde gezdir" : "sweep over the vault"}
-              </span>
-            </div>
-
-            <h3 className="font-serif mt-5 text-[1.9rem] leading-[0.98] tracking-[-0.035em] text-white">
-              {tr ? "Sır şifreli gezer." : "Sealed in transit."}
-            </h3>
-            <p className="mt-2 text-[0.95rem] leading-snug font-medium text-[#b5b0a8]">
-              {tr
-                ? "Şifre çözme anahtarı yalnızca şartı geçen tarayıcıya verilir."
-                : "Decryption keys release only to qualifying wallets."}
-            </p>
-
-            <div className="pt-7 mt-auto">
-              <XRayVault ok={ok} min={story.min} tr={tr} />
-            </div>
-          </ReactiveCard>
-
-          {/* 3) Sıcak Krem — mekanik kayan eşik anahtarı & seçicilik çubuğu */}
-          <ReactiveCard
-            parallaxY={p3}
-            className="bg-[#f5f0e8] text-black"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11.5px] font-bold tracking-[0.08em] text-black/60 uppercase">
-                03 · {tr ? "Kural" : "Rule"}
-              </span>
-              <span className="hand text-[1.45rem] leading-none text-[#d53e0f]">
-                {tr ? "eşiği canlı değiştir" : "shift the rule live"}
-              </span>
-            </div>
-
-            <h3 className="font-serif mt-5 text-[1.9rem] leading-[0.98] tracking-[-0.035em] text-black">
-              {tr ? "Kararı kural verir." : "The rule decides."}
-            </h3>
-            <p className="mt-2 text-[0.95rem] leading-snug font-semibold text-black/72">
-              {tr
-                ? "Eşiği kaydır; cüzdan, kasa ve aşağıdaki bekçi anında güncellenir."
-                : "Slide the threshold; wallet, vault, and guardian update live."}
-            </p>
-
-            <div className="mt-auto pt-8">
-              {/* Kayan mekanik siyah anahtar */}
-              <div
-                role="group"
-                aria-label={tr ? "Kural eşiği" : "Rule threshold"}
-                className="relative grid grid-cols-3 rounded-[18px] bg-[#e2d9c9] p-1.5"
-              >
-                <span
-                  aria-hidden
-                  style={{
-                    transform: `translateX(${ruleIdx * 100}%)`,
-                    transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)",
-                  }}
-                  className="pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/3)] rounded-[13px] bg-black"
-                />
-                {RULES.map((min) => {
-                  const active = story.min === min;
-                  return (
-                    <button
-                      key={min}
-                      type="button"
-                      aria-pressed={active}
+            ))}
+          </div>
+        </div>
+        <div className={s.captions}>
+          {steps.map(({ name, title, body }, i) => (
+            <div key={name} inert={active !== i} className={s.copy} style={{ "--i": i } as React.CSSProperties}>
+              <div className={s.head}>
+                <span className="hand">{name}</span>
+                <h3>{title}</h3>
+              </div>
+              <div className={s.bottom}>
+                <p aria-live="polite">{body}</p>
+                <div className={s.choices} role="group" aria-label={i === 1 ? steps[1].name : steps[0].name}>
+                  {(i === 1 ? RULES : WALLETS).map(n => (
+                    <button type="button" key={n} aria-pressed={n === (i === 1 ? story.min : bal)}
                       onClick={() => {
                         setScenario("holders");
-                        setRule(min);
-                      }}
-                      className={`relative z-10 h-11 rounded-[13px] font-mono text-[12.5px] font-bold whitespace-nowrap transition-colors duration-200 ${
-                        active ? "text-[#ffc83d]" : "text-black/70 hover:text-black"
-                      }`}
-                    >
-                      {min}+ XLM
+                        if (i === 1) setRule(n);
+                        else setWallet(n);
+                      }}>
+                      {n}{i === 1 && "+"} XLM
                     </button>
-                  );
-                })}
-              </div>
-
-              {/* Seçicilik göstergesi */}
-              <div className="mt-5">
-                <div className="flex items-center justify-between font-mono text-[11px] font-bold text-black/65 uppercase">
-                  <span>{tr ? "Kısıtlama seviyesi" : "Strictness"}</span>
-                  <span className="text-black">{selectivity}%</span>
-                </div>
-                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e2d9c9]">
-                  <div
-                    style={{
-                      width: `${selectivity}%`,
-                      transition: "width 340ms cubic-bezier(0.22, 1, 0.36, 1)",
-                    }}
-                    className="h-full rounded-full bg-[#d53e0f]"
-                  />
+                  ))}
                 </div>
               </div>
             </div>
-          </ReactiveCard>
+          ))}
+          <nav className={s.nav} aria-label={tr ? "Örnek adımları" : "Demo steps"} inert={active < 0}>
+            {steps.map(({name}, i) => (
+              <button type="button" key={name} aria-label={name} aria-current={i === active ? "step" : undefined} onClick={() => jump(i)}>0{i+1}</button>
+            ))}
+          </nav>
         </div>
       </div>
     </section>

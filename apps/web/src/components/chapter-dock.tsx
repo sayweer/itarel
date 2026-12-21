@@ -29,7 +29,7 @@ export function ChapterDock({ lang }: { lang: Lang }) {
       });
       setActive(a);
       const last = chapters[chapters.length - 1];
-      setAfloat(window.scrollY > vh * 0.6 && (!last || last.getBoundingClientRect().top > vh * 0.75));
+      setAfloat(a !== 1 && window.scrollY > vh * 0.6 && (!last || last.getBoundingClientRect().top > vh * 0.75));
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(read);
