@@ -50,7 +50,8 @@ const wrap = "mx-auto w-full max-w-[1440px] px-5 md:px-20";
 
 export function Landing({ lang }: { lang: Lang }) {
   return (
-    <div className="ground-black relative z-[1] isolate bg-black text-ink">
+    // Kendi katmanını kurmaz: filmin sabit tuvali (-z-10) kök düzendeki imzanın da arkasında kalmalı.
+    <div className="ground-black text-ink">
       <FilmProvider lang={lang}>
         <Tour lang={lang} />
       </FilmProvider>
@@ -415,7 +416,7 @@ function Tour({ lang }: { lang: Lang }) {
   useReveal(root);
 
   return (
-    <div ref={root}>
+    <div ref={root} className={film ? undefined : "bg-black"}>
       {/* ───── Açılış: Gün Batımı Ormanı — sade, güçlü başlık, açık orta sahne, altta kompakt komut çubuğu + bitiş perdesi ───── */}
       <div data-shot="hero" className={`relative flex flex-col text-[#fff7ee] ${film ? "bg-transparent" : "bg-[#24161b]"}`}>
         <div className="relative flex h-svh min-h-[640px] flex-col">
