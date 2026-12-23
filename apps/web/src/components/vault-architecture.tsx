@@ -9,6 +9,8 @@ import { FieldBook } from "./field-book";
 import { SpearFlight } from "./spear-flight";
 import s from "./vault-architecture.module.css";
 
+const REPO = "https://github.com/sayweer/itarel";
+
 function Thrower() {
   return (
     <div aria-hidden className={s.thrower} data-thrower>
@@ -114,31 +116,27 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
           <div className={s.footerBrand}>
             <Lockup className={s.lockup}/>
             <p>{tr
-              ? "Stellar üzerinde kurallı erişimle kilitli bağlantılar."
-              : "Locked links with rule based access on Stellar."}</p>
-            <a href="mailto:hello@itarel.xyz">{tr ? "Bize ulaş" : "Reach us"} <b>hello@itarel.xyz</b></a>
+              ? "Şartı sen koyarsın, sağlayan açar."
+              : "You set the rule. Whoever meets it gets in."}</p>
           </div>
-          <nav aria-label={tr ? "Itarel bağlantıları" : "Itarel links"}>
-            <h4>{tr ? "ITAREL" : "ITAREL"}</h4>
-            <Link href="/app">{tr ? "Bağlantı oluştur" : "Create a link"}</Link>
-            <Link href="/how">{tr ? "Nasıl çalışır?" : "How it works"}</Link>
-            <Link href="/stats">{tr ? "İstatistikler" : "In numbers"}</Link>
+          <nav aria-labelledby="footer-app">
+            <h4 id="footer-app">{tr ? "Uygulama" : "App"}</h4>
+            <Link href="/app#lock">{t.land.dockLock}</Link>
+            <Link href="/links">{t.navLinks}</Link>
+            <Link href="/stats">{t.navStats}</Link>
           </nav>
-          <nav aria-label={tr ? "Belgeler" : "Documentation"}>
-            <h4>{tr ? "BELGELER" : "DOCS"}</h4>
-            <Link href="/how">{tr ? "Teknik mimari" : "Architecture"}</Link>
-            <a href="https://github.com/itarel" target="_blank" rel="noreferrer">GitHub ↗</a>
-            <Link href="/how">{tr ? "Protokol rehberi" : "Protocol guide"}</Link>
-            <Link href="/stats">{tr ? "Ağ istatistikleri" : "Network stats"}</Link>
+          <nav aria-labelledby="footer-learn">
+            <h4 id="footer-learn">{tr ? "Kaynaklar" : "Resources"}</h4>
+            <Link href="/how">{t.navHow}</Link>
+            <a href={`${REPO}/blob/main/docs/protocol.md`} target="_blank" rel="noreferrer">{tr ? "Protokol" : "Protocol"} <span aria-hidden>↗</span></a>
+            <a href={REPO} target="_blank" rel="noreferrer">GitHub <span aria-hidden>↗</span></a>
+            <a href={`${REPO}/issues`} target="_blank" rel="noreferrer">{tr ? "Sorun bildir" : "Report a bug"} <span aria-hidden>↗</span></a>
           </nav>
-          <nav aria-label={tr ? "Topluluk" : "Socials"}>
-            <h4>{tr ? "TOPLULUK" : "SOCIALS"}</h4>
-            <a href="mailto:hello@itarel.xyz">{tr ? "İletişim" : "Contact us"}</a>
-            <a href="https://github.com/itarel" target="_blank" rel="noreferrer">GitHub</a>
-          </nav>
-          <p className={s.legal}>{t.land.footNote}<span>© {new Date().getFullYear()} itarel</span></p>
+          <div className={s.legal}>
+            <p>{t.land.footNote}</p>
+            <p>Stellar testnet</p>
+          </div>
         </div>
-        <div className={s.wordmark} aria-hidden="true">itarel</div>
       </footer>
       <SpearFlight/>
     </div>

@@ -242,21 +242,6 @@
   border-radius: 40px;
 }
 .outro a:hover { background: var(--gold) }
-.footer .wrap {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 30px;
-  border-top: 1px solid #292929;
-  padding: 36px 0 2vw 21%;
-  font-size: 15px;
-  font-weight: 700;
-}
-.lockup { height: 32px; width: auto }
-.footer span { color: #c5beb3; margin-left: auto }
-.footer a:hover { color: var(--fire) }
-.footer p { width: 100%; font-size: 13px; color: #aba59f; font-weight: 500 }
-
 @media (max-width: 840px) {
   .wrap { width: 88%; max-width: 560px }
   .intro, .experiment { display: flex; flex-direction: column; align-items: stretch }
@@ -282,9 +267,6 @@
   .outro { margin: 132px 0 90px }
   .outro h3 { font-size: 15vw }
   .outro a { margin-top: 40px; padding: 14px 25px; font-size: 16px }
-  .footer .wrap { padding: 22px 0 20px 21%; gap: 12px 18px; font-size: 13px }
-  .lockup { height: 24px }
-  .footer p { font-size: 12px }
 }
 @media (prefers-reduced-motion: no-preference) {
   .switches i::before { transition: translate .24s cubic-bezier(.2,.8,.35,1) }
@@ -303,80 +285,47 @@
 .flight [data-spear] { filter: drop-shadow(0 2px 3px #67190060) }
 .flight [data-trail] { stroke-width: clamp(2px, .25vw, 4px) }
 
-.footer {
-  position: relative;
-  margin-top: clamp(85px, 13vw, 180px);
-  overflow: clip;
-  padding-top: clamp(70px, 9vw, 130px);
-}
+/* The left gutter belongs to the spear: it falls through here onto the dot of the signature. */
+.footer { padding: clamp(24px, 4vw, 60px) 7% clamp(28px, 4vw, 60px) 21% }
 .footerGrid {
-  width: min(95%, 1530px);
-  min-height: 355px;
-  margin: auto;
   display: grid;
-  grid-template-columns: 2fr .72fr .72fr .58fr;
-  gap: 6vw;
-  align-content: space-between;
-  padding-bottom: 35px;
+  grid-template-columns: 1fr auto auto;
+  gap: clamp(48px, 5vw, 80px) clamp(40px, 6vw, 100px);
 }
-.footerBrand { max-width: 440px }
-.footerBrand .lockup { height: 76px; max-width: 430px }
-.footerBrand p, .footerBrand a {
-  display: block;
-  color: #aaa;
-  font-size: clamp(15px, 1.08vw, 18px);
-  line-height: 1.7;
+.lockup { height: clamp(40px, 3.6vw, 54px); width: auto }
+.footerBrand p {
+  margin-top: 20px;
+  max-width: 26ch;
+  color: #c4bfb9;
+  font-size: clamp(16px, 1.25vw, 19px);
+  line-height: 1.5;
 }
-.footerBrand p { margin-top: 40px }
-.footerBrand a { margin-top: 18px }
-.footerBrand a b { color: white; font-weight: 600 }
-.footer nav { display: flex; flex-direction: column; gap: 16px; align-items: flex-start }
-.footer nav h4 {
-  font-size: 13px;
-  letter-spacing: .035em;
-  margin-bottom: 8px;
-  color: white;
+.footer nav { display: flex; flex-direction: column; align-items: flex-start }
+.footer h4 { margin-bottom: 8px; color: #9d978d; font-size: 14px; font-weight: 600 }
+.footer nav a {
+  padding: 7px 0;
+  color: var(--ivory);
+  font-size: 16px;
+  font-weight: 600;
+  transition: color .18s;
 }
-.footer nav a { color: #aaa; font-size: 15px; transition: color .18s }
-.footer nav a:hover, .footerBrand a:hover { color: var(--fire) }
+.footer nav a span { color: #9d978d; font-size: .85em }
+.footer nav a:hover, .footer nav a:hover span { color: var(--fire) }
 .legal {
   grid-column: 1/-1;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 20px;
-  color: #858585;
+  gap: 8px 32px;
+  padding-top: 22px;
+  border-top: 1px solid #292929;
+  color: #9d978d;
   font-size: 13px;
-}
-.wordmark {
-  font: 500 clamp(210px, 32.7vw, 510px)/.72 var(--font-schibsted), sans-serif;
-  letter-spacing: -.075em;
-  white-space: nowrap;
-  text-align: center;
-  color: white;
-  background:
-    radial-gradient(ellipse, transparent 25%, black 70%),
-    linear-gradient(90deg,#fff 0 32%,#ff7c24 38%,#ffecba 46%,#fff 50%,#ffb15d 60%,#fff 70% 100%);
-  background-size: 100% 100%, 180% 100%;
-  background-position: center, 120% 0;
-  background-repeat: no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 14px #f50);
+  line-height: 1.5;
 }
 @media (max-width: 840px) {
-  .footerGrid {
-    min-height: auto;
-    grid-template-columns: repeat(3,minmax(0,1fr));
-    gap: 34px 18px;
-    padding-bottom: 38px;
-  }
+  .footer { padding: 24px 6% 76px 21% }
+  .footerGrid { grid-template-columns: 1fr 1fr; gap: 36px 20px }
   .footerBrand { grid-column: 1/-1 }
-  .footerBrand .lockup { height: 57px }
-  .footerBrand p { margin-top: 14px }
-  .footer nav { gap: 11px }
-  .footer nav a { font-size: 13px }
-  .footer nav h4 { font-size: 11px }
-  .legal { font-size: 11px }
-  .wordmark { font-size: 35vw; letter-spacing: -.075em }
+  .footer nav a { padding: 10px 0 }
 }
