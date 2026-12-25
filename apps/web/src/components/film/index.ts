@@ -20,7 +20,6 @@ import { filmRects, tryOpen } from "./story";
 export interface FilmOptions {
   copy: Copy;
   fonts: Fonts;
-  lang: "tr" | "en";
   onGuest: (g: Guest) => void;
 }
 
@@ -300,7 +299,6 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
   };
   void warm(true, false)?.then(() => (ready = true));
 
-  let curLang: "tr" | "en" = o.lang;
   const cur = { heroOut: 0, act: 0, dev: 0, hand: 0 };
   const from = { pos: new THREE.Vector3(), look: new THREE.Vector3(), ox: 0, oy: 0 };
   let first = true;
@@ -384,7 +382,7 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
     let shot: { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number } = deskShot;
     let glow = ds.lit * 0.5;
     if (hand < 1) {
-      const f = { t, dt, heroOut: cur.heroOut, theme: heroTheme, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio(), lang: curLang };
+      const f = { t, dt, heroOut: cur.heroOut, theme: heroTheme, act: cur.act, actOn: noise.on, hand, land: desk.landing, px: pointer.x, py: pointer.y, pointed: pointer.moved, ray: null as THREE.Ray | null, touch: mobile, viewH: h, portrait, stage: hero.on ? stage() : null, camera, bufferH: h * renderer.getPixelRatio() };
       const doorShot = door.cam(f);
       // Devirde kamera iki poz arasında süzülür; fedai de aynı eğriyle indiği için kadrajın ortasında kalır.
       const e = smooth(0.06, 0.94, hand);
@@ -427,9 +425,8 @@ export function createFilm(canvas: HTMLCanvasElement, o: FilmOptions) {
 
   return {
     setCopy: (copy: Copy) => desk.setCopy(copy),
-    setLang: (lang: "tr" | "en") => { curLang = lang; },
     /** Ziyaretçinin cüzdanını kapıya gönderir. */
-    knock: (choice: number | string) => door.knock(choice),
+    knock: (balance: number) => door.knock(balance),
     dispose() {
       dead = true;
       cancelAnimationFrame(raf);

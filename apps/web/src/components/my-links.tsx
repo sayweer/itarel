@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { client, errorKey, signTx } from "@/lib/browser";
-import { shortAddr, timeAgo } from "@/lib/format";
-import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
+import { ruleAudience, shortAddr, timeAgo, tokensInRule, type TokenMeta } from "@/lib/format";
+import { audienceLabel, dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { Guardian } from "./guardian";
 import { lastSeen, markSeen, notifyEnabled, setNotify } from "./inbox";
 import { Button, CopyButton, ErrorLine } from "./ui";
@@ -25,7 +25,7 @@ interface OpenRow {
 }
 type Data =
   | { owner: string; since: number; enabled: false }
-  | { owner: string; since: number; enabled: true; links: LinkRow[]; opens: OpenRow[] };
+  | { owner: string; since: number; enabled: true; links: LinkRow[]; opens: OpenRow[]; reached: number; week: number };
 
 const REFRESH_MS = 60_000;
 
@@ -93,7 +93,7 @@ export function MyLinks({ lang }: { lang: Lang }) {
 
 function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: true }> }) {
   const t = dicts[lang];
-  const { links, opens, since } = data;
+  const { links, opens, since, reached, week } = data;
   const notes = new Map(links.map((l) => [l.id, l.note || t.noNote]));
   const fresh = opens.filter((o) => o.at > since);
   const freshBy = new Map<string, number>();
@@ -114,6 +114,24 @@ function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: t
     };
   }, [live]);
 
+  // Kural dizinde tutulmaz; her linkin kime ait olduğu zincirdeki kaydından okunur.
+  const [audiences, setAudiences] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    void (async () => {
+      const c = await client();
+      const policies = (await Promise.all(live.split(",").map((id) => c.getPolicy(id).catch(() => null)))).filter((p) => p !== null);
+      const ids = [...new Set(policies.flatMap((p) => tokensInRule(p.rule)))];
+      const metas = await Promise.all(ids.map((id) => c.tokenInfo(id).catch(() => null)));
+      const tokens: TokenMeta = Object.fromEntries(ids.flatMap((id, i) => (metas[i] ? [[id, metas[i]]] : [])));
+      if (alive) setAudiences(Object.fromEntries(policies.map((p) => [p.id, audienceLabel(ruleAudience(p.rule, tokens), lang)])));
+    })().catch((e) => console.error(e));
+    return () => {
+      alive = false;
+    };
+  }, [live, lang]);
+
   if (links.length === 0 && opens.length === 0) {
     return (
       <div className="card mt-8 flex flex-col items-start gap-5 p-7">
@@ -129,8 +147,23 @@ function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: t
     );
   }
 
+  const num = new Intl.NumberFormat(lang);
   return (
     <>
+      <dl className="mt-8 flex flex-wrap gap-x-12 gap-y-5">
+        {(
+          [
+            [t.panel.wallets, reached],
+            [t.panel.week, week],
+            [t.panel.live, links.filter((l) => !l.removed).length],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="flex flex-col-reverse">
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="text-[clamp(2.5rem,5vw,3.75rem)] leading-none font-extrabold tracking-[-0.045em] tabular-nums">{num.format(value)}</dd>
+          </div>
+        ))}
+      </dl>
       {opens.length > 0 && (
         <section
           aria-live="polite"
@@ -166,6 +199,7 @@ function Overview({ lang, data }: { lang: Lang; data: Extract<Data, { enabled: t
             key={l.id}
             lang={lang}
             link={l}
+            audience={audiences[l.id]}
             fresh={freshBy.get(l.id) ?? 0}
             expiresAt={expiries[l.id]}
             onExtended={(at) => setExpiries((e) => ({ ...e, [l.id]: at }))}
@@ -184,12 +218,14 @@ const DAY_MS = 86_400_000;
 function LinkCard({
   lang,
   link,
+  audience,
   fresh,
   expiresAt,
   onExtended,
 }: {
   lang: Lang;
   link: LinkRow;
+  audience?: string;
   fresh: number;
   expiresAt?: number;
   onExtended: (at: number) => void;
@@ -238,7 +274,9 @@ function LinkCard({
         )}
       </div>
       <h3 className="mt-3 font-serif text-[1.5rem] leading-[1.1] break-words">{link.note || t.noNote}</h3>
-      <p className="mt-2 text-sm text-ink-2">
+      {/* Etiket zincirden sonradan gelir; satır yüksekliği baştan ayrılır. */}
+      <p className="mt-1.5 min-h-6 font-semibold text-seal-text">{!link.removed && audience}</p>
+      <p className="mt-1 text-sm text-ink-2">
         {t.openersCount(link.openers)}
         {link.lastOpen && <span className="text-ink-3"> · {t.lastOpenAt(timeAgo(link.lastOpen, lang))}</span>}
       </p>
@@ -252,11 +290,19 @@ function LinkCard({
       <div className="mt-5 flex flex-wrap gap-2 pt-1 sm:mt-auto sm:pt-5">
         <Link
           href={`/l/${link.id}`}
-          className="inline-flex min-h-10 items-center rounded-full bg-paper-3 px-4 text-sm font-semibold transition-colors hover:bg-rule"
+          className="inline-flex min-h-11 items-center rounded-full bg-paper-3 px-4 text-sm font-semibold transition-colors hover:bg-rule"
         >
           {t.viewLink}
         </Link>
         {!link.removed && <CopyButton text={url} label={t.copy} done={t.copied} />}
+        {!link.removed && (
+          <Link
+            href={`/app?from=${link.id}#lock`}
+            className="inline-flex min-h-11 items-center rounded-full border border-rule-strong px-4 text-sm font-semibold transition-colors hover:bg-rule"
+          >
+            {t.panel.again}
+          </Link>
+        )}
         {!link.removed && daysLeft !== null && daysLeft < EXTEND_BELOW_DAYS && !extended && (
           <Button variant="secondary" busy={extending} onClick={() => void extend()} title={t.extendHint}>
             {extending ? t.lockBusy.sign : t.extend}

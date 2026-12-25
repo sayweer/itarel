@@ -219,20 +219,24 @@ function hash(raw: unknown): Record<string, string> {
 }
 
 /** Yazarın son linkleri ve son açılışlar. Not zincirden bir kez okunup saklanır (değişmez). */
-export async function linksOf(owner: string): Promise<{ links: LinkRow[]; opens: OpenRow[] }> {
+export async function linksOf(owner: string): Promise<{ links: LinkRow[]; opens: OpenRow[]; reached: number; week: number }> {
   const s = store!;
   const ids = await s.zrange<string[]>(K.links(owner), 0, LIST_MAX - 1, { rev: true });
   const p = s.pipeline();
+  const weekAgo = Date.now() - 7 * 86_400_000;
   for (const id of ids) {
     p.hgetall(K.link(id));
     p.zcard(K.openers(id));
+    p.zcount(K.openers(id), weekAgo, "+inf");
   }
   p.zrange(K.inbox(owner), 0, LIST_MAX - 1, { rev: true, withScores: true });
+  // Listelenen linkleri açan ayrı cüzdanlar: birkaç link açan bir cüzdan bir kez sayılır.
+  if (ids.length) p.zunion(ids.length, ids.map(K.openers));
   const r = (await p.exec()) as unknown[];
 
   const links: LinkRow[] = await Promise.all(
     ids.map(async (id, i) => {
-      const h = hash(r[i * 2]);
+      const h = hash(r[i * 3]);
       let note = h.note;
       if (note === undefined) {
         const pol = await reader().getPolicy(id).catch(() => null);
@@ -244,18 +248,21 @@ export async function linksOf(owner: string): Promise<{ links: LinkRow[]; opens:
         note,
         at: Number(h.at),
         removed: h.removed === "1",
-        openers: Number(r[i * 2 + 1] ?? 0),
+        openers: Number(r[i * 3 + 1] ?? 0),
         lastOpen: h.lastOpen ? Number(h.lastOpen) : null,
       };
     }),
   );
-  const flat = (r[ids.length * 2] ?? []) as string[];
+  const flat = (r[ids.length * 3] ?? []) as string[];
   const opens: OpenRow[] = [];
   for (let i = 0; i + 1 < flat.length; i += 2) {
     const [id, who] = flat[i]!.split("|");
     opens.push({ id: id!, who: who!, at: Number(flat[i + 1]) });
   }
-  return { links, opens };
+  const wallets = (r[ids.length * 3 + 1] ?? []) as string[];
+  // Bildirim akışı (inbox) INBOX_KEEP kayıtta kesildiği için sayı linklerin kendi listesinden toplanır.
+  const week = ids.reduce((n, _, i) => n + Number(r[i * 3 + 2] ?? 0), 0);
+  return { links, opens, reached: wallets.length, week };
 }
 
 /** Rozet için: `since` (ms) sonrasındaki açılış sayısı. Tek komut. */

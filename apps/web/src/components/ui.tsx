@@ -40,11 +40,13 @@ export function Spinner() {
   );
 }
 
-export function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
+export function CopyButton({ text, label, done, variant }: { text: string; label: string; done: string; variant?: Variant }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       type="button"
+      variant={variant}
+      className="min-h-11"
       onClick={async () => {
         // Pano izni yoksa (ör. güvenli olmayan bağlam) sessizce "kopyalandı" deme.
         try {

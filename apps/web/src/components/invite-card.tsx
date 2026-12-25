@@ -13,11 +13,10 @@ import { Guardian } from "./guardian";
   perspektifte belirir; köşeleri oradan ekranın ortasındaki yerine süzülür. O sırada kamera telefonda
   bekler (film/beats.ts `CARD_HOLD`), sonra kart kaynağını dondurur: kadraj dönerken yolu eğrilmez. `flight`
   (0 → 1) kaydırmayla sürülür, geri kaydırınca kart telefona döner. Yerine oturunca ziyaretçinindir:
-  sürükleyip çevirebilir, başlığını yazabilir, kuralını dört hazır kuraldan seçebilir. Düğme oluşturma
-  ekranını aynı başlık ve kuralla açar (create-form.tsx `tpl`, `note`, `min`). İlk kural ziyaretçinin
+  sürükleyip çevirebilir, başlığını yazabilir, ne göndereceğini dört örnekten seçebilir. Düğme oluşturma
+  ekranını aynı başlık ve kuralla açar (create-form.tsx `tpl`, `min`, `days`, `note`). İlk örnek ziyaretçinin
   kapıda seçtiği eşiği taşır. "Hareketi azalt" açıksa kart uçmaz, yerinde durur; çevirme düğmesi yine çalışır.
 */
-export const CARD_KINDS = ["holders", "wallets", "capsule", "expiring"] as const;
 const SKIN = ["ground ground-orange", "bg-lilac text-black", "bg-sun text-black", "bg-blue text-white"] as const;
 const MARK = ["text-cream", "text-black", "text-black", "text-white"] as const;
 /** Kalkış ve konuş yumuşak, yol hızlı. */
@@ -152,7 +151,9 @@ export function InviteCard({ lang, flight, live }: { lang: Lang; flight: RefObje
   };
 
   const rule = c.rules(min)[kind]!;
-  const href = `/app?tpl=${CARD_KINDS[kind]}&note=${encodeURIComponent(name.trim())}${kind === 0 ? `&min=${min}` : ""}#lock`;
+  /** `land.card.kinds` sırasıyla: erken haber, kayıt, ekip notu, oylama taslağı. */
+  const preset = [`tpl=holders&min=${min}`, "tpl=holders", "tpl=wallets", "tpl=holders&days=7"][kind]!;
+  const href = `/app?${preset}&note=${encodeURIComponent(name.trim())}#lock`;
   const faceBox = "absolute inset-0 overflow-hidden rounded-[clamp(20px,2.4vw,30px)] shadow-[0_40px_90px_-30px_rgb(0_0_0/0.9)] [backface-visibility:hidden] transition-colors duration-500";
 
   return (
@@ -195,9 +196,9 @@ export function InviteCard({ lang, flight, live }: { lang: Lang; flight: RefObje
 
       <div className={`flex flex-col items-center gap-4 transition-[opacity,translate] duration-500 ease-out-expo motion-reduce:translate-y-0! motion-reduce:opacity-100! ${live ? "" : "translate-y-4 opacity-0"}`}>
         <div role="group" aria-label={c.rule} className="flex max-w-[min(92vw,42rem)] flex-wrap justify-center gap-1.5">
-          {CARD_KINDS.map((k, i) => (
-            <button key={k} type="button" aria-pressed={i === kind} onClick={() => pick(i)} className={`h-10 rounded-full px-4 text-[14px] font-bold whitespace-nowrap transition-[background-color,color,scale] duration-150 active:scale-95 ${i === kind ? "bg-ink text-paper" : "bg-paper-2 text-ink-2 hover:text-ink"}`}>
-              {t.templates[k].label}
+          {c.kinds.map((label, i) => (
+            <button key={label} type="button" aria-pressed={i === kind} onClick={() => pick(i)} className={`h-10 rounded-full px-4 text-[14px] font-bold whitespace-nowrap transition-[background-color,color,scale] duration-150 active:scale-95 ${i === kind ? "bg-ink text-paper" : "bg-paper-2 text-ink-2 hover:text-ink"}`}>
+              {label}
             </button>
           ))}
           <button type="button" onClick={flip} aria-label={c.flip} title={c.flip} className="grid size-10 place-items-center rounded-full bg-paper-2 text-ink-2 transition-[color,scale] duration-150 hover:text-ink active:scale-95">

@@ -6,7 +6,7 @@ import { MARK_PATH } from "../brand";
 import { lerp, NOISE, noiseAt, smooth } from "./beats";
 import { BORDER_X, buildCrowd, CHECK, type GuestEvent } from "./crowd";
 import { paintRadial, type Fonts } from "./paint";
-import { getStory, SCENARIO_ACCENT } from "./story";
+import { getStory } from "./story";
 
 /*
   Ege Alacakaranlığı — Asimetrik anıtsal sınır suru, nokta atışı mızrak ve Akdeniz-klasik iç avlu:
@@ -76,8 +76,10 @@ export interface DoorFrame {
   stage: { cx: number; cy: number; w: number; h: number } | null;
   camera: THREE.PerspectiveCamera;
   bufferH: number;
-  lang: "tr" | "en";
 }
+
+/** Kapının turuncusu: flamalar, tarayıcı ışığı, eşik. */
+const ACCENT = "#d53e0f";
 
 export interface Guest {
   busy: boolean;
@@ -223,8 +225,8 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   // Asimetrik geçiş pilonları: kuzey yüksek burç kulesi + güney alçak kaide, tepelerinde kural rengi kristaller
   const beaconMat = keep(
     new THREE.MeshStandardMaterial({
-      color: SCENARIO_ACCENT.holders,
-      emissive: SCENARIO_ACCENT.holders,
+      color: ACCENT,
+      emissive: ACCENT,
       emissiveIntensity: 1.45,
       roughness: 0.2,
       metalness: 0.18,
@@ -270,7 +272,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   sill.position.set(BORDER_X, 0.015, 0);
   const thresholdBeamMat = keep(
     new THREE.MeshBasicMaterial({
-      color: SCENARIO_ACCENT.holders,
+      color: ACCENT,
       transparent: true,
       opacity: 0.96,
     }),
@@ -284,7 +286,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       depthWrite: false,
       side: THREE.DoubleSide,
       uniforms: {
-        uColor: { value: new THREE.Color(SCENARIO_ACCENT.holders) },
+        uColor: { value: new THREE.Color(ACCENT) },
         uOpacity: { value: 0.2 },
         uTime: { value: 0 },
       },
@@ -737,7 +739,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   const shaftMat = keep(new THREE.MeshStandardMaterial({ color: 0x20232b, roughness: 0.42, metalness: 0.68 }));
   const guardGoldMat = keep(new THREE.MeshStandardMaterial({ color: 0xe4b853, roughness: 0.28, metalness: 0.85 }));
   const bladeMat = keep(new THREE.MeshStandardMaterial({ color: 0xf2f6fc, roughness: 0.16, metalness: 0.92 }));
-  const pennantMat = keep(new THREE.MeshStandardMaterial({ color: SCENARIO_ACCENT.holders, roughness: 0.68, side: THREE.DoubleSide }));
+  const pennantMat = keep(new THREE.MeshStandardMaterial({ color: ACCENT, roughness: 0.68, side: THREE.DoubleSide }));
   const shaft = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.032, 0.038, 2.17, 10)), shaftMat);
   shaft.position.y = -0.065;
   const collar = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.058, 0.05, 0.1, 10)), guardGoldMat);
@@ -871,12 +873,12 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   let pitchBase = 0;
   let live = false;
   let poked = 0;
-  let lastRuleKey = "";
+  let lastMin = 0;
   let guestChoice = 0;
-  const ledTone = new THREE.Color(SCENARIO_ACCENT.holders);
+  const ledTone = new THREE.Color(ACCENT);
+  const idleTone = new THREE.Color(ACCENT);
   let ledHold = 0;
   const gPos = POST.clone();
-  const targetAccent = new THREE.Color(SCENARIO_ACCENT.holders);
 
   let chase: { id: number; phase: "dash" | "strike" | "return"; timer: number } | null = null;
 
@@ -906,9 +908,9 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   });
   group.add(crowd.group);
 
-  function knock(choice: number | string) {
-    if (!crowd.knock(choice)) return;
-    if (typeof choice === "number") guestChoice = choice;
+  function knock(balance: number) {
+    if (!crowd.knock(balance)) return;
+    guestChoice = balance;
     o.onGuest({ busy: true, bal: guestChoice, ok: null });
   }
 
@@ -923,13 +925,10 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
   function update(f: DoorFrame) {
     const { t, dt } = f;
     const story = getStory();
-    const ruleKey = `${story.scenario}:${story.min}:${story.unlocked}:${story.reqRole}`;
-    if (ruleKey !== lastRuleKey) {
-      lastRuleKey = ruleKey;
+    if (story.min !== lastMin) {
+      lastMin = story.min;
       nod = 0.85;
-      targetAccent.set(SCENARIO_ACCENT[story.scenario]);
     }
-    pennantMat.color.lerp(targetAccent, Math.min(1, dt * 8));
 
     const noise = f.actOn ? noiseAt(f.act) : 0;
     const dusty = f.actOn && f.act > 0.004 && f.act < NOISE.formed + 0.05;
@@ -975,7 +974,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
       mesh.rotation.y = t * 0.8 + idx * 0.9;
     });
     ledHold = Math.max(0, ledHold - dt);
-    const baseLed = ledHold > 0 ? ledTone : targetAccent;
+    const baseLed = ledHold > 0 ? ledTone : idleTone;
     beaconMat.color.lerp(baseLed, Math.min(1, dt * 10));
     beaconMat.emissive.lerp(baseLed, Math.min(1, dt * 10));
     beaconMat.emissiveIntensity = ledHold > 0 ? 2.1 : 1.45;
@@ -986,7 +985,7 @@ export function buildDoor(o: { fonts: Fonts; mobile: boolean; onGuest: (g: Guest
     live = plaza > 0.6;
     const tan = Math.tan((f.camera.fov * Math.PI) / 360) * 2;
     const tagH = Math.min(0.68, Math.max(0.28, (23 * tan * f.camera.position.distanceTo(CHECK)) / f.viewH));
-    const cs = crowd.update({ t, dt, crowd: plaza, ray: f.ray, portrait: f.portrait, story, lang: f.lang, tagH, touch: f.touch });
+    const cs = crowd.update({ t, dt, crowd: plaza, ray: f.ray, portrait: f.portrait, story, tagH, touch: f.touch });
 
     // Kullanıcı birini duvarın üstünden sürüklerken ışık kristalleri ve perde canlı uyarı verir!
     let curtainOp = cs.inspecting || ledHold > 0 ? 0.45 : 0.2;

@@ -33,13 +33,16 @@ interface Revealed {
   data: Uint8Array;
 }
 
-export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: string; creator: string }) {
+/** `token`: kural tek bir token'ın sahiplerine aitse o token'ın kodu. */
+export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; policyId: string; creator: string; token: string | null }) {
   const t = dicts[lang];
   const router = useRouter();
   const { address, connect } = useWallet();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<ErrorKey | null>(null);
-  const [revealed, setRevealed] = useState<Revealed | null>(null);
+  /** Açılan içerik, onu açan cüzdanla birlikte: başka bir cüzdana geçilince ekrandan kalkar. */
+  const [opened, setOpened] = useState<{ who: string; content: Revealed } | null>(null);
+  const revealed = opened && opened.who === address ? opened.content : null;
   const [sponsor, setSponsor] = useState<string | null>(null);
   // Cüzdan yetki imzalayamıyorsa işlem imzalanır; cüzdan o zaman (sponsorun ödeyeceği) ücreti gösterir.
   const [txFallback, setTxFallback] = useState(false);
@@ -55,6 +58,8 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
     setError(null);
     setTxFallback(false);
     setSelfPay(false);
+    // Geri dönülse de içerik kendiliğinden açılmaz; o cüzdanla yeniden açmak gerekir.
+    setOpened(null);
   }
 
   useEffect(() => {
@@ -75,11 +80,9 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
 
   async function open() {
     setError(null);
-    let who = address;
-    if (!who) {
-      who = await connect();
-      if (!who) return;
-    }
+    // Bağlanma ayrı bir adımdır: cüzdanın açıp açamayacağı imzadan önce görünür.
+    if (!address) return void (await connect());
+    const who = address;
     setPhase("check");
     try {
       const c = await client();
@@ -145,7 +148,7 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
         result = await run();
       }
       const { content } = result;
-      setRevealed(content);
+      setOpened({ who, content });
       window.dispatchEvent(new CustomEvent("itarel:opened"));
       if (who !== creator) track("open_done");
     } catch (e) {
@@ -172,9 +175,16 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
 
   const busy = phase !== "idle";
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {!address ? (
+        <p className="text-lg font-semibold">{token ? t.reader.connectToken(token) : t.reader.connectOther}</p>
+      ) : isCreator ? (
+        <p className="text-lg font-semibold">{t.reader.canOwn}</p>
+      ) : (
+        <RuleStatus key={address} lang={lang} policyId={policyId} caller={address} />
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button variant="primary" onClick={open} busy={busy} className="h-12 px-7 text-[1rem] sm:min-w-48">
+        <Button variant="primary" onClick={() => void open()} busy={busy} className="h-14 px-8 text-[1.0625rem] sm:min-w-52">
           {busy ? t.openBusy[phase as Exclude<Phase, "idle">] : address ? t.open : t.connect}
         </Button>
         <div className="min-h-5 text-sm">
@@ -194,13 +204,15 @@ export function OpenPanel({ lang, policyId, creator }: { lang: Lang; policyId: s
           )}
         </div>
       </div>
-      {error === "not_allowed" && address && <RuleStatus key={address} lang={lang} policyId={policyId} caller={address} />}
+      {!isCreator && <p className="max-w-[56ch] text-sm text-ink-3">{t.reader.safe}</p>}
       {removeControl}
     </div>
   );
 }
 
-/** Kural tutmadığında: her koşul bu cüzdan için tutuyor mu, tutmuyorsa neden. */
+const sentence = (s: string, lang: Lang) => s.charAt(0).toLocaleUpperCase(lang) + s.slice(1);
+
+/** Bağlı cüzdan linki açabilir mi; açamıyorsa hangi koşul, ne kadar eksik. İmza istemez. */
 function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; caller: string }) {
   const t = dicts[lang];
   const { connect } = useWallet();
@@ -234,7 +246,9 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
     switch (s.cond.type) {
       case "balance": {
         const m = state?.tokens[s.cond.token];
-        return m ? t.whyHave(`${formatAmount(s.balance ?? 0n, m.decimals, lang)} ${m.symbol}`) : null;
+        if (!m) return null;
+        const held = s.balance ?? 0n;
+        return t.whyHave(`${formatAmount(held, m.decimals, lang)} ${m.symbol}`, formatAmount(s.cond.min - held, m.decimals, lang));
       }
       case "anyOf":
         return t.whyNotListed;
@@ -247,13 +261,21 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
     }
   };
 
+  // Koşullar okunamadıysa "kontrol ediliyor" sonsuza dek kalmasın; kararı zaten sözleşme verir.
+  if (failed) return null;
+  if (!state) return <p className="text-lg font-semibold text-ink-3" aria-live="polite">{t.whyChecking}</p>;
+  if (state.rule.some((clause) => clause.every((s) => s.met))) {
+    return (
+      <p className="flex items-center gap-2.5 text-lg font-semibold" aria-live="polite">
+        <span aria-hidden className="grid size-6 place-items-center rounded-full bg-ok text-sm font-extrabold text-black">✓</span>
+        {t.reader.can}
+      </p>
+    );
+  }
   return (
-    <div className="rise rounded-[20px] border border-rule bg-paper p-4 sm:p-5" aria-live="polite">
-      <p className="text-sm text-ink-2">{t.whyWallet(shortAddr(caller))}</p>
-      {!state ? (
-        // Koşullar okunamadıysa "kontrol ediliyor" sonsuza dek kalmasın.
-        !failed && <p className="mt-3 text-sm text-ink-3">{t.whyChecking}</p>
-      ) : (
+    <div className="rise" aria-live="polite">
+      <p className="text-lg font-semibold">{t.reader.cannot}</p>
+      <p className="sr-only">{t.whyWallet(shortAddr(caller))}</p>
         <div className="mt-3 space-y-2">
           {state.rule.map((clause, i) => (
             <div key={i}>
@@ -266,7 +288,7 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
                     </span>
                     <span>
                       <span className="sr-only">{s.met ? t.whyMet : t.whyNotMet}: </span>
-                      {describeCond(s.cond, lang, state.tokens)}
+                      {sentence(describeCond(s.cond, lang, state.tokens), lang)}
                       {why(s) && <span className="block text-sm text-ink-3">{why(s)}</span>}
                     </span>
                   </li>
@@ -276,7 +298,6 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
           ))}
           {state.rule.length > 1 && <p className="text-sm text-ink-3">{t.whyAnyPath}</p>}
         </div>
-      )}
       <Button variant="quiet" onClick={() => void connect()} className="-ml-3 mt-2">
         {t.whyOther}
       </Button>
@@ -333,9 +354,9 @@ function Reveal({ lang, content }: { lang: Lang; content: Revealed }) {
         <Stamp
           rim={t.stampOpened}
           center="✓"
-          className="stamp-slam pointer-events-none absolute right-3 bottom-3 size-20 opacity-50"
+          className="stamp-slam pointer-events-none absolute -right-3 -bottom-4 size-20 opacity-50"
         />
-        <p className="relative px-4 py-5 text-[1.0625rem] leading-relaxed break-words whitespace-pre-wrap">{text}</p>
+        <p className="relative px-4 pt-5 pb-14 text-[1.0625rem] leading-relaxed break-words whitespace-pre-wrap">{text}</p>
       </div>
     );
   }

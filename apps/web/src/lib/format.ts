@@ -79,8 +79,8 @@ export function describeCond(c: Cond, lang: Lang, tokens: TokenMeta): string {
           ? `${shortAddr(c.addresses[0]!)} adresi olan`
           : `are ${shortAddr(c.addresses[0]!)}`
         : tr
-          ? `belirlenen ${c.addresses.length} adresten biri olan`
-          : `are one of ${c.addresses.length} listed wallets`;
+          ? `${c.addresses.length} adreslik listede olan`
+          : `are on a list of ${c.addresses.length}`;
     case "balance": {
       const m = tokens[c.token];
       const amt = m ? `${formatAmount(c.min, m.decimals, lang)} ${m.symbol}` : `${c.min} × ${shortAddr(c.token)}`;
@@ -89,7 +89,7 @@ export function describeCond(c: Cond, lang: Lang, tokens: TokenMeta): string {
     case "authorized": {
       const m = tokens[c.token];
       const name = m?.symbol ?? shortAddr(c.token);
-      return tr ? `${name} için yetkili güven hattı olan` : `have an authorized trustline for ${name}`;
+      return tr ? `${name} ihraççısının onayladığı` : `are approved by the ${name} issuer`;
     }
     case "role":
       return tr
@@ -109,9 +109,25 @@ export function tokensInRule(rule: Rule): string[] {
   return [...s];
 }
 
+/** Bir yolun düz cümlesi: "Wallets that hold at least 100 KALE". */
+export function describeClause(clause: Rule[number], lang: Lang, tokens: TokenMeta): string {
+  const conds = clause.map((c) => describeCond(c, lang, tokens)).join(lang === "tr" ? " ve " : " and ");
+  return lang === "tr" ? `${conds.charAt(0).toLocaleUpperCase("tr")}${conds.slice(1)} cüzdanlar` : `Wallets that ${conds}`;
+}
+
 /** OG kartı gibi tek satırlık özetler için. */
 export function ruleSummary(rule: Rule, lang: Lang, tokens: TokenMeta): string {
-  const and = lang === "tr" ? " ve " : " and ";
-  const or = lang === "tr" ? " — veya — " : " — or — ";
-  return rule.map((cl) => cl.map((c) => describeCond(c, lang, tokens)).join(and)).join(or);
+  return rule.map((cl) => describeClause(cl, lang, tokens)).join(lang === "tr" ? "; veya " : "; or ");
+}
+
+/**
+ * Link kimin için: her yol aynı token'ı istiyorsa o token'ın kodu, her yol bir listeyse "wallets".
+ * Başka bir karışımda null; öyle bir kural tek bir kitleyle anlatılamaz.
+ */
+export function ruleAudience(rule: Rule, tokens: TokenMeta): { holders: string } | "wallets" | null {
+  if (!rule.length) return null;
+  const held = rule.map((cl) => cl.find((c) => c.type === "balance")?.token);
+  const symbol = held[0] && held.every((x) => x === held[0]) ? tokens[held[0]]?.symbol : undefined;
+  if (symbol) return { holders: symbol };
+  return rule.every((cl) => cl.some((c) => c.type === "anyOf")) ? "wallets" : null;
 }

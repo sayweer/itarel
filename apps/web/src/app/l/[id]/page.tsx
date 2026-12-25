@@ -8,19 +8,19 @@ import { OpenCounter } from "@/components/open-counter";
 import { OpenPanel } from "@/components/open-panel";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { isPolicyId } from "@/lib/config";
-import { describeCond, formatBytes, formatDate, ruleSummary, shortAddr } from "@/lib/format";
-import { dicts } from "@/lib/i18n";
+import { describeClause, formatBytes, formatDate, ruleAudience, ruleSummary, shortAddr } from "@/lib/format";
+import { audienceLabel, dicts } from "@/lib/i18n";
 import { currentLang, policyById, tokenMeta } from "@/lib/server";
 
 export async function generateMetadata({ params }: PageProps<"/l/[id]">): Promise<Metadata> {
   await connection();
   const { id } = await params;
   const policy = isPolicyId(id) ? await policyById(id).catch(() => null) : null;
-  if (!policy || policy.removed) return { title: "Locked secret", robots: { index: false } };
+  if (!policy || policy.removed) return { title: "Locked link", robots: { index: false } };
   const tokens = await tokenMeta(policy);
   return {
-    title: policy.note || "Locked secret",
-    description: `Opens for wallets that ${ruleSummary(policy.rule, "en", tokens)}.`,
+    title: policy.note || audienceLabel(ruleAudience(policy.rule, tokens), "en"),
+    description: `${ruleSummary(policy.rule, "en", tokens)} can open this link.`,
     robots: { index: false },
   };
 }
@@ -62,6 +62,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
   }
 
   const tokens = await tokenMeta(policy);
+  const audience = ruleAudience(policy.rule, tokens);
   // Başlık: "ITR1" ‖ eşik ‖ sunucu sayısı ‖ …
   const threshold = policy.header[4] ?? 0;
   const servers = policy.header[5] ?? 0;
@@ -76,9 +77,9 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
         <div className="rise overflow-hidden rounded-[32px] border border-rule bg-paper-2 shadow-[0_60px_120px_-70px_rgb(213_62_15/0.7)]">
           <header className="ground ground-orange relative overflow-hidden px-6 pt-7 pb-9 sm:px-10 sm:pt-9 sm:pb-12">
             <div className="relative z-10 sm:pr-48">
-              <p className="eyebrow flex items-center gap-2">
-                <LogoMark className="h-5 w-auto" />
-                {t.lockedLabel}
+              <p className="flex items-center gap-2.5 text-lg font-bold">
+                <LogoMark className="h-6 w-auto" />
+                {audienceLabel(audience, lang)}
               </p>
               <h1 className="mt-5 font-serif text-[clamp(2.4rem,6vw,4.25rem)] leading-[0.95] break-words text-balance">
                 {policy.note || t.noNoteTitle}
@@ -108,7 +109,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
           </header>
 
           <div className="p-6 sm:p-10">
-            <h2 className="eyebrow">{t.opensFor}</h2>
+            <h2 className="font-bold">{t.opensFor}</h2>
             <div className="mt-3 space-y-2">
               {policy.rule.map((clause, ci) => (
                 <div key={ci}>
@@ -120,19 +121,13 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
                     </div>
                   )}
                   <p className="rounded-[16px] border border-rule bg-field px-4 py-3.5 text-lg leading-snug font-semibold tracking-[-0.01em]">
-                    {clause.map((c, i) => (
-                      <span key={i}>
-                        {i > 0 && <span className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-ink-3"> {t.condAnd} </span>}
-                        {describeCond(c, lang, tokens)}
-                      </span>
-                    ))}
+                    {describeClause(clause, lang, tokens)}
                   </p>
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-sm text-ink-3">{t.creatorCan}</p>
-            <div className="mt-8 border-t border-rule pt-8">
-              <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} />
+            <div className="mt-7">
+              <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} token={audience !== null && audience !== "wallets" ? audience.holders : null} />
             </div>
           </div>
         </div>

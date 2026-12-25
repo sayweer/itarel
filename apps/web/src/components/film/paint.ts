@@ -11,10 +11,10 @@ export interface Copy {
   title: string;
   secret: string;
   rule: string;
-  /** Kuralın düz cümlesi: "100 XLM ve üstü tutanlar". */
+  /** Kuralın düz cümlesi: "En az 100 FERN tutanlar". */
   ruleText: (min: number) => string;
   lock: string;
-  /** "Sende 250 XLM var". */
+  /** "Sende 250 FERN var". */
   check: (bal: number) => string;
   open: string;
   checking: string;
@@ -127,7 +127,7 @@ export function paintLaptop(x: X, W: number, H: number, c: Copy, f: Fonts, s: { 
   x.fillText(c.rule, 1000, 208);
   x.font = `700 36px ${f.mono}`;
   if (s.chips > 0) {
-    const label = `XLM ≥ ${s.min}`;
+    const label = `FERN ≥ ${s.min}`;
     x.fillStyle = C.lilac;
     pill(x, 1000, 240, x.measureText(label).width + 64, 78);
     x.fill();

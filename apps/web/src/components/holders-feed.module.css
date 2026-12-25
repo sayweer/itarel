@@ -1,0 +1,117 @@
+/* Krem zemin: koyu film ile koyu teknik bölüm arasında sayfanın tek açık yüzeyi. */
+.section {
+  position: relative;
+  z-index: 1;
+  background: var(--cream);
+  color: var(--black);
+  padding: clamp(5rem, 11vw, 9rem) 1.25rem;
+}
+.wrap {
+  display: grid;
+  gap: 3rem;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.side h2 {
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  line-height: .94;
+  letter-spacing: -.055em;
+  font-weight: 800;
+  max-width: 12ch;
+  text-wrap: balance;
+}
+.side > p { margin-top: 1.5rem; max-width: 40ch; font-size: 1.125rem; line-height: 1.5; color: #36332e; }
+.view {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 2rem;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--black);
+}
+.view::before {
+  content: "";
+  position: absolute;
+  inset: 5px 50% 5px 5px;
+  border-radius: inherit;
+  background: var(--cream);
+  transition: translate 320ms cubic-bezier(.16, 1, .3, 1), background-color 200ms;
+}
+.view[data-holder="true"]::before { translate: 100% 0; background: var(--sun); }
+.view button {
+  position: relative;
+  min-height: 48px;
+  padding: 0 1.25rem;
+  border-radius: inherit;
+  font-size: .975rem;
+  font-weight: 700;
+  color: #cfc9bf;
+  transition: color 200ms;
+}
+.view button[aria-pressed="true"] { color: var(--black); }
+.view button:focus-visible { outline: 3px solid var(--orange); outline-offset: 4px; }
+
+.name { display: flex; align-items: center; gap: .6rem; font-size: 1.05rem; font-weight: 800; color: var(--orange); }
+.channel ol { margin-top: 1rem; }
+.channel li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  border-top: 1px solid #cfc3b0;
+  padding: 1.5rem 0;
+}
+.when { padding-top: .3rem; font-size: .925rem; font-weight: 600; color: #69635a; }
+.post h3 { font-size: clamp(1.35rem, 2.3vw, 1.75rem); line-height: 1.1; font-weight: 800; letter-spacing: -.035em; }
+/* İki hâl aynı hücrede durur, yalnızca biri görünür: açılınca altındaki paylaşımlar kaymaz. */
+.body { display: grid; margin-top: .75rem; }
+.body > * { grid-area: 1 / 1; }
+.post[data-open="true"] .cipher, .post[data-open="false"] .plain { visibility: hidden; }
+.cipher {
+  font: 500 .95rem/1.7rem var(--font-mono);
+  color: #69635a;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.plain { font-size: 1.125rem; line-height: 1.7rem; font-weight: 600; max-width: 46ch; }
+.plain span { font-weight: 500; color: #69635a; }
+.rule { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .6rem; font-size: .95rem; font-weight: 700; color: #b3340c; }
+.rule span + span { color: #69635a; font-weight: 600; }
+.post[data-open="true"] .rule span:first-child { color: var(--navy); }
+.cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  margin: 1rem 0 0 3rem;
+  padding: 0 1.75rem;
+  border-radius: 999px;
+  background: var(--orange);
+  color: white;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  transition: background-color 150ms, scale 150ms;
+}
+.cta:hover { background: var(--orange-deep); }
+.cta:active { scale: .97; }
+.cta:focus-visible { outline: 3px solid var(--black); outline-offset: 3px; }
+
+@media (min-width: 1024px) {
+  .section { padding-inline: 5rem; }
+  .wrap { grid-template-columns: minmax(0, .85fr) minmax(0, 1fr); gap: clamp(3rem, 7vw, 7rem); }
+  .side { position: sticky; top: 7rem; align-self: start; }
+}
+@media (max-width: 480px) {
+  .view { display: grid; }
+  .view button { padding: 0 .5rem; font-size: .9rem; }
+  .cta { margin-left: 0; width: 100%; justify-content: center; }
+}
+/* Açılma, sahibin gözüne geçildiğinde yukarıdan aşağı tek bir dalga hâlinde olur. */
+@media (prefers-reduced-motion: no-preference) {
+  .post[data-open="true"] .plain { animation: reveal 420ms cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 70ms); }
+  @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view::before, .view button, .cta { transition: none; }
+}

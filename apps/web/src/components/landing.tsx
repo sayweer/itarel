@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { dicts, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
 import { Lockup } from "./brand";
@@ -11,32 +11,19 @@ import { DoorScene } from "./door-scene";
 import { StoryFlow } from "./story-flow";
 import { VaultArchitecture } from "./vault-architecture";
 import { FilmProvider, knock, useFilm, useGuest } from "./film/provider";
-import {
-  ROLES,
-  RULES,
-  SCENARIO_ACCENT,
-  SCENARIOS,
-  setReqRole,
-  setRule,
-  setScenario,
-  setUnlocked,
-  setWallet,
-  storyOk,
-  useStory,
-  WALLETS,
-  type Scenario,
-} from "./film/story";
+import { RULES, setRule, setWallet, storyOk, useStory, WALLETS } from "./film/story";
+import { HoldersFeed } from "./holders-feed";
 import { LangSwitch } from "./header";
 import { useReveal } from "./use-reveal";
 
 /*
   Ana sayfa, aynı zamanda ilk gelenin gördüğü tur ve ürünün oynanabilir bir provası. Baştan sona tek bir
-  olay anlatılır: cumartesi akşamı bir konser var, kulis davetinin linki herkesin elinde; kapının
-  şifresini kim görecek? Sonucu ziyaretçi belirler: açılışta kapının kuralını ve kendi cüzdanını seçer,
+  olay anlatılır: hayali FERN topluluğu 2. sezon planını sahiplerine gönderir; link herkesin elinde,
+  içini kim görecek? Sonucu ziyaretçi belirler: açılışta kapının kuralını ve kendi cüzdanını seçer,
   bu seçim (film/story.ts) sonraki her perdeyi değiştirir. Dört bölüm `data-chapter` taşır: kapı,
   cüzdan ve davet (story-flow.tsx), iki ekran ve onun son perdesi olan "sıra sende" kartı (devices.tsx,
-  invite-card.tsx). Kartın düğmesi oluşturma ekranını aynı başlık ve kuralla açar. Altta kısa bir güven
-  bloğu kalır; ayrıntılı anlatım (sırrın yolculuğu, terminal, karşılaştırma, mimari) `/how` sayfasındadır.
+  invite-card.tsx). Kartın düğmesi oluşturma ekranını aynı başlık ve kuralla açar. Ardından bir topluluk
+  kanalı (holders-feed.tsx) neler gönderilebileceğini gösterir, altta kısa bir güven bloğu kalır; ayrıntılı anlatım (sırrın yolculuğu, terminal, karşılaştırma, mimari) `/how` sayfasındadır.
   Gezinti chapter-dock.tsx'tedir. Görünür olan her `[data-rv]` öğesi `.on` alır (globals.css `.rv`).
   `/` her zaman bu açılış sayfasını gösterir; link oluşturma çalışma alanı `/app` altındadır.
 
@@ -60,340 +47,85 @@ export function Landing({ lang }: { lang: Lang }) {
 }
 
 /**
-  Kapıyı kur ve dene. Ziyaretçi kuralı ve kendi cüzdanını seçer; film oynuyorsa leylak bir silüet meydana
-  düşer ve kararı korumalar verir, oynamıyorsa sonuç doğrudan yazılır. Kural değişince seçili cüzdan
-  kapıya yeniden gider. Seçim sayfanın geri kalanında hatırlanır.
+  Kapıyı dene: kural ve cüzdan aynı çubukta seçilir. Film oynuyorsa seçilen cüzdan meydana düşer ve
+  kararı bekçi verir, oynamıyorsa sonuç doğrudan yazılır. Kural değişince seçili cüzdan kapıya yeniden
+  gider. Seçim sayfanın geri kalanında hatırlanır.
 */
 function TryDoor({ lang, className }: { lang: Lang; className: string }) {
   const tl = dicts[lang].land;
-  const tr = lang === "tr";
   const guest = useGuest();
   const story = useStory();
   const busy = !!guest?.busy;
   const ok = guest ? guest.ok : story.bal === null ? undefined : storyOk(story);
   const bal = guest ? guest.bal : story.bal;
   const plaza = useFilm() === "3d";
-  const accent = SCENARIO_ACCENT[story.scenario];
-  const [advOpen, setAdvOpen] = useState(false);
-
-  useEffect(() => {
-    if (!advOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAdvOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [advOpen]);
-
-  const tabLabels: Record<Scenario, string> = tr
-    ? { holders: "Bakiye", wallets: "VIP Liste", capsule: "Zaman", role: "Rol" }
-    : { holders: "Balance", wallets: "Wallet list", capsule: "Time lock", role: "Role" };
-
-  const activeSummary =
-    story.scenario === "holders"
-      ? `${tabLabels.holders} · ${tl.ruleOpt(story.min)}`
-      : story.scenario === "wallets"
-        ? tabLabels.wallets
-        : story.scenario === "capsule"
-          ? `${tabLabels.capsule} · ${story.unlocked ? "20:00 🔓" : "19:00 🔒"}`
-          : `${tabLabels.role} · ${tr ? (story.reqRole === "backstage" ? "Kulis" : "Ekip") : (story.reqRole === "backstage" ? "Stage" : "Crew")}`;
 
   let said: string;
-  if (guest?.event === "smuggle_caught") {
-    said = tr
-      ? `Kaçak yakalandı (${guest.label ?? ""})! Fedai mızrağıyla durdurdu.`
-      : `Trespasser caught (${guest.label ?? ""})! The guardian struck them down with its spear.`;
-  } else if (guest?.event === "smuggle_ok") {
-    said = tr
-      ? `Geçiş onaylandı (${guest.label ?? ""})! İç avluda yoluna devam ediyor.`
-      : `Cleared (${guest.label ?? ""})! Walking freely across the inner courtyard.`;
-  } else if (ok === undefined || bal == null) {
-    said = plaza ? tl.plaza.hint : tl.tryHint;
-  } else if (ok === null) {
-    said = plaza ? tl.plaza.wait : tl.tryWait;
-  } else if (story.scenario === "holders") {
-    said = ok ? tl.tryYes(bal) : (plaza ? tl.plaza.no : tl.tryNo)(bal, story.min);
-  } else if (story.scenario === "wallets") {
-    said = ok
-      ? (tr ? "Adres VIP listesinde. İç avluya alındı." : "Address is on the VIP list. Welcome inside.")
-      : (tr ? "Adres listede yok. Kapıda durduruldu." : "Address isn't on the list. Stopped at the gate.");
-  } else if (story.scenario === "capsule") {
-    said = ok
-      ? (tr ? "Zaman doldu (20:00). Kapı herkese açık." : "It's past 20:00. The gate is open to everyone.")
-      : (tr ? "Henüz 19:00. Zaman kilidi açılmadan kimse geçemez." : "Still 19:00. Nobody enters before the unlock time.");
-  } else {
-    const rName = tr
-      ? (story.reqRole === "backstage" ? "Kulis" : "Ekip")
-      : (story.reqRole === "backstage" ? "Stage" : "Crew");
-    said = ok
-      ? (tr ? `${rName} rolü doğrulandı. İç avluya geçti.` : `${rName} role verified. Allowed inside.`)
-      : (tr ? `Gerekli rol: ${rName}. Misafir durduruldu.` : `Requires ${rName} role. Guest stopped at the gate.`);
-  }
+  if (guest?.event && guest.label) said = (guest.event === "smuggle_caught" ? tl.plaza.caught : tl.plaza.cleared)(guest.label);
+  else if (ok === undefined || bal === null) said = plaza ? tl.plaza.hint : tl.tryHint;
+  else if (ok === null) said = plaza ? tl.plaza.wait : tl.tryWait;
+  else said = ok ? tl.tryYes(bal) : (plaza ? tl.plaza.no : tl.tryNo)(bal, story.min);
 
-  const tabBtn = "h-8 rounded-full px-3 text-[12px] font-bold whitespace-nowrap transition-[background-color,color,scale] duration-150 active:scale-95";
-  const chip = "h-8 rounded-full px-2.5 font-mono text-[12px] font-bold whitespace-nowrap transition-[background-color,color,scale,opacity] duration-150 active:scale-95 disabled:opacity-60 sm:px-3";
-  const label = "text-[12px] font-bold whitespace-nowrap text-[#e5cbb3]";
-
+  const chip = "h-10 rounded-full px-3 text-[13px] font-bold whitespace-nowrap tabular-nums transition-[background-color,color,scale,opacity] duration-150 active:scale-95 disabled:opacity-60 sm:px-3.5";
+  const group = "flex items-center gap-1.5";
+  const label = "mr-1 text-[13px] font-bold whitespace-nowrap text-[#fff1e4]";
+  const unit = "ml-0.5 text-[13px] font-bold text-[#e5cbb3]/80";
   return (
     <div data-stage-foot className={`relative flex flex-col items-center gap-2 ${className}`}>
       <p className="sr-only">{(plaza ? tl.plaza.alt : tl.sceneAlt)(story.min)}</p>
-
-      {/* Genişletilebilir Gelişmiş Ayarlar çekmecesi (sıfır yerleşim kayması) */}
-      {advOpen && (
-        <div
-          role="dialog"
-          aria-label={tr ? "Gelişmiş Kurallar ve Simülasyon" : "Advanced Rules and Simulation"}
-          className="absolute bottom-full left-1/2 z-30 mb-3 w-[min(94vw,38rem)] -translate-x-1/2 rounded-[24px] border border-[#ffd3a8]/22 bg-[#150e11]/92 p-4 text-left shadow-[0_28px_72px_-16px_rgb(0_0_0/0.85)] backdrop-blur-2xl"
-        >
-          <div className="mb-3 flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
-            <span className="font-mono text-[11.5px] font-bold tracking-[0.06em] text-[#ffd7b0] uppercase">
-              {tr ? "Gelişmiş Kurallar & Simülasyon" : "Advanced Rules & Simulation"}
-            </span>
+      <p
+        aria-live="polite"
+        className={`max-w-[42rem] rounded-full border px-4 py-1.5 text-center text-[13px] leading-snug font-bold text-balance shadow-[0_8px_24px_-8px_rgb(0_0_0/0.6)] backdrop-blur-md max-sm:rounded-2xl ${
+          ok === false
+            ? "border-[#fda4af]/30 bg-[#2a1015]/85 text-[#fecdd3]"
+            : ok
+              ? "border-[#6ee7b7]/30 bg-[#0d2219]/85 text-[#a7f3d0]"
+              : "border-[#ffd3a8]/18 bg-[#150e11]/80 text-[#ffe9d6]"
+        }`}
+      >
+        {said}
+      </p>
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-x-7 gap-y-1.5 rounded-[26px] border border-[#ffd3a8]/20 bg-[#150e11]/85 px-4 py-2 shadow-[0_20px_48px_-14px_rgb(0_0_0/0.72)] backdrop-blur-xl">
+        <div role="group" aria-label={tl.ruleLabel} className={group}>
+          <span aria-hidden className={label}>{tl.ruleLabel}</span>
+          {RULES.map((min) => (
             <button
+              key={min}
               type="button"
-              onClick={() => setAdvOpen(false)}
-              aria-label={tr ? "Kapat" : "Close"}
-              className="grid size-7 place-items-center rounded-full bg-white/[0.08] text-[15px] leading-none font-bold text-[#ffe9d6] transition-colors hover:bg-white/[0.18]"
+              aria-label={tl.ruleOpt(min)}
+              aria-pressed={min === story.min}
+              disabled={busy}
+              onClick={() => {
+                setRule(min);
+                if (story.bal !== null) knock(story.bal);
+              }}
+              className={`${chip} ${min === story.min ? "bg-orange text-white" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.18]"}`}
             >
-              ×
+              {min}+
             </button>
-          </div>
-
-          <div className="flex flex-col items-center gap-3">
-            <div role="tablist" aria-label={tr ? "Kural senaryosu" : "Rule scenario"} className="flex flex-wrap justify-center gap-1 rounded-full bg-white/[0.07] p-1">
-              {SCENARIOS.map((sc) => {
-                const active = story.scenario === sc;
-                return (
-                  <button
-                    key={sc}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setScenario(sc)}
-                    className={`${tabBtn} ${active ? "text-white shadow-sm" : "text-[#e5cbb3] hover:text-white"}`}
-                    style={active ? { backgroundColor: SCENARIO_ACCENT[sc] } : undefined}
-                  >
-                    {tabLabels[sc]}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col items-center gap-2.5 px-1">
-              {story.scenario === "holders" && (
-                <>
-                  <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1">
-                    <span className={label}>{tl.ruleLabel}</span>
-                    <div role="group" aria-label={tl.ruleLabel} className="flex flex-nowrap gap-1.5">
-                      {RULES.map((min) => (
-                        <button
-                          key={min}
-                          type="button"
-                          aria-pressed={min === story.min}
-                          disabled={busy}
-                          onClick={() => {
-                            setRule(min);
-                            if (story.bal !== null) knock(story.bal);
-                          }}
-                          className={`${chip} ${min === story.min ? "text-white" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
-                          style={min === story.min ? { backgroundColor: accent } : undefined}
-                        >
-                          {tl.ruleOpt(min)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 max-sm:flex-col max-sm:gap-1">
-                    <span className={label}>{tl.walletLabel}</span>
-                    <div role="group" aria-label={tl.walletLabel} className="flex flex-nowrap gap-1.5">
-                      {WALLETS.map((w) => (
-                        <button
-                          key={w}
-                          type="button"
-                          aria-pressed={w === story.bal}
-                          disabled={busy}
-                          onClick={() => {
-                            setWallet(w);
-                            knock(w);
-                          }}
-                          className={`${chip} ${w === story.bal ? "bg-lilac text-[#0e0e10]" : "bg-lilac/25 text-[#f0eaff] hover:bg-lilac/40"}`}
-                        >
-                          {w} XLM
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {story.scenario === "wallets" && (
-                <>
-                  <span className="rounded-full bg-lilac/20 px-3 py-1 font-mono text-[12px] font-bold text-[#f0eaff]">
-                    {tr ? "Yalnızca VIP adresler" : "Allowlisted addresses only"}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("vip"); }} className={`${chip} bg-[#fff6eb] text-[#1a110f] hover:opacity-90`}>
-                      {tr ? "VIP dene (G7K…2A)" : "Try VIP (G7K…2A)"}
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]`}>
-                      {tr ? "Liste dışı (G2X…8P)" : "Unlisted (G2X…8P)"}
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {story.scenario === "capsule" && (
-                <>
-                  <div role="group" aria-label={tr ? "Saat" : "Time"} className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-pressed={!story.unlocked}
-                      onClick={() => setUnlocked(false)}
-                      className={`${chip} ${!story.unlocked ? "bg-[#fff6eb] text-[#1a110f]" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
-                    >
-                      {tr ? "19:00 🔒 Kilitli" : "19:00 🔒 Locked"}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={story.unlocked}
-                      onClick={() => setUnlocked(true)}
-                      className={`${chip} ${story.unlocked ? "text-[#0e0e10]" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
-                      style={story.unlocked ? { backgroundColor: "#ffc83d" } : undefined}
-                    >
-                      {tr ? "20:00 🔓 Açık" : "20:00 🔓 Open"}
-                    </button>
-                  </div>
-                  <button type="button" disabled={busy} onClick={() => { setWallet(story.unlocked ? 250 : 12); knock(story.unlocked ? "pass" : "fail"); }} className={`${chip} bg-lilac/25 text-[#f0eaff] hover:bg-lilac/40`}>
-                    {tr ? "Cüzdan gönder ↗" : "Send wallet ↗"}
-                  </button>
-                </>
-              )}
-
-              {story.scenario === "role" && (
-                <>
-                  <div role="group" aria-label={tr ? "Gerekli rol" : "Required role"} className="flex items-center gap-1.5">
-                    <span className={label}>{tr ? "Şart" : "Rule"}</span>
-                    {ROLES.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        aria-pressed={story.reqRole === r}
-                        onClick={() => setReqRole(r)}
-                        className={`${chip} ${story.reqRole === r ? "text-white" : "bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]"}`}
-                        style={story.reqRole === r ? { backgroundColor: accent } : undefined}
-                      >
-                        {tr ? (r === "backstage" ? "Kulis" : "Ekip") : (r === "backstage" ? "Stage" : "Crew")}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("pass"); }} className={`${chip} bg-[#fff6eb] text-[#1a110f] hover:opacity-90`}>
-                      {tr ? (story.reqRole === "backstage" ? "Kulis dene" : "Ekip dene") : (story.reqRole === "backstage" ? "Try Stage" : "Try Crew")}
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} bg-white/[0.09] text-[#fff1e4] hover:bg-white/[0.16]`}>
-                      {tr ? "Misafir dene" : "Try Guest"}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <p
-              aria-live="polite"
-              className={`w-full border-t border-white/10 pt-2 text-center text-[12px] font-bold ${
-                ok === false ? "text-[#fda4af]" : ok ? "text-[#6ee7b7]" : "text-[#e5cbb3]/90"
-              }`}
-            >
-              {said}
-            </p>
-          </div>
+          ))}
+          <span aria-hidden className={unit}>FERN</span>
         </div>
-      )}
-
-      {/* Canlı durum bildirimi hapı (çekmece kapalıyken tek yerde görünür) */}
-      {!advOpen && (
-        <p
-          aria-live="polite"
-          className={`max-w-[38rem] rounded-full border px-3.5 py-1 text-center text-[11.5px] leading-snug font-bold shadow-[0_8px_24px_-8px_rgb(0_0_0/0.6)] backdrop-blur-md sm:text-[12px] ${
-            ok === false
-              ? "border-[#fda4af]/30 bg-[#2a1015]/82 text-[#fecdd3]"
-              : ok
-                ? "border-[#6ee7b7]/30 bg-[#0d2219]/82 text-[#a7f3d0]"
-                : "border-[#ffd3a8]/18 bg-[#150e11]/72 text-[#ffe9d6]/90"
-          }`}
-        >
-          {said}
-        </p>
-      )}
-
-      {/* Kompakt tek satır alt komut çubuğu (390px mobilde bile tek satırda kırpılmadan oturur) */}
-      <div className="flex max-w-full flex-nowrap items-center justify-center gap-1.5 rounded-full border border-[#ffd3a8]/20 bg-[#150e11]/82 px-2 py-1 shadow-[0_20px_48px_-14px_rgb(0_0_0/0.72)] backdrop-blur-xl sm:gap-2 sm:px-2.5 sm:py-1.5">
-        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 font-mono text-[11px] font-bold whitespace-nowrap text-[#fff3e6] sm:gap-2 sm:px-3 sm:text-[11.5px]">
-          <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: accent }} />
-          {activeSummary}
-        </span>
-
-        <span aria-hidden className="hidden h-4 w-px bg-white/14 sm:block" />
-
-        {story.scenario === "holders" && (
-          <div className="flex items-center gap-1.5">
-            <button type="button" disabled={busy} onClick={() => { setWallet(12); knock(12); }} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
-              12 XLM
+        <div role="group" aria-label={tl.walletLabel} className={group}>
+          <span aria-hidden className={label}>{tl.walletLabel}</span>
+          {WALLETS.map((w) => (
+            <button
+              key={w}
+              type="button"
+              aria-label={`${w} FERN`}
+              aria-pressed={w === story.bal}
+              disabled={busy}
+              onClick={() => {
+                setWallet(w);
+                knock(w);
+              }}
+              className={`${chip} ${w === story.bal ? "bg-lilac text-[#0e0e10]" : "bg-lilac/25 text-[#f0eaff] hover:bg-lilac/40"}`}
+            >
+              {w}
             </button>
-            <button type="button" disabled={busy} onClick={() => { setWallet(250); knock(250); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
-              250 XLM
-            </button>
-          </div>
-        )}
-        {story.scenario === "wallets" && (
-          <div className="flex items-center gap-1.5">
-            <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
-              {tr ? "Liste dışı" : "Unlisted"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("vip"); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
-              VIP
-            </button>
-          </div>
-        )}
-        {story.scenario === "capsule" && (
-          <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => setUnlocked(!story.unlocked)} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
-              {story.unlocked ? (tr ? "19:00'a al" : "Set 19:00") : (tr ? "20:00'a al" : "Set 20:00")}
-            </button>
-            <button type="button" disabled={busy} onClick={() => { setWallet(story.unlocked ? 250 : 12); knock(story.unlocked ? "pass" : "fail"); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
-              {tr ? "Dene ↗" : "Try ↗"}
-            </button>
-          </div>
-        )}
-        {story.scenario === "role" && (
-          <div className="flex items-center gap-1.5">
-            <button type="button" disabled={busy} onClick={() => { setWallet(12); knock("fail"); }} className={`${chip} hidden bg-white/[0.09] text-[#ffe9d6] hover:bg-white/[0.18] min-[460px]:inline-flex items-center`}>
-              {tr ? "Misafir" : "Guest"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => { setWallet(250); knock("pass"); }} className={`${chip} bg-lilac/30 text-[#f3eeff] hover:bg-lilac/45`}>
-              {tr ? (story.reqRole === "backstage" ? "Kulis" : "Ekip") : (story.reqRole === "backstage" ? "Stage" : "Crew")}
-            </button>
-          </div>
-        )}
-
-        <button
-          type="button"
-          aria-expanded={advOpen}
-          onClick={() => setAdvOpen((v) => !v)}
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-bold whitespace-nowrap transition-[background-color,color,border-color,scale] duration-150 active:scale-95 sm:px-3 sm:text-[12px] ${
-            advOpen
-              ? "border-[#ffd3a8]/45 bg-[#fff6eb] text-[#1a110f]"
-              : "border-[#ffd3a8]/24 bg-white/[0.08] text-[#fff6eb] hover:bg-white/[0.16]"
-          }`}
-        >
-          <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="size-3.5">
-            <path d="M2 4h8M13 4h1M2 8h2M7 8h7M2 12h6M11 12h3" />
-            <circle cx="11.5" cy="4" r="1.4" />
-            <circle cx="5.5" cy="8" r="1.4" />
-            <circle cx="9.5" cy="12" r="1.4" />
-          </svg>
-          <span className="max-[420px]:sr-only">{tr ? "Gelişmiş ayarlar" : "Advanced"}</span>
-        </button>
+          ))}
+          <span aria-hidden className={unit}>FERN</span>
+        </div>
       </div>
     </div>
   );
@@ -454,7 +186,7 @@ function Tour({ lang }: { lang: Lang }) {
                   </span>
                 ))}
               </h1>
-              <p className="rise mt-2.5 max-w-[50ch] text-balance text-[clamp(0.95rem,1.25vw,1.15rem)] leading-[1.38] font-semibold text-[#ffe9d6]/92 drop-shadow-[0_2px_14px_rgba(24,10,8,0.55)] [animation-delay:220ms]">{tl.heroBody}</p>
+              <p className="rise mt-2.5 max-w-[64ch] text-balance text-[clamp(0.95rem,1.25vw,1.15rem)] leading-[1.38] font-semibold text-[#ffe9d6]/92 drop-shadow-[0_2px_14px_rgba(24,10,8,0.55)] [animation-delay:220ms]">{tl.heroBody}</p>
               <div className="rise mt-3.5 flex flex-wrap items-center justify-center gap-2.5 [animation-delay:280ms]">
                 <Link href="/app#lock" className="inline-flex h-11 items-center gap-2 rounded-full bg-[#fff6eb] px-6 text-[15px] font-extrabold text-[#1a110f] shadow-[0_14px_34px_-10px_rgb(0_0_0/0.55)] transition-[opacity,scale] duration-150 hover:bg-white active:scale-[0.97]">
                   {tl.dockLock}
@@ -486,6 +218,8 @@ function Tour({ lang }: { lang: Lang }) {
 
       {/* ───── İki ekran: dizüstünde yazılır, link telefona uçar, ziyaretçi açmayı dener; sonra kart ───── */}
       <Devices lang={lang} />
+
+      <HoldersFeed lang={lang} />
 
       <VaultArchitecture lang={lang} />
 

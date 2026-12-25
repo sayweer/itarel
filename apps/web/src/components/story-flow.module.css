@@ -404,7 +404,7 @@
   overflow: hidden;
 }
 .secret span { color: var(--gold); font: 700 4cqw var(--mono); text-transform: uppercase; letter-spacing: .14em }
-.secret b { font: 700 19cqw/1.2 var(--mono); letter-spacing: .04em }
+.secret b { font: 700 11.5cqw/1.2 var(--mono); letter-spacing: .04em }
 .cipher {
   position: absolute;
   inset: 0;

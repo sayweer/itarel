@@ -42,9 +42,6 @@ const SLOTS_NARROW: [number, number][] = [
 ];
 
 const BALANCES = [250, 12, 1200, 40, 100, 3, 640, 75, 310, 0, 5000, 99, 150, 8, 180, 60, 20, 400];
-const VIP_ADDRS = ["G7K…2A", "G4R…9C", "G9T…4M", "G3N…7Q", "G8B…5L", "G5V…1K"];
-const OUT_ADDRS = ["G2X…8P", "G6M…3D", "G1W…6F", "G4Z…2R", "G9P…8H", "G7S…4N"];
-const ROLES_POOL: ("backstage" | "crew" | "guest")[] = ["backstage", "guest", "crew", "guest", "backstage", "guest", "crew"];
 
 // Gezgin kıyafet paleti: doğal dokuma/toprak tonları, akşamüstü taş zeminde net okunacak kadar canlı
 const COATS = [
@@ -89,9 +86,6 @@ interface Person {
   facing: number;
   stride: number;
   bal: number;
-  vip: boolean;
-  addr: string;
-  role: "backstage" | "crew" | "guest";
   coat: THREE.Color;
   skin: THREE.Color;
   hair: THREE.Color;
@@ -121,39 +115,11 @@ export interface CrowdFrame {
   ray: THREE.Ray | null;
   portrait: boolean;
   story: Story;
-  lang: "tr" | "en";
   tagH: number;
   touch: boolean;
 }
 
 export type GuestEvent = "smuggle_ok" | "smuggle_caught";
-
-export function evaluatePerson(p: Pick<Person, "bal" | "vip" | "role">, s: Story) {
-  switch (s.scenario) {
-    case "holders":
-      return p.bal >= s.min;
-    case "wallets":
-      return p.vip;
-    case "capsule":
-      return s.unlocked;
-    case "role":
-      return p.role === s.reqRole;
-  }
-}
-
-export function formatTag(p: Pick<Person, "bal" | "addr" | "role">, s: Story, lang: "tr" | "en"): string {
-  switch (s.scenario) {
-    case "holders":
-      return String(p.bal);
-    case "wallets":
-      return p.addr;
-    case "capsule":
-      return s.unlocked ? "20:00" : "19:00";
-    case "role":
-      if (lang === "tr") return p.role === "backstage" ? "KULİS" : p.role === "crew" ? "EKİP" : "MİSAFİR";
-      return p.role === "backstage" ? "STAGE" : p.role === "crew" ? "CREW" : "GUEST";
-  }
-}
 
 export function buildCrowd(o: {
   fonts: Fonts;
@@ -322,12 +288,11 @@ export function buildCrowd(o: {
 
   let nextIdx = 0;
   const people: Person[] = [];
-  let lastRuleKey = "";
-  const ruleKeyOf = (s: Story, lang: string) => `${s.scenario}:${s.min}:${s.unlocked}:${s.reqRole}:${lang}`;
+  let lastMin = 0;
 
-  const paint = (p: Person, tone: "idle" | "yes" | "no", story: Story, lang: "tr" | "en") => {
+  const paint = (p: Person, tone: "idle" | "yes" | "no") => {
     const c = p.tex.image as HTMLCanvasElement;
-    paintTag(c.getContext("2d")!, c.width, c.height, o.fonts, formatTag(p, story, lang), tone, p.mine);
+    paintTag(c.getContext("2d")!, c.width, c.height, o.fonts, String(p.bal), tone, p.mine);
     p.tex.needsUpdate = true;
   };
   const setColors = (p: Person, coat: THREE.Color, skin = p.skin) => {
@@ -353,9 +318,6 @@ export function buildCrowd(o: {
 
   const assignAttrs = (p: Person, idx: number) => {
     p.bal = BALANCES[idx % BALANCES.length]!;
-    p.vip = idx % 2 === 0;
-    p.addr = p.vip ? VIP_ADDRS[Math.floor(idx / 2) % VIP_ADDRS.length]! : OUT_ADDRS[Math.floor(idx / 2) % OUT_ADDRS.length]!;
-    p.role = ROLES_POOL[idx % ROLES_POOL.length]!;
   };
 
   const pickStrollLane = (zHint = 0) => {
@@ -365,7 +327,6 @@ export function buildCrowd(o: {
     return choices[Math.floor(Math.random() * choices.length)]!;
   };
 
-  const initStory = getStory();
   for (let i = 0; i <= N; i++) {
     const canvas = document.createElement("canvas");
     canvas.width = 256;
@@ -396,9 +357,6 @@ export function buildCrowd(o: {
       facing: 0,
       stride: Math.random() * Math.PI * 2,
       bal: 0,
-      vip: false,
-      addr: "G2X…8P",
-      role: "guest",
       coat: mine ? COAT_MINE : COATS[i % COATS.length]!,
       skin: mine ? HEAD_SKIN_MINE : SKINS[i % SKINS.length]!,
       hair: HAIRS[(i * 3) % HAIRS.length]!,
@@ -423,7 +381,7 @@ export function buildCrowd(o: {
     setColors(p, p.coat, p.skin);
     if (mine) continue;
     assignAttrs(p, nextIdx++);
-    paint(p, "idle", initStory, "en");
+    paint(p, "idle");
   }
 
   const you = people[N]!;
@@ -456,21 +414,17 @@ export function buildCrowd(o: {
     p.facing = 0;
     p.clock = 1;
     p.bal = Math.max(250, p.bal);
-    p.vip = true;
-    p.addr = VIP_ADDRS[idx % VIP_ADDRS.length]!;
-    p.role = "backstage";
-    paint(p, "yes", initStory, "en");
+    paint(p, "yes");
   });
 
   let held: Person | null = null;
   let station: Person | null = null;
   let refill = 0.5;
   let live = false;
-  let activeLang: "tr" | "en" = "en";
 
-  const respawn = (p: Person, story: Story) => {
+  const respawn = (p: Person) => {
     assignAttrs(p, nextIdx++);
-    paint(p, "idle", story, activeLang);
+    paint(p, "idle");
     setColors(p, p.coat, p.skin);
     p.x = o.mobile ? -4.8 - Math.random() * 0.8 : -7.2 - Math.random() * 1.2;
     p.z = p.homeZ;
@@ -485,9 +439,8 @@ export function buildCrowd(o: {
   };
 
   const judge = (p: Person, story: Story) => {
-    const yes = evaluatePerson(p, story);
-    const label = formatTag(p, story, activeLang);
-    paint(p, yes ? "yes" : "no", story, activeLang);
+    const yes = p.bal >= story.min;
+    paint(p, yes ? "yes" : "no");
     p.mode = yes ? "stroll" : "ko";
     if (yes) {
       setColors(p, COAT_GOLD, p.skin);
@@ -497,7 +450,7 @@ export function buildCrowd(o: {
     }
     p.clock = 0;
     station = null;
-    o.onJudge(yes, p.mine, label);
+    o.onJudge(yes, p.mine, String(p.bal));
   };
 
   const finish = (p: Person, ok: boolean | null, event?: GuestEvent) => {
@@ -548,17 +501,16 @@ export function buildCrowd(o: {
     const story = getStory();
     // Sağ iç avluya atıldıysa: şartı sağlıyorsa geçer, sağlamıyorsa kaçak olarak mızraklı fedai kovalar!
     if (p.x > BORDER_X + 0.12) {
-      const ok = evaluatePerson(p, story);
-      const label = formatTag(p, story, activeLang);
-      if (ok) {
-        paint(p, "yes", story, activeLang);
+      const label = String(p.bal);
+      if (p.bal >= story.min) {
+        paint(p, "yes");
         setColors(p, COAT_GOLD, p.skin);
         p.mode = "stroll";
         p.laneZ = p.z < -0.95 ? -0.4 : p.z;
         p.clock = 0;
         o.onJudge(true, true, label, "smuggle_ok");
       } else {
-        paint(p, "no", story, activeLang);
+        paint(p, "no");
         p.mode = "trespass";
         p.clock = 0;
         p.alerted = true;
@@ -584,7 +536,7 @@ export function buildCrowd(o: {
     p.clock = 0;
     p.alerted = false;
     triggerBurst(p.x, 0.72, p.z, 0xff2e2e);
-    o.onJudge(false, true, formatTag(p, getStory(), activeLang), "smuggle_caught");
+    o.onJudge(false, true, String(p.bal), "smuggle_caught");
   }
 
   function getTargetPos(id: number) {
@@ -593,26 +545,10 @@ export function buildCrowd(o: {
     return { x: p.x, z: p.z, active: p.mode === "trespass" };
   }
 
-  function knock(choice: number | string) {
+  function knock(balance: number) {
     if (you.mode !== "gone" || !live) return false;
-    const story = getStory();
-    if (typeof choice === "number") {
-      you.bal = choice;
-      you.vip = choice >= 100;
-      you.addr = you.vip ? "G7K…2A" : "G2X…8P";
-      you.role = choice >= 100 ? "backstage" : "guest";
-    } else if (choice === "vip" || choice === "pass") {
-      you.vip = true;
-      you.addr = "G7K…2A";
-      you.role = story.reqRole;
-      you.bal = Math.max(250, story.min);
-    } else {
-      you.vip = false;
-      you.addr = "G2X…8P";
-      you.role = "guest";
-      you.bal = 12;
-    }
-    paint(you, "idle", story, activeLang);
+    you.bal = balance;
+    paint(you, "idle");
     setColors(you, COAT_MINE, HEAD_SKIN_MINE);
     you.x = CHECK.x - 0.85;
     you.z = 0.0;
@@ -653,7 +589,6 @@ export function buildCrowd(o: {
 
   function update(f: CrowdFrame) {
     const { t, dt, story } = f;
-    activeLang = f.lang;
     group.visible = f.crowd > 0.01;
     live = f.crowd > 0.9;
     if (!group.visible) {
@@ -663,20 +598,19 @@ export function buildCrowd(o: {
     }
     if (!live && held) release();
 
-    // Kural veya dil değiştiyse etiketleri anında tazele.
-    const rk = ruleKeyOf(story, f.lang);
-    if (rk !== lastRuleKey) {
-      lastRuleKey = rk;
+    // Kural değiştiyse eski kararı gösteren etiketler tazelenir.
+    if (story.min !== lastMin) {
+      lastMin = story.min;
       for (const p of people) {
         if (p.mode === "gone" || p.mode === "stroll") continue;
         const tone = p.mode === "trespass" || p.mode === "ko" ? "no" : "idle";
-        paint(p, tone, story, f.lang);
+        paint(p, tone);
       }
     }
 
     const cursor = !!f.ray && !!f.ray.intersectPlane(mid, at);
     const holdingOverBorder = !!held && held.x > BORDER_X + 0.12;
-    const heldOk = !!held && evaluatePerson(held, story);
+    const heldOk = !!held && held.bal >= story.min;
 
     // Denetimdeki kişi dışarı alındıysa veya durum değiştiyse istasyonu kilitten kurtar.
     if (station && station.mode !== "check") station = null;
@@ -854,7 +788,7 @@ export function buildCrowd(o: {
         if (e >= 1) p.mode = "summon";
       } else if (!p.mine && p.clock > 0) {
         p.clock -= dt;
-        if (p.clock <= 0) respawn(p, story);
+        if (p.clock <= 0) respawn(p);
       }
 
       // ── Yönelim & eklemli animasyon ──

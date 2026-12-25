@@ -14,10 +14,10 @@ interface TicketProps {
   rules: string[][];
   hasContent: boolean;
   pose: "watch" | "cover" | "away";
-  tone: "wallets" | "holders" | "capsule" | "expiring" | "custom";
+  tone: "holders" | "wallets" | "custom";
 }
 
-// Gizli mesaj, dosya ve dosya adı bu bileşene hiç gelmez.
+// Mesaj, dosya ve dosya adı bu bileşene hiç gelmez.
 export function LinkTicket({ lang, kind, note, rules, hasContent, tone, pose }: TicketProps) {
   const [back, setBack] = useState(false);
   const t = dicts[lang];
@@ -79,7 +79,7 @@ export function LinkTicket({ lang, kind, note, rules, hasContent, tone, pose }: 
               </div>
             </div>
             <div className={styles.stub}>
-              <p className={styles.small}>{t.formWho}?</p>
+              <p className={styles.small}>{t.formWho}</p>
               <div key={tone} className={styles.rules}>
                 {rules.map((clause, i) => (
                   <div key={i}>
@@ -102,8 +102,8 @@ export function LinkTicket({ lang, kind, note, rules, hasContent, tone, pose }: 
             <div>
               <h3>{tr ? "Herkese açık" : "Public"}</h3>
               <p>{tr
-                ? "Notun, erişim kuralları ve linki oluşturan ya da açan cüzdanların adresleri."
-                : "Your note, access rules and the wallet addresses used to create or open the link."}{" "}
+                ? "Başlık, kural ve linki oluşturan ya da açan cüzdanların adresleri."
+                : "The title, the rule and the wallet addresses used to create or open the link."}{" "}
                 {kind === "file"
                   ? (tr ? "Şifreli dosyanın boyutu da görünür." : "The encrypted file size is also visible.")
                   : (tr ? "Mesaj uzunluğu ancak tahmin edilebilir." : "Message length can only be estimated.")}</p>

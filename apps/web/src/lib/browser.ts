@@ -41,7 +41,7 @@ async function walletConnect(): Promise<Module | null> {
     projectId: WC_PROJECT_ID,
     metadata: {
       name: "itarel",
-      description: "Lock a secret behind an on-chain rule.",
+      description: "Links only your token holders can open.",
       url: siteUrl,
       icons: [`${siteUrl}/icon-512.png`],
     },

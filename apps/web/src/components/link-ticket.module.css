@@ -24,8 +24,6 @@
   transition: opacity 350ms, background 350ms;
 }
 .ticket[data-tone="wallets"] { --face: var(--lilac); --print: var(--black); }
-.ticket[data-tone="capsule"] { --face: var(--sun); --print: var(--black); }
-.ticket[data-tone="expiring"] { --face: var(--blue); }
 .ticket[data-tone="custom"] { --face: var(--pink); --print: var(--black); }
 .toolbar {
   position: absolute;

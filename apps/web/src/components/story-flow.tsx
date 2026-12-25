@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Lang } from "@/lib/i18n";
+import { dicts, type Lang } from "@/lib/i18n";
 import { LogoMark } from "./brand";
 import { clamp01, smooth } from "./film/beats";
 import { useFilm } from "./film/provider";
-import { RULES, setRule, setScenario, setWallet, storyBal, storyOk, useStory, WALLETS } from "./film/story";
+import { RULES, setRule, setWallet, storyBal, storyOk, useStory, WALLETS } from "./film/story";
 import s from "./story-flow.module.css";
 
 const stops = [0.28, 0.5, 0.77];
@@ -37,7 +37,7 @@ function draw(stage: HTMLElement, p: number) {
   return p > 0.844 ? stops.length : Math.round(roll);
 }
 
-function Handset({ tr, bal, min }: { tr: boolean; bal: number; min: number }) {
+function Handset({ tr, note, bal, min }: { tr: boolean; note: string; bal: number; min: number }) {
   const ok = bal >= min;
   const address = bal === 250 ? "GB7M ··· K2QX" : bal === 100 ? "GCX4 ··· WZRL" : "G2X9 ··· 8P4L";
   return (
@@ -62,16 +62,16 @@ function Handset({ tr, bal, min }: { tr: boolean; bal: number; min: number }) {
           <svg className={s.stellar} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="3">
             <path d="M7 22A13 13 0 0 1 29 10M33 18A13 13 0 0 1 11 30M2 25 38 7M2 33 38 15"/>
           </svg>
-          <strong>{bal} <small>XLM</small></strong>
+          <strong>{bal} <small>FERN</small></strong>
           <code>{address}</code>
         </div>
         <div className={s.request}>
           <LogoMark className={s.mark} />
-          <b>{tr ? "Kulis daveti" : "Backstage pass"}</b>
+          <b>{note}</b>
           <small>itarel · Stellar testnet</small>
           <div className={s.check}>
-            <div>{tr ? "Gereken bakiye" : "Required balance"}<b>{min}+ XLM</b></div>
-            <div>{tr ? "Cüzdanın" : "Your wallet"}<b>{bal} XLM</b></div>
+            <div>{tr ? "Gereken bakiye" : "Required balance"}<b>{min}+ FERN</b></div>
+            <div>{tr ? "Cüzdanın" : "Your wallet"}<b>{bal} FERN</b></div>
             <span data-ok={ok}>{ok ? (tr ? "✓  Şart sağlandı" : "✓  Rule met") : (tr ? "×  Bakiye yetersiz" : "×  Below minimum")}</span>
           </div>
         </div>
@@ -84,11 +84,11 @@ function Pass({ tr, ok }: { tr: boolean; ok: boolean }) {
   return (
     <div className={s.pass} aria-hidden>
       <div className={s.stub}><LogoMark className={s.mark} /> ITAREL <span>№ 001</span></div>
-      <strong>{tr ? "Kulis" : "Backstage"}</strong>
-      <div className={s.gate}>{tr ? "CUMARTESİ" : "SATURDAY"} <i/> 19:00 <i/> {tr ? "B KAPISI" : "GATE B"}</div>
+      <strong>{tr ? "2. sezon" : "Season 2"}</strong>
+      <div className={s.gate}>FERN <i/> {tr ? "SAHİPLERİNE ÖZEL" : "HOLDERS ONLY"}</div>
       <div className={s.perforation}/>
       <div className={s.secret} data-ok={ok}>
-        {ok && <><span>{tr ? "Kapı şifresi" : "Door code"}</span><b>4471</b></>}
+        {ok && <><span>{tr ? "Başlıyor" : "It starts"}</span><b>{tr ? "CUM 18:00" : "FRI 18:00"}</b></>}
         <div className={s.cipher}>
           91f2 0c44 7af8 9a20 3b3e<br/>f210 6b7a 9e3d 01c4 b8a2<br/>
           7c44 d912 e50b 2fa9 61ce<br/>3b9a 0e77 8f21 c4d5 a06f
@@ -152,21 +152,21 @@ export function StoryFlow({ lang }: { lang: Lang }) {
     {
       name: tr ? "Cüzdan" : "Wallet",
       title: tr ? "Cüzdanını seç." : "Pick a wallet.",
-      body: tr ? "Bir bakiye seç. Gerçek bir davette tek imzayla cüzdanın sana ait olduğunu kanıtlarsın." : "Try a sample balance. On a real link, one signature proves the wallet is yours.",
+      body: tr ? "Bir bakiye seç. Gerçek bir linkte tek imza, cüzdanın sana ait olduğunu kanıtlar." : "Try a sample balance. On a real link, one signature proves the wallet is yours.",
       value: bal,
     },
     {
       name: tr ? "Erişim kuralı" : "Access rule",
       title: tr ? "Sınırı belirle." : "Set the limit.",
-      body: tr ? `Davet için minimum bakiyeyi seç. Cüzdanında ${bal} XLM var.` : `How much XLM should it take to open the pass? Your wallet holds ${bal} XLM.`,
+      body: tr ? `Açmak için kaç FERN gereksin? Bu cüzdanda ${bal} var.` : `How much FERN should it take to open the link? This wallet holds ${bal}.`,
       value: `${story.min}+`,
     },
     {
-      name: tr ? "Kulis daveti" : "Backstage pass",
-      title: ok ? (tr ? "İçeridesin." : "You’re in.") : (tr ? "Kapı kapalı." : "No entry."),
+      name: tr ? "İçindeki" : "What’s inside",
+      title: ok ? (tr ? "Açıldı." : "It opens.") : (tr ? "Kilitli kaldı." : "It stays shut."),
       body: ok
-        ? (tr ? `${bal} XLM, ${story.min} XLM şartını karşılıyor. Cüzdanın daveti açtı. Kapı şifren 4471.` : `Your ${bal} XLM meets the ${story.min} XLM minimum. The pass opens to reveal door code 4471.`)
-        : (tr ? `${story.min} XLM gerekiyor. ${bal} XLM ile davet şifreli kalır. Başka bir cüzdan dene.` : `The pass needs ${story.min} XLM. With ${bal} XLM it stays encrypted. Try another wallet.`),
+        ? (tr ? `${bal} FERN, en az ${story.min} şartını karşılıyor. Sahip, 2. sezonun ne zaman başladığını herkesten önce öğrendi.` : `${bal} FERN meets the minimum of ${story.min}. This holder learns when season 2 starts before anyone else.`)
+        : (tr ? `${story.min} FERN gerekiyor. ${bal} ile içindeki şifreli kalır. Başka bir cüzdan dene.` : `The link asks for ${story.min} FERN. With ${bal} it stays encrypted. Try another wallet.`),
       value: ok ? (tr ? "Açık" : "Open") : (tr ? "Kilitli" : "Locked"),
     },
   ];
@@ -183,7 +183,7 @@ export function StoryFlow({ lang }: { lang: Lang }) {
             {tr ? <>Link herkeste<br/>olabilir.</> : <>Anyone can hold<br/>the link.</>}
           </span>{" "}
           <span className={s.lower}>
-            {tr ? <>Yalnızca doğru<br/>cüzdan açar.</> : <>Only the right<br/>wallet opens it.</>}
+            {tr ? <>Yalnızca sahipler<br/>açar.</> : <>Only holders<br/>open it.</>}
           </span>
         </h2>
         <button type="button" className={s.start} inert={active !== -1} onClick={() => jump(0)}>
@@ -192,13 +192,13 @@ export function StoryFlow({ lang }: { lang: Lang }) {
             <path d="M8 2v15m-6-6 6 6 6-6" />
           </svg>
         </button>
-        <div className={s.visual}><Handset tr={tr} bal={bal} min={story.min}/><Pass tr={tr} ok={ok}/></div>
+        <div className={s.visual}><Handset tr={tr} note={dicts[lang].land.flowNote} bal={bal} min={story.min}/><Pass tr={tr} ok={ok}/></div>
         <div className={s.ribbon}>
           <div className={s.reel} aria-hidden>
             <div className={s.introMark}><LogoMark className={s.ribbonLogo} /></div>
             {steps.map(({ value }, i) => (
               <div key={i} className={s.number}>
-                <b>{value}</b>{i < 2 && <span>XLM</span>}
+                <b>{value}</b>{i < 2 && <span>FERN</span>}
               </div>
             ))}
           </div>
@@ -216,11 +216,10 @@ export function StoryFlow({ lang }: { lang: Lang }) {
                   {(i === 1 ? RULES : WALLETS).map(n => (
                     <button type="button" key={n} aria-pressed={n === (i === 1 ? story.min : bal)}
                       onClick={() => {
-                        setScenario("holders");
                         if (i === 1) setRule(n);
                         else setWallet(n);
                       }}>
-                      {n}{i === 1 && "+"} XLM
+                      {n}{i === 1 && "+"} FERN
                     </button>
                   ))}
                 </div>

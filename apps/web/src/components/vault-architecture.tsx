@@ -43,8 +43,8 @@ function Console({ tr }: { tr: boolean }) {
   const count = online.filter(Boolean).length;
   const unlocked = count >= 2;
   const lines = tr
-    ? ["$ itarel open kulis", "✓ Cüzdan imzası doğrulandı", "✓ Stellar kuralı sağlandı", "› Anahtar parçaları isteniyor"]
-    : ["$ itarel open backstage", "✓ Wallet signature verified", "✓ Stellar rule matched", "› Requesting key shares"];
+    ? ["$ itarel open sezon-2", "✓ Cüzdan imzası doğrulandı", "✓ 120 FERN, kural en az 100", "› Anahtar parçaları isteniyor"]
+    : ["$ itarel open season-2", "✓ Wallet signature verified", "✓ 120 FERN, rule asks for 100", "› Requesting key shares"];
 
   return (
     <div className={s.experiment}>
@@ -58,7 +58,7 @@ function Console({ tr }: { tr: boolean }) {
           {lines.map(line => <div key={line}><span data-type>{line}</span></div>)}
           <div data-result className={s.result} aria-live="polite" data-open={unlocked}>
             <span>{count}/3 {tr ? "aktif" : "online"} · {unlocked ? (tr ? "açıldı" : "unlocked") : (tr ? "kilitli" : "locked")}</span>
-            <b>{unlocked ? (tr ? "B KAPISI / 4471" : "GATE B / 4471") : "•••••• / ••••"}</b>
+            <b>{unlocked ? (tr ? "CUMA / 18:00" : "FRIDAY / 18:00") : "•••••• / •••••"}</b>
           </div>
         </div>
       </div>
@@ -67,8 +67,8 @@ function Console({ tr }: { tr: boolean }) {
         <p className={s.script}>{tr ? "Şimdi sen dene" : "Try it yourself"}</p>
         <h3>{tr ? "İkisi yeter." : "Two will do."}</h3>
         <p>{tr
-          ? "Stellar erişim kuralını kontrol eder. Şartı sağlayan cüzdan için üç düğümden ikisi yanıt verirse tarayıcı daveti açar. Birini kapat, sonra birini daha."
-          : "Stellar checks the access rule. If your wallet qualifies, replies from any two nodes let your browser open the pass. Switch one off, then another."}</p>
+          ? "Stellar erişim kuralını kontrol eder. Şartı sağlayan cüzdan için üç düğümden ikisi yanıt verirse tarayıcı içeriği açar. Birini kapat, sonra birini daha."
+          : "Stellar checks the access rule. If your wallet qualifies, replies from any two nodes let your browser open the link. Switch one off, then another."}</p>
         <div className={s.switches} role="group" aria-label={tr ? "Anahtar düğümleri" : "Key nodes"}>
           {online.map((on, i) => (
             <button key={i} type="button" aria-pressed={on} onClick={() => setOnline(online.map((v, j) => i === j ? !v : v))}>
@@ -98,8 +98,8 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
             <p className={s.script}>{tr ? "Perde arkası" : "Under the hood"}</p>
             <h2 id="inside-title">{tr ? "Tek anahtar." : "One key."}<br/><em>{tr ? "Üç parça." : "Three pieces."}</em></h2>
             <p>{tr
-              ? "Tarayıcın sırrını şifreler ve anahtarı üç düğüme paylaştırır. Tek bir parça sırrı açmaya yetmez."
-              : "Your browser encrypts the secret and splits the key across three nodes. One piece alone can’t open it."}</p>
+              ? "Tarayıcın içeriği şifreler ve anahtarı üç düğüme paylaştırır. Tek bir parça açmaya yetmez."
+              : "Your browser encrypts the content and splits the key across three nodes. One piece alone can’t open it."}</p>
             <Link href="/how">{tr ? "Teknik mimariyi incele" : "Explore the architecture"} <span aria-hidden>↗</span></Link>
           </div>
           <Thrower />
@@ -107,7 +107,7 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
         <Console tr={tr}/>
         <FieldBook tr={tr}/>
         <div className={s.outro}>
-          <h3 data-underline><span>{tr ? "Sıra sende." : "Your turn."}</span></h3>
+          <h3 data-underline><span>{tr ? "Topluluğun ne açacak?" : "What will your holders open?"}</span></h3>
           <Link href="/app#lock">{t.land.dockLock} <span aria-hidden>↗</span></Link>
         </div>
       </section>
@@ -116,8 +116,8 @@ export function VaultArchitecture({ lang }: { lang: Lang }) {
           <div className={s.footerBrand}>
             <Lockup className={s.lockup}/>
             <p>{tr
-              ? "Şartı sen koyarsın, sağlayan açar."
-              : "You set the rule. Whoever meets it gets in."}</p>
+              ? "Tek link. Yalnızca token sahiplerine."
+              : "One link. Only for holders."}</p>
           </div>
           <nav aria-labelledby="footer-app">
             <h4 id="footer-app">{tr ? "Uygulama" : "App"}</h4>

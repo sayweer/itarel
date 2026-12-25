@@ -39,8 +39,8 @@ export function FieldBook({ tr }: { tr: boolean }) {
           <small>ITAREL &nbsp; / &nbsp; 02</small>
           <h3 data-write>{tr ? "Paylaşmadan önce" : "Before you share"}</h3>
           <LockSketch />
-          <p data-write>{tr ? "Bağımsız güvenlik denetimi henüz tamamlanmadı. Kritik sırlarını buraya yükleme." : "The independent security audit is still pending. Keep critical secrets out of the beta."}</p>
-          <p data-write>{tr ? "Unutma, daveti açabilen biri gördüklerini kopyalayabilir." : "Remember, anyone who opens a link can copy what they see."}</p>
+          <p data-write>{tr ? "Bağımsız güvenlik denetimi henüz tamamlanmadı. Topluluğunu zora sokacak bir şeyi buraya koyma." : "The independent security audit is still pending. Keep anything that could hurt your community out of the beta."}</p>
+          <p data-write>{tr ? "Unutma, linki açabilen biri gördüklerini kopyalayabilir." : "Remember, anyone who opens a link can copy what they see."}</p>
         </section>
       </div>
     </div>

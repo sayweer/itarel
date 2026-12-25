@@ -13,9 +13,9 @@ const hand = Caveat({ variable: "--font-caveat", subsets: ["latin", "latin-ext"]
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: "itarel: locked links on Stellar", template: "%s · itarel" },
+  title: { default: "itarel: links only your token holders can open", template: "%s · itarel" },
   description:
-    "Lock a message or file behind an on-chain rule (token holders, wallet lists, dates) and share one link. Only qualifying Stellar wallets can open it.",
+    "Share news, files and event details with your Stellar token community in one link. Everyone can see it; only wallets that hold your token can open it.",
 };
 
 export const viewport: Viewport = {

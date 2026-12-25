@@ -111,7 +111,7 @@ export function Devices({ lang }: { lang: Lang }) {
         {steps.map((c, i) => (
           <div key={i} className={`absolute inset-0 motion-reduce:static motion-reduce:translate-y-0! motion-reduce:opacity-100! ${pop} ${i === phase ? "translate-y-0 opacity-100" : `pointer-events-none opacity-0 ${i < phase ? "-translate-y-6" : "translate-y-6"}`}`}>
             <h2 className={`font-serif leading-[0.95] font-black tracking-[-0.045em] text-balance ${film ? "text-[clamp(1.875rem,4.4vw,3.75rem)]" : "max-w-[12ch] text-[clamp(1.875rem,4.6vw,4rem)]"} ${i === 2 && result !== null ? (result ? "text-sun" : "text-pink") : ""}`}>{c.t}</h2>
-            <p className={`text-ink-2 ${film ? "mx-auto mt-3 max-w-[44ch] text-[clamp(0.9375rem,1.25vw,1.125rem)] leading-snug [@media(max-height:520px)]:hidden" : "mt-3 max-w-[40ch] text-[0.9375rem] leading-snug sm:mt-6 sm:text-[1.125rem] sm:leading-relaxed"}`}>{c.b}</p>
+            <p className={`text-ink-2 ${film ? "mx-auto mt-3 max-w-[44ch] text-balance text-[clamp(0.9375rem,1.25vw,1.125rem)] leading-snug [@media(max-height:520px)]:hidden" : "mt-3 max-w-[40ch] text-[0.9375rem] leading-snug sm:mt-6 sm:text-[1.125rem] sm:leading-relaxed"}`}>{c.b}</p>
           </div>
         ))}
       </div>
@@ -136,7 +136,7 @@ export function Devices({ lang }: { lang: Lang }) {
               }}
               className={`h-10 rounded-full px-3.5 font-mono text-[13px] font-bold whitespace-nowrap transition-[background-color,color,scale] duration-150 active:scale-95 ${w === bal ? "bg-lilac text-black" : "bg-paper-3 text-ink-2 hover:text-ink"}`}
             >
-              {w} XLM
+              {w} FERN
             </button>
           ))}
         </div>
@@ -185,7 +185,7 @@ export function Devices({ lang }: { lang: Lang }) {
                         </div>
                         <div className="flex min-h-0 flex-col gap-[0.5em]">
                           <p className="text-[0.75em] font-bold text-white/50">{tl.devForm.rule}</p>
-                          <span className={`w-fit rounded-full bg-lilac px-[0.9em] py-[0.3em] font-mono text-[0.8em] font-bold text-black ${pop} ${typed > sample.length * 0.5 ? "" : "translate-y-[0.6em] opacity-0"}`}>XLM ≥ {story.min}</span>
+                          <span className={`w-fit rounded-full bg-lilac px-[0.9em] py-[0.3em] font-mono text-[0.8em] font-bold text-black ${pop} ${typed > sample.length * 0.5 ? "" : "translate-y-[0.6em] opacity-0"}`}>FERN ≥ {story.min}</span>
                           <span className={`text-[0.8em] leading-tight font-bold ${pop} ${typed > sample.length * 0.75 ? "" : "translate-y-[0.6em] opacity-0"}`}>{tl.devRule(story.min)}</span>
                           <span className={`mt-auto grid min-h-[2.8em] place-items-center rounded-full px-[0.6em] text-center font-bold transition-colors duration-300 ${linked ? "bg-sun font-mono text-[0.78em] text-black" : "bg-orange text-[1em] text-white"}`}>
                             {linked ? "itarel.xyz/l/7Qk2… ✓" : tl.devForm.lock}

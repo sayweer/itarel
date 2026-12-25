@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "next typegen && tsc --noEmit"
+    "test": "next typegen && tsc --noEmit && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
