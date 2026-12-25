@@ -10,6 +10,7 @@ import {
   BASE_FEE,
   Contract,
   hash,
+  Operation,
   rpc,
   scValToNative,
   StrKey,
@@ -103,6 +104,17 @@ export interface PreparedLock {
 
 /** Bu boyuttan büyük mühürlü içerik zincir dışına (blob) gider. Sözleşme sınırı 4096. */
 export const MAX_INLINE = 4096;
+
+/**
+ * İçeriğin mühürlendikten sonraki boyutu, şifrelemeden. Biçim `itarel-crypto` payload.rs'dedir:
+ * nonce 12 + etiket 16 + düz metin (10 bayt alan başlığı, ad, tür, veri). Metin 64'ün katına
+ * doldurulur, dosya doldurulmaz.
+ */
+export function sealedSize(c: { kind: "text" | "file"; name: string; mime: string; size: number }): number {
+  const utf8 = (s: string) => new TextEncoder().encode(s).length;
+  const plain = 10 + utf8(c.name) + utf8(c.mime) + c.size;
+  return 28 + (c.kind === "text" ? Math.ceil(plain / 64) * 64 : plain);
+}
 const POLICY_DOMAIN = new TextEncoder().encode("itarel/policy/v1");
 /** Simülasyon kaynağı: okuma için hesabın var olması gerekmez. */
 const SIM_SOURCE = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
@@ -324,6 +336,19 @@ export class Itarel {
   /** Herkes bir politikanın zincirdeki ömrünü en uzun süreye uzatabilir; ücreti çağıran öder. */
   buildExtendTx(caller: string, policyId: string): Promise<string> {
     return this.buildTx(caller, this.engine.call("extend", bytesVal(unhex(policyId))));
+  }
+
+  /** Klasik bir varlığın Soroban sözleşme adresi. Sözleşme henüz kurulmamış olabilir. */
+  assetContract(code: string, issuer: string): string {
+    return new Asset(code, issuer).contractId(this.cfg.networkPassphrase);
+  }
+
+  /**
+   * Klasik varlığın Soroban sözleşmesini (SAC) kurar. Bakiye kuralı bu sözleşmeye sorar; kurulmadan
+   * hiçbir cüzdan kuralı sağlayamaz. Herkes kurabilir, kurana varlık üzerinde yetki vermez.
+   */
+  buildAssetContractTx(source: string, code: string, issuer: string): Promise<string> {
+    return this.buildTx(source, Operation.createStellarAssetContract({ asset: new Asset(code, issuer) }));
   }
 
   /**
@@ -745,6 +770,22 @@ export class Itarel {
       return { symbol, decimals };
     } catch (e) {
       // Simülasyon hatası: sözleşme yok ya da token arayüzünü sunmuyor.
+      if (e instanceof ItarelError) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Token sözleşmesi klasik bir varlığın SAC'ı ise kodu ve ihraççısı; değilse null. `name` yabancı
+   * sözleşmeden geldiği için sonuç yalnızca adres yeniden hesaplanıp tuttuğunda döner.
+   */
+  async classicAsset(token: string): Promise<{ code: string; issuer: string } | null> {
+    try {
+      const name = String(scValToNative(await this.simulate(new Contract(token), "name", [])));
+      const m = /^([A-Za-z0-9]{1,12}):(G[A-Z2-7]{55})$/.exec(name);
+      if (!m || !StrKey.isValidEd25519PublicKey(m[2]!)) return null;
+      return this.assetContract(m[1]!, m[2]!) === token ? { code: m[1]!, issuer: m[2]! } : null;
+    } catch (e) {
       if (e instanceof ItarelError) return null;
       throw e;
     }
