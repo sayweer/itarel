@@ -4,9 +4,9 @@
 
 # itarel
 
-**Locked links on Stellar.**
+**One link. Only for holders.**
 
-Lock a message or a file behind an on-chain rule, share one link, and only wallets that meet the rule can open it.
+itarel is for Stellar token communities. Put news, a file or event details behind a link and post it anywhere: everyone can see the link, but only wallets that hold your token can open it.
 
 [![ci](https://github.com/sayweer/itarel/actions/workflows/ci.yml/badge.svg)](https://github.com/sayweer/itarel/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -36,7 +36,10 @@ Lock a message or a file behind an on-chain rule, share one link, and only walle
 
 ## Overview
 
+- **Made for token communities.** Pick your token from your wallet, or by code and issuer, and set the minimum balance. The app then writes an announcement you can paste into Discord, X or Telegram.
+- **Works with classic Stellar assets.** If your token has no contract on Stellar yet, the form detects it and creates it in one step.
 - **The rule lives on chain.** A Soroban contract decides who may open a link: holders of a token, a list of wallets, members with a role, or anyone inside a time window.
+- **See who it reached.** The creator's page counts the wallets that opened each link, read from on-chain events.
 - **Content is encrypted in the browser.** The key is split across three key servers and any two are needed to recover it. The servers never receive the content.
 - **Readers need no XLM.** On a deployment with a sponsor, the reader signs a single authorization entry and the sponsor pays the network fee.
 - **Text and files.** Small content is stored on chain. Larger content, up to 25 MB in the web app, goes to a blob store, with its hash on chain.
