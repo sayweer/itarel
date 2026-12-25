@@ -8,19 +8,19 @@ import styles from "./link-guide.module.css";
 
 const copy = {
   tr: {
-    title: "Kilitlemeden", end: "önce", demo: "Kulis demosu", reset: "Sıfırla",
+    title: "Paylaşmadan", end: "önce", demo: "FERN demosu", reset: "Sıfırla",
     tabs: ["Erişim", "Bakiye", "Kopya", "Süre"],
-    questions: ["Kodu kim görebilir?", "Tokenlar el değiştirirse?", "Kopya da silinir mi?", "Link ne kadar yaşar?"],
-    prompt: "En az 100 XLM gerekiyor. Bir cüzdanla dene.",
-    low: (name: string, gap: number) => `${name} cüzdanında ${gap} XLM eksik. Kod gizli kaldı.`,
-    open: (name: string) => `${name} bileti açtı. Kapı kodu 4471.`,
+    questions: ["İçindekini kim görür?", "Token'lar el değiştirirse?", "Kopya da silinir mi?", "Link ne kadar yaşar?"],
+    prompt: "En az 100 FERN gerekiyor. Bir cüzdanla dene.",
+    low: (name: string, gap: number) => `${name} cüzdanında ${gap} FERN eksik. İçindeki gizli kaldı.`,
+    open: (name: string) => `${name} linki açtı. 2. sezon cuma 18:00'de.`,
     pull: "Kopya için bileti çek.",
     copied: "Kopyan hazır. Linki kaldırmayı dene.",
     removed: "Link kaldırıldı. Yeni açılışlar durdu.",
     expired: "Süre doldu. Yeni açılışlar durdu.",
     kept: "Kopyan sende.",
-    transfer: "200 XLM’i iki cüzdana dağıt",
-    transferTo: (to: "A" | "B") => `60 XLM → ${to}’ye gönder`,
+    transfer: "200 FERN’i iki cüzdana dağıt",
+    transferTo: (to: "A" | "B") => `60 FERN → ${to}’ye gönder`,
     passShort: "≥ 100",
     failShort: "< 100",
     save: "Bileti kopyala", remove: "Demo linkini kaldır", restore: "Kaldırmayı geri al",
@@ -31,19 +31,19 @@ const copy = {
     live: "Demo linki aktif.", link: "Linke dön", rewind: "Geri al ve süreyi dene",
   },
   en: {
-    title: "Before you", end: "lock", demo: "Backstage demo", reset: "Reset",
+    title: "Before you", end: "share", demo: "FERN demo", reset: "Reset",
     tabs: ["Access", "Balance", "Copy", "Time"],
-    questions: ["Who can see the code?", "What if the tokens move?", "Does the copy vanish too?", "How long does a link last?"],
-    prompt: "It takes 100 XLM to open. Try a wallet.",
-    low: (name: string, gap: number) => `Wallet ${name} is ${gap} XLM short. The code stays hidden.`,
-    open: (name: string) => `${name} opened the pass. Door code 4471.`,
+    questions: ["Who sees what's inside?", "What if the tokens move?", "Does the copy vanish too?", "How long does a link last?"],
+    prompt: "It takes 100 FERN to open. Try a wallet.",
+    low: (name: string, gap: number) => `Wallet ${name} is ${gap} FERN short. The message stays hidden.`,
+    open: (name: string) => `${name} opened it. Season 2 starts Friday, 18:00.`,
     pull: "Pull the ticket to keep a copy.",
     copied: "Copy saved. Try removing the link.",
     removed: "Link removed. No new opens.",
     expired: "Link expired. No new opens.",
     kept: "You still have the copy.",
-    transfer: "Split 200 XLM between wallets",
-    transferTo: (to: "A" | "B") => `Send 60 XLM → ${to}`,
+    transfer: "Split 200 FERN between wallets",
+    transferTo: (to: "A" | "B") => `Send 60 FERN → ${to}`,
     passShort: "≥ 100",
     failShort: "< 100",
     save: "Copy ticket", remove: "Remove demo link", restore: "Undo removal",
@@ -55,7 +55,7 @@ const copy = {
   },
 };
 
-// Kullanıcının cüzdanı ve formundan bağımsız, tek bir örnek davet.
+// Kullanıcının cüzdanı ve formundan bağımsız, tek bir örnek link.
 const initial = { a: 120, visitor: null as "A" | "B" | null, month: 0, removed: false, saved: false, print: 0 };
 
 export function LinkGuide({ lang }: { lang: Lang }) {
@@ -176,7 +176,7 @@ export function LinkGuide({ lang }: { lang: Lang }) {
                     step="5"
                     value={a}
                     disabled={blocked}
-                    aria-valuetext={`A: ${a} XLM, B: ${200 - a} XLM`}
+                    aria-valuetext={`A: ${a} FERN, B: ${200 - a} FERN`}
                     onChange={(e) => setDemo({ ...demo, a: e.target.valueAsNumber, visitor: visitor ?? "A" })}
                   />
                 </label>
@@ -229,7 +229,7 @@ export function LinkGuide({ lang }: { lang: Lang }) {
                       <span className={styles.avatar}>{name}</span>
                       <span className={styles.walletInfo}>
                         <span className={styles.walletTop}>
-                          <strong>{balance[name]} XLM</strong>
+                          <strong>{balance[name]} FERN</strong>
                           <em className={styles.badge}>{ok ? `✓ ${c.passShort}` : c.failShort}</em>
                         </span>
                         <span className={styles.meter} aria-hidden>

@@ -39,6 +39,7 @@ export function PassPrinter({
 }: Props) {
   const tr = lang === "tr";
   const open = state === "open";
+  const when = tr ? "CUM 18:00" : "FRI 18:00";
   const inactive = state === "expired" || state === "removed";
   const artRef = useRef<HTMLDivElement>(null);
   const pull = useRef<{ id: number; start: number } | null>(null);
@@ -53,8 +54,8 @@ export function PassPrinter({
         : step === 3 && month > 0
           ? tr ? `${6 - month} AY KALDI` : `${6 - month} MO LEFT`
           : visitor && visitorBalance !== null
-            ? `${visitor} · ${visitorBalance} XLM`
-            : "≥ 100 XLM";
+            ? `${visitor} · ${visitorBalance} FERN`
+            : "≥ 100 FERN";
 
   function handleSceneMove(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== "mouse" || pull.current) return;
@@ -114,7 +115,7 @@ export function PassPrinter({
           <g className={styles.noteHint}>
             <path d="M78 325q-17 54 77 42m-15-11 17 11-16 11" strokeWidth="3" />
             <text x="78" y="307" className={styles.hand} textAnchor="middle" transform="rotate(-9 78 307)">
-              {open && !copy ? (tr ? "çek!" : "pull!") : (tr ? "kulis" : "backstage")}
+              {open && !copy ? (tr ? "çek!" : "pull!") : (tr ? "sahiplere" : "holders")}
             </text>
           </g>
         </svg>
@@ -192,9 +193,9 @@ export function PassPrinter({
                     {visitorBalance !== null ? ` · ${visitorBalance}` : ""}
                   </span>
                 )}
-                <span className={styles.ticketTitle}>{tr ? "Kulis daveti" : "Backstage pass"}</span>
-                <span className={styles.small}>{tr ? "B KAPISI · 19.00" : "GATE B · 19:00"}</span>
-                <span className={styles.code}>{open ? "4471" : "••••"}</span>
+                <span className={styles.ticketTitle}>{tr ? "2. sezon" : "Season 2"}</span>
+                <span className={styles.small}>{tr ? "FERN SAHİPLERİNE" : "FOR FERN HOLDERS"}</span>
+                <span className={styles.code}>{open ? when : "••• ••:••"}</span>
                 <span className={styles.barcode} />
                 {inactive && <span key={state} className={styles.stamp}>{labels[lang][state]}</span>}
               </span>
@@ -204,7 +205,7 @@ export function PassPrinter({
         {copy && (
           <div className={styles.copy} data-saved-alert={inactive ? "true" : undefined} aria-hidden>
             <span className={styles.small}>{tr ? "KOPYA" : "COPY"}</span>
-            <span className={styles.code}>4471</span>
+            <span className={styles.code}>{when}</span>
             <span className={styles.barcode} />
           </div>
         )}

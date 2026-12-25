@@ -10,7 +10,6 @@ export function Outro({ lang }: { lang: Lang }) {
   const t = dicts[lang];
   const c = copy[lang].outro;
   const { sealed } = useMachine();
-  const appHref = `/app?tpl=holders&min=100&note=${encodeURIComponent(t.land.flowNote)}#lock`;
 
   const onAgain = () => {
     act.reset();
@@ -28,7 +27,7 @@ export function Outro({ lang }: { lang: Lang }) {
           <p>{c.body}</p>
         </div>
         <div className={styles.actions}>
-          <Link href={appHref}>{t.land.card.cta} <span aria-hidden>↗</span></Link>
+          <Link href="/app#lock">{t.land.dockLock} <span aria-hidden>↗</span></Link>
           <button type="button" onClick={onAgain}>{c.again}</button>
         </div>
       </div>

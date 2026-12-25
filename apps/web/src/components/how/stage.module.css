@@ -1,4 +1,4 @@
-/* The print, grooves and lettering share one coordinate system at every size. */
+/* The print, coin and lettering share one coordinate system at every size. */
 .poster {
   --stock: #ff5b24;
   background: var(--stock);
@@ -45,49 +45,18 @@
   color: var(--cream);
 }
 
-.record {
+.coin {
   width: 55%;
   aspect-ratio: 1;
-  border-radius: 50%;
   position: absolute;
   top: 5%;
   right: 9%;
-  background:
-    repeating-radial-gradient(circle closest-side, transparent 0 0.27cqw, rgb(245 240 232 / 0.16) 0.35cqw, transparent 0.5cqw),
-    repeating-conic-gradient(from 10deg, #101012 0deg, #353438 22deg, #131315 37deg, #08080a 66deg, #444347 92deg, #171719 114deg, #101012 180deg);
-  box-shadow: inset 0 0 0 0.6cqw var(--black), 0 1.25cqw 0 var(--orange-deep);
-  display: grid;
-  place-items: center;
+  border-radius: 50%;
+  box-shadow: 0 1.25cqw 0 var(--black);
   transform: rotate(17deg);
 }
 
-.record::before,
-.record::after {
-  content: "";
-  position: absolute;
-  width: 86%;
-  height: 86%;
-  border-radius: 50%;
-  border: 0.45cqw solid rgb(14 14 16 / 0.85);
-}
-
-.record::after { width: 59%; height: 59%; }
-
-.label {
-  display: flex;
-  justify-content: center;
-  width: 41%;
-  height: 41%;
-  background: var(--sun);
-  border-radius: 50%;
-  border: 0.45cqw solid var(--black);
-  outline: 0.2cqw solid var(--black);
-  outline-offset: -1.05cqw;
-  color: var(--black);
-  padding-top: 2.4cqw;
-}
-
-.mark { width: 7cqw; height: 6.6cqw; }
+.rim { font: 800 17px var(--font-mono); }
 
 .ticket {
   position: absolute;
@@ -195,11 +164,11 @@
 .poster[data-state="open"] .seal { color: var(--cream); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ticket, .record { transition: transform 420ms var(--ease-out-expo); }
+  .ticket, .coin { transition: transform 420ms var(--ease-out-expo); }
   .poster[data-state="sealed"] .ticket { transform: rotate(-5deg) translateY(4%); }
-  .poster[data-state="sealed"] .record { transform: rotate(35deg); }
+  .poster[data-state="sealed"] .coin { transform: rotate(35deg); }
   .poster[data-state="open"] .ticket { transform: rotate(-12deg) translateY(-5%); }
-  .poster[data-state="open"] .record { transform: rotate(375deg); }
+  .poster[data-state="open"] .coin { transform: rotate(375deg); }
   .seal { animation: stamp 320ms var(--ease-out-expo); }
 }
 

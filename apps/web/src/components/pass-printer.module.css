@@ -117,7 +117,7 @@
 .scene[data-state="denied"] .walletChip { background: #b4233c; color: #fff; }
 .ticketTitle { font-size: 3.9cqi; font-weight: 800; letter-spacing: -.05em; }
 .small { margin: .8cqi 0 1.3cqi; font: 700 2.05cqi var(--font-mono); }
-.code { font: 800 6.3cqi/1.05 var(--font-mono); letter-spacing: .13em; margin-right: -.13em; }
+.code { font: 800 4.5cqi/1.4 var(--font-mono); letter-spacing: .04em; margin-right: -.04em; white-space: nowrap; }
 .paper .code { width: 88%; border-top: .3cqi dashed #9b958c; padding-top: 1.4cqi; }
 .barcode {
   width: 76%;
@@ -149,7 +149,7 @@
   top: -2cqi;
   transform: rotate(-8deg);
 }
-.copy .code { font-size: 5cqi; }
+.copy .code { font-size: 3.6cqi; }
 .copy .small { font-size: 2.65cqi; }
 .stamp {
   position: absolute;

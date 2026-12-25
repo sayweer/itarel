@@ -4,8 +4,8 @@ export type Mark = "real" | "recorded" | "staged";
 
 const tr = {
   head: {
-    title: ["Kulise kim", "girebilir?"],
-    lede: "Kapı kodunu tek bir linkle paylaş. Kimlerin okuyacağını Stellar’daki kural belirlesin.",
+    title: ["Linki kim", "açabilir?"],
+    lede: "Kanalında tek bir link paylaşırsın. İçini kimin okuyacağını Stellar’daki kural belirler.",
   },
   exhibit: {
     heading: "Bir linkin nasıl çalıştığını dene",
@@ -14,9 +14,9 @@ const tr = {
     retry: "Sayfayı yenile",
   },
   stage: {
-    ticket: "KULİS",
-    day: "CUMARTESİ",
-    rule: (min: number) => `EN AZ ${min} XLM`,
+    ticket: "2. SEZON",
+    day: "SAHİPLERE",
+    rule: (min: number) => `EN AZ ${min} FERN`,
     pass: "GİRİŞ",
   },
   beats: {
@@ -28,7 +28,7 @@ const tr = {
     knock: {
       title: "Cüzdanı kontrol et",
       done: "Cüzdan onaylandı",
-      body: "Stellar’da mesajın şifreli hâli saklanır. Bu linki açmak için cüzdanda en az 100 XLM olmalı.",
+      body: "Stellar’da mesajın şifreli hâli saklanır. Bu linki açmak için cüzdanda en az 100 FERN olmalı. FERN hayali bir token.",
     },
     open: {
       title: "Mesajı aç",
@@ -51,7 +51,7 @@ const tr = {
     staged: "Burada taklit ediliyor. Gerçek uygulamada zincirde ve cüzdanda olur.",
   },
   compose: {
-    label: "Gizli mesaj",
+    label: "Sahiplere mesaj",
     tooLong: "En çok 158 bayt sığar. Biraz kısalt.",
     empty: "Önce bir mesaj yaz.",
   },
@@ -78,8 +78,8 @@ const tr = {
   },
   status: {
     failed: "Şifreleme modülü yüklenemedi. Sayfayı yenileyip tekrar dene.",
-    refused: "12 XLM yetmedi. Cüzdan imza atmadı. 100 veya 250 XLM’lik cüzdanı dene.",
-    granted: (n: number) => `${n} XLM yeterli. İzin yaklaşık 10 dakika geçerli.`,
+    refused: "12 FERN yetmedi. Cüzdan imza atmadı. 100 veya 250 FERN’lük cüzdanı dene.",
+    granted: (n: number) => `${n} FERN yeterli. İzin yaklaşık 10 dakika geçerli.`,
     grantedAuthor: "Yazar bakiye şartından muaf. Açılış sayacı değişmedi.",
     opened: "İki geçerli parça anahtarı oluşturdu. Mesaj yalnızca bu sekmede çözüldü. Okuyan artık bir kopyasını saklayabilir.",
     noRule: (n: number) => `Mesaj açıldı. Açılış sayacı değişmedi (${n}).`,
@@ -120,8 +120,8 @@ const tr = {
     access: "Bu mesajı kim okuyabilir?",
     roster: [
       ["Yazar", "Her zaman"],
-      ["12 XLM’lik cüzdan", "Açamaz"],
-      ["100 veya 250 XLM’lik cüzdan", "Açabilir"],
+      ["12 FERN’lük cüzdan", "Açamaz"],
+      ["100 veya 250 FERN’lük cüzdan", "Açabilir"],
       ["Tek anahtar sunucusu", "Açamaz"],
       ["itarel ekibi", "İki ana anahtarla açabilir"],
     ],
@@ -139,9 +139,9 @@ const tr = {
       team: ["Sunucuları çalıştıran, kuralı atlayabilir.", "Sunucular izni okur ve ona uyar; onları buna zorlayan bir matematik yok. Herhangi iki ana anahtar, kaldırılmış linkler dahil her şeyi okur. Bugün üç sunucu da itarel ekibinde ve tek bir barındırma hesabında: üçe bölme şu an yükü dağıtıyor, güveni değil."],
       rpc: ["Sunucular zinciri tek bir kaynaktan okur.", "Üçü de aynı RPC sağlayıcısına soruyor. O yanlış cevap verirse üçü birden yanılır."],
       audit: ["Kriptografi denetlenmedi.", "Bağımsız bir güvenlik denetimi yapılmadı. Bu bir testnet prototipi; açığa çıkması canını yakacak bir şeyi kilitleme."],
-      copy: ["Okuyan bir kopya saklayabilir.", "Sır bir kez açıldıysa açanın elindedir. Linki kaldırmak yeni açılışları durdurur, açılmış olanı geri almaz."],
-      once: ["Kurala bir kez bakılır.", "İzin yazılırken bakılır ve izin yaklaşık on dakika geçerlidir. Aynı tokenlar elden ele geçerek başka cüzdanlara da açtırabilir."],
-      public: ["Zincire yazılan herkese açıktır.", "Not, kural ve içindeki her adres, yazan cüzdan, açan cüzdanlar ve saatleri, şifreli boyut. Metin 64 baytlık basamaklara doldurulur; dosyanın boyutu olduğu gibi görünür."],
+      copy: ["Okuyan bir kopya saklayabilir.", "İçerik bir kez açıldıysa açanın elindedir. Linki kaldırmak yeni açılışları durdurur, açılmış olanı geri almaz."],
+      once: ["Kurala bir kez bakılır.", "İzin yazılırken bakılır ve izin yaklaşık on dakika geçerlidir. Aynı token’lar elden ele geçerek başka cüzdanlara da açtırabilir."],
+      public: ["Zincire yazılan herkese açıktır.", "Başlık, kural ve içindeki her adres, yazan cüzdan, açan cüzdanlar ve saatleri, şifreli boyut. Metin 64 baytlık basamaklara doldurulur; dosyanın boyutu olduğu gibi görünür."],
       history: ["Kaldırmak geçmişi silmez.", "Kaldırınca kayıt boşalır ve sunucular cevap vermeyi keser. Zincirin geçmişi ise durur; eski şifreli metin oradan okunabilir."],
       life: ["Linkin süresi dolabilir.", "Kayıt zincirde yaklaşık 180 gün durur. Süresi dolmadan herkes uzatabilir; dolduktan sonra link artık bir şey göstermez."],
       fee: ["Ağ ücretini kim öder?", "Açılışın ağ ücretini itarel karşılamaya çalışır. Bunun bir tavanı var; dolduğunda küçük ücreti açan cüzdan öder."],
@@ -181,15 +181,15 @@ const tr = {
   outro: {
     kicker: "STELLAR TESTNET",
     title: "Sıra sende.",
-    body: "100 XLM kuralıyla başla ya da kendi kuralını seç. Demodaki mesaj forma aktarılmaz.",
+    body: "Kendi token’ını seç, topluluğuna ilk linkini gönder. Demodaki mesaj forma aktarılmaz.",
     again: "Demoyu tekrarla",
   },
 };
 
 const en: typeof tr = {
   head: {
-    title: ["Who gets", "backstage?"],
-    lede: "Share a door code in one link. Let a rule on Stellar decide who can read it.",
+    title: ["Who can open", "the link?"],
+    lede: "You post one link in your channel. A rule on Stellar decides who can read what’s inside.",
   },
   exhibit: {
     heading: "Try a locked link",
@@ -198,9 +198,9 @@ const en: typeof tr = {
     retry: "Reload page",
   },
   stage: {
-    ticket: "BACKSTAGE",
-    day: "SATURDAY",
-    rule: (min) => `AT LEAST ${min} XLM`,
+    ticket: "SEASON 2",
+    day: "HOLDERS",
+    rule: (min) => `AT LEAST ${min} FERN`,
     pass: "PASS",
   },
   beats: {
@@ -212,7 +212,7 @@ const en: typeof tr = {
     knock: {
       title: "Check the wallet",
       done: "Wallet approved",
-      body: "Stellar stores the encrypted message. To open it, the rule on Stellar requires a balance of at least 100 XLM.",
+      body: "Stellar stores the encrypted message. To open it, the rule on Stellar requires at least 100 FERN, our made-up token.",
     },
     open: {
       title: "Reveal the message",
@@ -235,7 +235,7 @@ const en: typeof tr = {
     staged: "Imitated here. In the real app it happens on chain and in the wallet.",
   },
   compose: {
-    label: "Secret message",
+    label: "Message to holders",
     tooLong: "Shorten the message to 158 bytes or less.",
     empty: "Enter a message first.",
   },
@@ -262,8 +262,8 @@ const en: typeof tr = {
   },
   status: {
     failed: "The encryption module failed to load. Reload the page to try again.",
-    refused: "12 XLM falls short. Nothing was signed. Try the 100 or 250 XLM wallet.",
-    granted: (n) => `${n} XLM qualifies. The pass lasts about 10 minutes.`,
+    refused: "12 FERN falls short. Nothing was signed. Try the 100 or 250 FERN wallet.",
+    granted: (n) => `${n} FERN qualifies. The pass lasts about 10 minutes.`,
     grantedAuthor: "The author skips the balance check. The open count stays the same.",
     opened: "Two verified pieces rebuilt the key. The message was decrypted in this tab. The reader can now keep a copy.",
     noRule: (n) => `Message revealed. The open count stayed at ${n}.`,
@@ -304,8 +304,8 @@ const en: typeof tr = {
     access: "Who can read this message?",
     roster: [
       ["Author", "Always"],
-      ["Wallet with 12 XLM", "Cannot open"],
-      ["Wallet with 100 or 250 XLM", "Can open"],
+      ["Wallet with 12 FERN", "Cannot open"],
+      ["Wallet with 100 or 250 FERN", "Can open"],
       ["One key server", "Cannot open"],
       ["itarel team", "Can open with two master keys"],
     ],
@@ -323,9 +323,9 @@ const en: typeof tr = {
       team: ["Whoever runs the servers can skip the rule.", "The servers read the pass and obey it; no math forces them to. Any two master keys read everything, removed links included. Today all three servers are with the itarel team, in one hosting account: the three-way split currently spreads load, not trust."],
       rpc: ["The servers read the chain from one source.", "All three ask the same RPC provider. If it answers wrongly, all three are wrong together."],
       audit: ["The cryptography is unaudited.", "No independent security audit has been done. This is a testnet prototype; do not lock anything whose exposure would hurt you."],
-      copy: ["Readers can keep a copy.", "Once a secret is opened, the opener has it. Removing the link stops new opens; it cannot take back what was opened."],
+      copy: ["Readers can keep a copy.", "Once a link is opened, the opener has what was inside. Removing the link stops new opens; it cannot take back what was opened."],
       once: ["The rule is checked once.", "It is checked when the pass is written, and the pass lasts about ten minutes. The same tokens can be passed along to open it from other wallets."],
-      public: ["What goes on chain is public.", "The note, the rule and every address in it, the author's wallet, the wallets that opened it and when, the encrypted size. Text is padded to steps of 64 bytes; a file's size shows as it is."],
+      public: ["What goes on chain is public.", "The title, the rule and every address in it, the author's wallet, the wallets that opened it and when, the encrypted size. Text is padded to steps of 64 bytes; a file's size shows as it is."],
       history: ["Removing does not erase history.", "Removing empties the record and the servers stop answering. The chain's history remains; the old ciphertext can be read from it."],
       life: ["Links can expire.", "The record stays on chain for about 180 days. Anyone can extend it before it runs out; after that the link shows nothing."],
       fee: ["Who pays the network fee?", "itarel tries to cover the network fee for opening. There is a cap; once it is reached, the opening wallet pays the small fee."],
@@ -365,7 +365,7 @@ const en: typeof tr = {
   outro: {
     kicker: "STELLAR TESTNET",
     title: "Your turn.",
-    body: "Start with the 100 XLM rule or choose your own. The demo message stays here.",
+    body: "Pick your own token and send your community its first link. The demo message stays here.",
     again: "Replay demo",
   },
 };

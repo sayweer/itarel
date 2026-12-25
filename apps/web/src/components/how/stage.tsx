@@ -1,5 +1,5 @@
 import { dicts, type Lang } from "@/lib/i18n";
-import { Lockup, LogoMark } from "../brand";
+import { Lockup } from "../brand";
 import { toHex } from "./crypto";
 import { copy } from "./copy";
 import { deriveBars, MIN, type Machine } from "./machine";
@@ -40,6 +40,25 @@ function Ticket({ lang, text, bars, sealed = false }: {
   );
 }
 
+/** Hayali token FERN'in simgesi: bir eğrelti yaprağı (200 × 200 kutuda, ortada). */
+const FROND =
+  "M100 142C89.8 125 74.5 121.6 66 127.7C72.8 140.3 88.1 144.7 100 142ZM100 142C110.2 125 125.5 121.6 134 127.7C127.2 140.3 111.9 144.7 100 142ZM100 128.8C91 113.8 77.5 110.8 70 116.2C76 127.3 89.5 131.2 100 128.8ZM100 128.8C109 113.8 122.5 110.8 130 116.2C124 127.3 110.5 131.2 100 128.8ZM100 115.6C92.2 102.6 80.4 99.9 73.9 104.6C79.1 114.3 90.9 117.7 100 115.6ZM100 115.6C107.8 102.6 119.6 99.9 126.1 104.6C120.9 114.3 109.1 117.7 100 115.6ZM100 102.4C93.4 91.3 83.4 89.1 77.9 93.1C82.3 101.3 92.3 104.2 100 102.4ZM100 102.4C106.6 91.3 116.6 89.1 122.1 93.1C117.7 101.3 107.7 104.2 100 102.4ZM100 89.2C94.5 80.1 86.4 78.3 81.8 81.6C85.5 88.3 93.6 90.7 100 89.2ZM100 89.2C105.5 80.1 113.6 78.3 118.2 81.6C114.5 88.3 106.4 90.7 100 89.2ZM100 76C95.7 68.9 89.3 67.5 85.8 70C88.6 75.3 95 77.1 100 76ZM100 76C104.3 68.9 110.7 67.5 114.2 70C111.4 75.3 105 77.1 100 76ZM100 62.8C96.9 57.7 92.3 56.6 89.7 58.5C91.8 62.3 96.4 63.6 100 62.8ZM100 62.8C103.1 57.7 107.7 56.6 110.3 58.5C108.2 62.3 103.6 63.6 100 62.8ZM97.6 160 99 52Q100 40 101 52L102.4 160Z";
+
+function Coin() {
+  return (
+    <svg className={styles.coin} viewBox="0 0 200 200" fill="none" stroke="var(--black)">
+      <circle cx="100" cy="100" r="97" fill="var(--lilac)" strokeWidth="5" />
+      <circle cx="100" cy="100" r="89" strokeWidth="7" strokeDasharray="2.4 4.59" />
+      <circle cx="100" cy="100" r="81" strokeWidth="2.5" />
+      <path id="how-coin-rim" d="M100 164a64 64 0 1 1 .01 0" stroke="none" />
+      <text className={styles.rim} fill="var(--black)" stroke="none">
+        <textPath href="#how-coin-rim" textLength="396">FERN ★ FERN ★ FERN ★ FERN ★ </textPath>
+      </text>
+      <path d={FROND} fill="var(--black)" stroke="none" transform="translate(16 16) scale(.84)" />
+    </svg>
+  );
+}
+
 function Doodles() {
   return (
     <svg className={styles.doodles} viewBox="0 0 620 460" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
@@ -47,13 +66,7 @@ function Doodles() {
       <path d="M199 41c2 24 6 28 26 31-20 2-25 8-29 30-1-20-7-27-25-30 20-4 24-11 28-31Z
         M561 58q0 15 18 20-17 2-20 20-2-16-17-20 16-3 19-20Z
         M54 334q0 20 20 24-20 4-23 26-1-21-19-26 18-5 22-24Z" strokeWidth="3.5" />
-      <g transform="translate(171 391) rotate(12)">
-        <path d="M0 24V-9l39-16v34M0 1l39-15" />
-        <g fill="currentColor">
-          <ellipse cx="-8" cy="24" rx="9" ry="5" transform="rotate(-26 -8 24)" />
-          <ellipse cx="31" cy="9" rx="9" ry="5" transform="rotate(-26 31 9)" />
-        </g>
-      </g>
+      <path d={FROND} fill="currentColor" stroke="none" transform="translate(96 338) rotate(12) scale(.72)" />
       <path d="M294 395c-21 8-24 26 12 23 47-4 81-43 57-46-28-3-37 68 65 53l24-5m-22-8 24 8-17 15" strokeWidth="3.5"/>
     </svg>
   );
@@ -72,9 +85,7 @@ export function Stage({ lang, machine }: { lang: Lang; machine: Machine }) {
   return (
     <div className={styles.poster} data-state={state} aria-hidden>
       <div className={styles.art}>
-        <div className={styles.record}>
-          <div className={styles.label}><LogoMark className={styles.mark} /></div>
-        </div>
+        <Coin />
         <Doodles />
         <div className={styles.ticket}>
           <Ticket lang={lang} text={text} bars={deriveBars(machine.sealed?.header ?? null)} sealed={sealed} />

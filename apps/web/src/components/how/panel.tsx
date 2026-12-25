@@ -191,7 +191,7 @@ export function Panel({ lang, machine: m }: { lang: Lang; machine: Machine }) {
                         {CALLERS.map((caller) => (
                           <label key={caller}>
                             <input type="radio" name="how-caller" checked={m.caller === caller} onChange={() => act.pick(caller)} />
-                            <span>{caller === "author" ? c.callers.author : `${BAL[caller]} XLM`}</span>
+                            <span>{caller === "author" ? c.callers.author : `${BAL[caller]} FERN`}</span>
                           </label>
                         ))}
                       </div>
