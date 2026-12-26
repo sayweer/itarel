@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Asset, Keypair, StrKey } from "@stellar/stellar-sdk";
 import { audienceDraft, audienceOf, draft, fromRule, localInput, toRule } from "../src/lib/draft.ts";
+import { mergeLists, ruleSummary } from "../src/lib/format.ts";
 
 const issuer = Keypair.random().publicKey();
 const contract = new Asset("FERN", issuer).contractId("Test SDF Network ; September 2015");
@@ -65,4 +66,48 @@ test("üç haneli kesir binlik sanılmaz", () => {
 test("geçmişte kalan bitiş kopyalanmaz", () => {
   const rule = [[{ type: "balance", token: contract, min: 1n }, { type: "timeBefore", at: NOW / 1000 - 60 }]];
   assert.deepEqual(fromRule(rule, { [contract]: fern }, "en", NOW)[0].map((d) => d.type), ["balance"]);
+});
+
+const wallets = (n) => Array.from({ length: n }, () => Keypair.random().publicKey());
+const listed = (addresses) => draft("anyOf", { addresses: addresses.join("\n") });
+
+test("32'den uzun liste veya yollarına bölünür, kimse kaybolmaz ve diğer koşullar her yolda kalır", () => {
+  for (const [n, sizes] of [[1, [1]], [32, [32]], [33, [32, 1]], [40, [32, 8]], [128, [32, 32, 32, 32]]]) {
+    const all = wallets(n);
+    const { rule, invalid } = toRule([[listed(all), draft("timeBefore", { date: at(5) })]], "en", NOW);
+    assert.equal(invalid.size, 0, `${n}`);
+    assert.deepEqual(rule.map((c) => c[0].addresses.length), sizes);
+    assert.deepEqual(rule.flatMap((c) => c[0].addresses), all);
+    for (const c of rule) assert.deepEqual(c.slice(1), [{ type: "timeBefore", at: NOW / 1000 + 5 * 3600 }]);
+  }
+});
+
+test("sözleşmenin 4 yolunu aşan liste reddedilir", () => {
+  const long = listed(wallets(129));
+  assert.deepEqual([...toRule([[long]], "en", NOW).invalid], [long.id]);
+  // Tek başına sığan 100 adres, başka bir yolla birlikte beş yol eder.
+  const [hundred, other] = [listed(wallets(100)), draft("balance", { asset: fern, min: "1" })];
+  assert.equal(toRule([[hundred]], "en", NOW).invalid.size, 0);
+  assert.deepEqual([...toRule([[hundred], [other]], "en", NOW).invalid], [hundred.id]);
+});
+
+test("bölünen liste okuyana ve yeniden kullanana tek liste görünür", () => {
+  const all = wallets(40);
+  const { rule } = toRule([[listed(all), draft("timeBefore", { date: at(5) })]], "en", NOW);
+  assert.equal(rule.length, 2);
+  assert.match(ruleSummary(rule, "en", {}), /^Wallets that are on a list of 40 and open before [^;]+$/);
+  const copy = fromRule(rule, {}, "en", NOW);
+  assert.equal(audienceOf(copy), "wallets");
+  assert.deepEqual(toRule(copy, "en", NOW).rule, rule);
+});
+
+test("koşulları farklı yollar birleştirilmez", () => {
+  const [a, b] = [wallets(2), wallets(2)].map((addresses) => ({ type: "anyOf", addresses }));
+  const before = { type: "timeBefore", at: 1 };
+  for (const rule of [[[a, before], [b]], [[a, before], [b, { ...before, at: 2 }]], [[a, b], [b, a]], [[before], [a]]]) {
+    assert.deepEqual(mergeLists(rule), rule);
+  }
+  const min = (n) => ({ type: "balance", token: contract, min: n });
+  assert.equal(mergeLists([[a, min(1n)], [b, min(2n)]]).length, 2);
+  assert.equal(mergeLists([[a, min(1n)], [b, min(1n)]]).length, 1);
 });

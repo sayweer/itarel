@@ -109,6 +109,25 @@ export function tokensInRule(rule: Rule): string[] {
   return [...s];
 }
 
+/**
+ * Yalnızca cüzdan listesi farklı olan yolları tek yolda birleştirir; kuralın anlamı değişmez.
+ * Uzun listeler zincire 32'lik yollara bölünerek yazılır, okuyan ise tek liste görmelidir.
+ */
+export function mergeLists(rule: Rule): Rule {
+  const merged = new Map<string, Rule[number]>();
+  rule.forEach((clause, i) => {
+    const lists = clause.filter((c) => c.type === "anyOf");
+    const key = lists.length === 1
+      ? JSON.stringify(clause, (_, v: unknown) => (v === lists[0] ? null : typeof v === "bigint" ? `${v}` : v))
+      : String(i);
+    const same = merged.get(key);
+    merged.set(key, same
+      ? same.map((c) => (c.type === "anyOf" ? { ...c, addresses: [...new Set([...c.addresses, ...lists[0]!.addresses])] } : c))
+      : clause);
+  });
+  return [...merged.values()];
+}
+
 /** Bir yolun düz cümlesi: "Wallets that hold at least 100 KALE". */
 export function describeClause(clause: Rule[number], lang: Lang, tokens: TokenMeta): string {
   const conds = clause.map((c) => describeCond(c, lang, tokens)).join(lang === "tr" ? " ve " : " and ");
@@ -117,7 +136,7 @@ export function describeClause(clause: Rule[number], lang: Lang, tokens: TokenMe
 
 /** OG kartı gibi tek satırlık özetler için. */
 export function ruleSummary(rule: Rule, lang: Lang, tokens: TokenMeta): string {
-  return rule.map((cl) => describeClause(cl, lang, tokens)).join(lang === "tr" ? "; veya " : "; or ");
+  return mergeLists(rule).map((cl) => describeClause(cl, lang, tokens)).join(lang === "tr" ? "; veya " : "; or ");
 }
 
 /**

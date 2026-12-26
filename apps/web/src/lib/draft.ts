@@ -3,7 +3,7 @@
 
 import type { Cond, Rule } from "@itarel/sdk";
 import { StrKey } from "@stellar/stellar-sdk";
-import { parseAmount } from "./format.ts";
+import { mergeLists, parseAmount } from "./format.ts";
 import type { Lang } from "./i18n";
 import type { TokenChoice } from "./tokens";
 
@@ -23,7 +23,9 @@ export const AUDIENCES = ["holders", "wallets"] as const;
 export type Audience = (typeof AUDIENCES)[number];
 export const MAX_CLAUSES = 4;
 export const MAX_CONDS = 4;
-export const MAX_WALLETS = 32;
+/** Sözleşme tek listede en çok bu kadar adres kabul eder; uzun liste "veya" yollarına bölünür. */
+const LIST_SIZE = 32;
+export const MAX_WALLETS = LIST_SIZE * MAX_CLAUSES;
 export const DAY = 24 * 60 * 60_000;
 
 let nextId = 1;
@@ -92,6 +94,15 @@ function toCond(d: Draft, lang: Lang, now: number): Cond | null {
   }
 }
 
+/** Uzun cüzdan listelerini 32'lik parçalara ayırır; her parça, diğer koşullarla birlikte ayrı bir yoldur. */
+function splitLists(clause: Cond[]): Rule {
+  const parts = (c: Cond): Cond[] =>
+    c.type === "anyOf"
+      ? Array.from({ length: Math.ceil(c.addresses.length / LIST_SIZE) }, (_, i) => ({ ...c, addresses: c.addresses.slice(i * LIST_SIZE, (i + 1) * LIST_SIZE) }))
+      : [c];
+  return clause.reduce<Rule>((paths, c) => paths.flatMap((p) => parts(c).map((part) => [...p, part])), [[]]);
+}
+
 /** Taslağı kurala çevirir. `invalid`, düzeltilmesi gereken koşulların kimlikleridir. */
 export function toRule(clauses: Draft[][], lang: Lang, now = Date.now()): { rule: Rule; invalid: Set<number> } {
   const invalid = new Set<number>();
@@ -108,7 +119,11 @@ export function toRule(clauses: Draft[][], lang: Lang, now = Date.now()): { rule
     if (Math.max(...at("timeAfter")) >= Math.min(...at("timeBefore"))) {
       for (const d of clause) if (d.type === "timeAfter" || d.type === "timeBefore") invalid.add(d.id);
     }
-    if (out.length) rule.push(out);
+    if (out.length) rule.push(...splitLists(out));
+  }
+  // Bölünen listeler sözleşmenin yol sınırını aşıyorsa kısaltılması gereken onlardır.
+  if (rule.length > MAX_CLAUSES) {
+    for (const d of clauses.flat()) if (d.type === "anyOf" && walletList(d.addresses).length > LIST_SIZE) invalid.add(d.id);
   }
   return { rule, invalid };
 }
@@ -125,7 +140,7 @@ function plainAmount(raw: bigint, decimals: number, lang: Lang): string {
 
 /** Zincirdeki bir kuralı yeniden kullanmak için taslağa çevirir. Geçmişte kalan bitiş tarihleri atılır. */
 export function fromRule(rule: Rule, assets: Record<string, TokenChoice>, lang: Lang, now = Date.now()): Draft[][] {
-  return rule
+  return mergeLists(rule)
     .map((clause) =>
       clause.flatMap((c): Draft[] => {
         switch (c.type) {

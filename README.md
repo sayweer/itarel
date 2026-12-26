@@ -87,7 +87,7 @@ A rule has up to 4 clauses, and each clause has up to 4 conditions. **Every** co
 | `Balance(token, min)` | the reader holds at least `min` of a Stellar asset (through its SAC) or SEP-41 token |
 | `Authorized(token)` | the asset's issuer has authorized the reader's trustline |
 | `Role(contract, role)` | `has_role` on the contract returns a role for the reader (OpenZeppelin `stellar-access` interface) |
-| `AnyOf(addresses)` | the reader is on a list of up to 32 addresses |
+| `AnyOf(addresses)` | the reader is on a list of up to 32 addresses. The web app splits longer lists, up to 128, across clauses |
 
 For example, "holds at least 100 tokens **and** it is before Friday, **or** is one of these three wallets" is a rule with two clauses.
 

@@ -19,7 +19,7 @@ import {
   signTx,
   sponsorAddress,
 } from "@/lib/browser";
-import { describeCond, formatAmount, formatBytes, shortAddr, tokensInRule, type TokenMeta } from "@/lib/format";
+import { describeCond, formatAmount, formatBytes, mergeLists, shortAddr, tokensInRule, type TokenMeta } from "@/lib/format";
 import { dicts, type ErrorKey, type Lang } from "@/lib/i18n";
 import { track } from "@/lib/track";
 import { Button, CopyButton, ErrorLine, Stamp } from "./ui";
@@ -226,7 +226,7 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
       const policy = await c.getPolicy(policyId);
       if (!policy) return void (alive && setFailed(true));
       const [rule, metas] = await Promise.all([
-        c.explainRule(policy.rule, caller),
+        c.explainRule(mergeLists(policy.rule), caller),
         Promise.all(tokensInRule(policy.rule).map(async (tok) => [tok, await c.tokenInfo(tok).catch(() => null)] as const)),
       ]);
       const tokens: TokenMeta = {};

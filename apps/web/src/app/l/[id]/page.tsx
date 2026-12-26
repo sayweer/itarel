@@ -8,7 +8,7 @@ import { OpenCounter } from "@/components/open-counter";
 import { OpenPanel } from "@/components/open-panel";
 import { Shell, ShellSkeleton } from "@/components/shell";
 import { isPolicyId } from "@/lib/config";
-import { describeClause, formatBytes, formatDate, ruleAudience, ruleSummary, shortAddr } from "@/lib/format";
+import { describeClause, formatBytes, formatDate, mergeLists, ruleAudience, ruleSummary, shortAddr } from "@/lib/format";
 import { audienceLabel, dicts } from "@/lib/i18n";
 import { currentLang, policyById, tokenMeta } from "@/lib/server";
 
@@ -111,7 +111,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
           <div className="p-6 sm:p-10">
             <h2 className="font-bold">{t.opensFor}</h2>
             <div className="mt-3 space-y-2">
-              {policy.rule.map((clause, ci) => (
+              {mergeLists(policy.rule).map((clause, ci) => (
                 <div key={ci}>
                   {ci > 0 && (
                     <div className="eyebrow my-3 flex items-center gap-3">

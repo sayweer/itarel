@@ -102,7 +102,7 @@ const en = {
   templatesLabel: "Who is it for?",
   templates: {
     holders: { label: "Token holders", hint: "Every wallet that holds enough of your token" },
-    wallets: { label: "Wallet list", hint: "Up to 32 addresses: moderators, winners, your team" },
+    wallets: { label: "Wallet list", hint: "Up to 128 addresses: moderators, winners, your team" },
   },
   condTypes: {
     balance: "Holds a token",
@@ -457,7 +457,7 @@ const tr: Dict = {
   templatesLabel: "Kimin için?",
   templates: {
     holders: { label: "Token sahipleri", hint: "Token'ından yeterince tutan her cüzdan" },
-    wallets: { label: "Cüzdan listesi", hint: "En fazla 32 adres: moderatörler, kazananlar, ekibin" },
+    wallets: { label: "Cüzdan listesi", hint: "En fazla 128 adres: moderatörler, kazananlar, ekibin" },
   },
   condTypes: {
     balance: "Token tutan",

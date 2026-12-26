@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AUDIENCES, audienceDraft, audienceOf, DAY, draft, localInput, MAX_CLAUSES, MAX_CONDS, walletList, type Audience, type CondType, type Draft } from "@/lib/draft";
+import { AUDIENCES, audienceDraft, audienceOf, DAY, draft, localInput, MAX_CLAUSES, MAX_CONDS, MAX_WALLETS, walletList, type Audience, type CondType, type Draft } from "@/lib/draft";
 import { shortAddr } from "@/lib/format";
 import { dicts, type Lang } from "@/lib/i18n";
 import styles from "./composer.module.css";
@@ -215,7 +215,7 @@ function CondFields({ lang, d, invalid, onChange }: { lang: Lang; d: Draft; inva
             aria-invalid={inv}
             spellCheck={false}
           />
-          {invalid && <ErrorLine>{tr ? "1–32 geçerli Stellar adresi gir." : "Enter 1–32 valid Stellar addresses."}</ErrorLine>}
+          {invalid && <ErrorLine>{tr ? `1–${MAX_WALLETS} geçerli Stellar adresi gir. Başka yollar da eklediysen sınır düşer.` : `Enter 1–${MAX_WALLETS} valid Stellar addresses. Adding other paths lowers the limit.`}</ErrorLine>}
         </label>
       );
     case "role":
