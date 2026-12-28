@@ -40,6 +40,7 @@ import {
 } from "./scval.js";
 
 export * from "./scval.js";
+export { trustlessWork } from "./gates.js";
 export { Session };
 
 export interface ItarelConfig {

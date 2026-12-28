@@ -268,7 +268,7 @@ impl World {
 
 fn contract_id(a: &Address) -> [u8; 32] {
     use soroban_sdk::xdr::{ContractId, Hash, ScAddress};
-    match ScAddress::try_from(a).unwrap() {
+    match ScAddress::from(a) {
         ScAddress::Contract(ContractId(Hash(b))) => b,
         other => panic!("sözleşme adresi değil: {other:?}"),
     }

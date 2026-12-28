@@ -11,7 +11,7 @@ const env = (k) => process.env[k] ?? (() => { throw new Error(`${k} yok`); })();
 const wasm = readFileSync(new URL("../../crypto/wasm/itarel_bg.wasm", import.meta.url));
 const it = await Itarel.create(
   { rpcUrl: process.env.ITAREL_RPC_URL ?? "https://soroban-testnet.stellar.org", networkPassphrase: PASS,
-    engineId: env("ENGINE"), registryId: env("REGISTRY") },
+    engineId: env("ENGINE"), registryId: env("REGISTRY"), committee: env("COMMITTEE").split(",") },
   wasm,
 );
 const signer = (secret) => {
@@ -34,7 +34,7 @@ const rule = [
 ];
 const text = `SDK e2e ${Date.now()}: çatı katı anahtarı saksının altında`;
 const locked = await it.lock({
-  creator: creator.address, sign: creator.sign, rule, note: "sdk testi",
+  creator: creator.address, sign: creator.sign, strict: false, rule, note: "sdk testi",
   content: { kind: "text", name: "", mime: "text/plain;charset=utf-8", data: new TextEncoder().encode(text) },
 });
 ok(`kilitlendi ${locked.policyId.slice(0, 16)}…`);
@@ -61,7 +61,7 @@ const blobs = new Map();
 const file = randomBytes(MAX_INLINE * 3);
 const order = [];
 const lockedFile = await it.lock({
-  creator: creator.address, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+  creator: creator.address, strict: false, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
   sign: async (x) => { order.push("create"); return creator.sign(x); },
   content: { kind: "file", name: "rapor.bin", mime: "application/octet-stream", data: file },
   authorizeUpload: async () => { order.push("authorize"); },
@@ -72,7 +72,7 @@ assert.deepEqual(order, ["authorize", "create", "upload"]);
 // Onay reddedilirse hiçbir şey imzalanmaz, zincire hiçbir şey yazılmaz.
 let signedAnything = false;
 await assert.rejects(it.lock({
-  creator: creator.address, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+  creator: creator.address, strict: false, rule: [[{ type: "anyOf", addresses: [reader.address] }]],
   sign: async (x) => { signedAnything = true; return creator.sign(x); },
   content: { kind: "file", name: "rapor.bin", mime: "application/octet-stream", data: file },
   authorizeUpload: async () => { throw new Error("reddedildi"); },
@@ -129,7 +129,7 @@ ok("sponsor yanlış işlemleri reddetti (remove, imzasız, başka sözleşme)")
 const fresh = Keypair.random();
 const freshSigner = { address: fresh.publicKey(), sign: async (x) => { const t = TransactionBuilder.fromXDR(x, PASS); t.sign(fresh); return t.toXDR(); } };
 const forFresh = await it.lock({
-  creator: creator.address, sign: creator.sign, rule: [[{ type: "anyOf", addresses: [fresh.publicKey()] }]],
+  creator: creator.address, sign: creator.sign, strict: false, rule: [[{ type: "anyOf", addresses: [fresh.publicKey()] }]],
   content: { kind: "text", name: "", mime: "text/plain", data: new TextEncoder().encode("yeni cüzdana hoş geldin") },
 });
 const actXdr = buildActivationTx(await it.rpc.getAccount(sponsorKey.publicKey()), fresh.publicKey(), sponsorKey, PASS);
@@ -157,7 +157,7 @@ ok("başarısız olacak istek simülasyonda reddedildi, sponsor ödemedi");
     assert.notEqual(sent.status, "ERROR");
     return it.waitFor(sent.hash);
   };
-  const lk = await it.lock({ creator: creator.address, sign: creator.sign, note: "auth entry",
+  const lk = await it.lock({ creator: creator.address, sign: creator.sign, strict: false, note: "auth entry",
     rule: [[{ type: "anyOf", addresses: [reader.address] }]],
     content: { kind: "text", name: "", mime: "text/plain", data: new TextEncoder().encode("yetki girdisiyle açıldı") } });
   const before = await balance(reader.address);
@@ -195,6 +195,20 @@ ok("başarısız olacak istek simülasyonda reddedildi, sponsor ödemedi");
   const cheapLooking = await reader.sign(await it.buildRequestTx(reader.address, lk.policyId, spk, 0));
   assert.throws(() => validateRequestTx(cheapLooking, { ...relay, maxFee: 5000 }), /fee_too_high/);
   ok("uzun ömürlü yetki ve tavanı aşan kaynak ücreti reddedildi");
+}
+
+// Bağlayıcı kilit: yazar kuralın üstünde değildir; sponsorlu yol da aynı kurala bağlıdır.
+{
+  const lk = await it.lock({ creator: creator.address, sign: creator.sign, strict: true,
+    rule: [[{ type: "anyOf", addresses: [reader.address] }]],
+    content: { kind: "text", name: "", mime: "text/plain", data: new TextEncoder().encode("teslim edildi") } });
+  assert.equal((await it.getPolicy(lk.policyId)).strict, true);
+  await assert.rejects(it.open({ policyId: lk.policyId, caller: creator.address, sign: creator.sign }), { code: "not_allowed" });
+  await assert.rejects(it.buildRequestTx(creator.address, lk.policyId, new Session().publicKey(), 0), { code: "contract_3" });
+  await assert.rejects(it.buildRemoveTx(creator.address, lk.policyId), { code: "contract_9" });
+  const got = await it.open({ policyId: lk.policyId, caller: reader.address, sign: reader.sign });
+  assert.equal(new TextDecoder().decode(got.content.data), "teslim edildi");
+  ok("bağlayıcı kilit: yazar erken açamadı, geri çekemedi; okuyucu açtı");
 }
 
 const after = await it.getPolicy(locked.policyId);

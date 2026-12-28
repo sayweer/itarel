@@ -4,6 +4,9 @@
 # Sabitlenmiş commit'leri .interop/ altına indirir, derler ve interop testlerini çalıştırır.
 # Karşı tarafların kodu depoya alınmaz. Sürümü güncellemek için aşağıdaki commit'i değiştirin.
 #
+#   scripts/interop.sh               # derle ve testleri çalıştır
+#   scripts/interop.sh --build-only  # yalnızca .interop/wasm/ altını hazırla
+#
 # Gereken: stellar CLI, cargo, git.
 set -euo pipefail
 
@@ -39,5 +42,6 @@ fetch tw-multi $TW_REPO $TW_MULTI
 { build "$OUT/tansu" tansu tansu tansu; build "$OUT/tansu" tansu-executor tansu_executor tansu_executor; } & b=$!
 { build "$OUT/tw-single" escrow escrow tw_single; build "$OUT/tw-multi" escrow escrow tw_multi; } & c=$!
 wait $a; wait $b; wait $c
+[[ "${1:-}" == "--build-only" ]] && exit
 
 ITAREL_INTEROP_DIR="$OUT/wasm" cargo test --manifest-path "$ROOT/Cargo.toml" -p itarel-interop -- --ignored

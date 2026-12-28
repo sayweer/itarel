@@ -4,7 +4,7 @@ use crate::world::{wasm, Cond, Locked, World, NOT_ALLOWED, STRICT};
 use soroban_sdk::token::StellarAssetClient;
 use soroban_sdk::{contracttype, vec, Address, Bytes, IntoVal, Map, String, Val, Vec};
 
-const PRICE: i128 = 500_0000000;
+const PRICE: i128 = 500 * 10_000_000;
 
 #[contracttype]
 #[derive(Clone)]

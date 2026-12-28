@@ -1,0 +1,13 @@
+{
+  "name": "@itarel/examples",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@itarel/crypto": "workspace:*",
+    "@itarel/sdk": "workspace:*",
+    "@noble/curves": "^1.9.7",
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "license": "MIT"
+}

@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "examples"
 
 # Yerel (native) derleme betikleri gerekmiyor; cüzdan kitinin isteğe bağlı bağımlılıkları.
 allowBuilds:

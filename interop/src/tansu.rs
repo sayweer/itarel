@@ -14,7 +14,7 @@ const DAY: u64 = 86_400;
 
 #[contracttype]
 #[derive(Clone)]
-#[allow(dead_code, clippy::enum_variant_names)]
+#[allow(dead_code, clippy::large_enum_variant)]
 pub enum Vote {
     PublicVote(PublicVote),
     AnonymousVote(AnonymousVote),
@@ -112,7 +112,7 @@ impl Dao {
         e.mock_all_auths();
         let _: Val = w.call(&tansu, "pause", (admin, false).into_val(e));
         let maintainer = w.address();
-        StellarAssetClient::new(e, &token).mint(&maintainer, &1_000_000_0000000);
+        StellarAssetClient::new(e, &token).mint(&maintainer, &(1_000_000 * 10_000_000));
         let none: Option<u64> = None;
         let no_threshold: Option<u32> = None;
         let project: Bytes = w.call(

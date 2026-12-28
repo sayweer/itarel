@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { headerInfo } from "@itarel/crypto";
 import { Address, Keypair, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
-import { contentToScVal, Itarel, policyFromScVal, ruleToScVal } from "../dist/index.js";
+import { contentToScVal, Itarel, policyFromScVal, ruleToScVal, trustlessWork } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
 const contract = (n) => StrKey.encodeContract(Buffer.alloc(32, n));
@@ -198,4 +198,14 @@ test("eski Engine'deki politika bulunur ve bütün çağrılar oraya gider", asy
   assert.equal(reads, 1, "adres bir kez bulunur");
   assert.equal((await sdk.getPolicy(id)).engineId, old);
   assert.ok((await sdk.expiries([id]))[id] > Date.now());
+});
+
+test("trustlessWork: emanet adresi ve aşama köprünün beklediği biçimde yazılır", () => {
+  const [gate, escrow] = [contract(3), contract(4)];
+  assert.deepEqual(trustlessWork(gate, escrow), { type: "allows", contract: gate, item: new TextEncoder().encode(escrow) });
+  const staged = trustlessWork(gate, escrow, 258).item;
+  assert.equal(staged.length, 60);
+  assert.deepEqual([...staged.slice(56)], [0, 0, 1, 2]);
+  assert.throws(() => trustlessWork(gate, creator));
+  assert.throws(() => trustlessWork(gate, escrow, -1));
 });
