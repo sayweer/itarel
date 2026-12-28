@@ -1824,6 +1824,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itarel-interop"
+version = "0.1.0"
+dependencies = [
+ "itarel-crypto",
+ "rand_core 0.6.4",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "itarel-keyserver"
 version = "0.1.0"
 dependencies = [

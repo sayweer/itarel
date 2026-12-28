@@ -10,3 +10,4 @@ pkg/
 test_snapshots/
 .dev/
 .vercel
+.interop/
