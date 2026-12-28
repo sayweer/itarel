@@ -1,5 +1,5 @@
 // Canlı site testi (testnet): tarayıcı kodunun yaptığını Node'dan, gerçek production rotalarına karşı yapar.
-// ENGINE, REGISTRY, CREATOR_SECRET, READER_SECRET gerekir; bkz. README.
+// ENGINE, REGISTRY, COMMITTEE (virgülle), CREATOR_SECRET, READER_SECRET gerekir; bkz. README.
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { Keypair, TransactionBuilder, Horizon, hash } from "@stellar/stellar-sdk";
@@ -9,7 +9,7 @@ const SITE = process.env.SITE ?? "https://itarel.xyz";
 const BLOB = process.env.BLOB ?? "https://x5ugfzqikgnyaah1.public.blob.vercel-storage.com";
 const PASS = "Test SDF Network ; September 2015";
 const env = process.env;
-const it = await Itarel.create({ rpcUrl: "https://soroban-testnet.stellar.org", networkPassphrase: PASS, engineId: env.ENGINE, registryId: env.REGISTRY }, readFileSync("../../packages/crypto/wasm/itarel_bg.wasm"));
+const it = await Itarel.create({ rpcUrl: "https://soroban-testnet.stellar.org", networkPassphrase: PASS, engineId: env.ENGINE, registryId: env.REGISTRY, committee: env.COMMITTEE.split(",") }, readFileSync("../../packages/crypto/wasm/itarel_bg.wasm"));
 const signer = (kp) => async (x) => { const t = TransactionBuilder.fromXDR(x, PASS); t.sign(kp); return t.toXDR(); };
 const creator = Keypair.fromSecret(env.CREATOR_SECRET), reader = Keypair.fromSecret(env.READER_SECRET);
 const ok = (m) => console.log("  ✓ " + m);
@@ -26,7 +26,7 @@ assert.equal((await (await fetch(SITE + "/api/relay")).json()).enabled, true); o
 
 // 1) Dosya: yazar imzalı yetkiyle gerçek Vercel Blob'a yükleme
 const data = new Uint8Array(20_000).map((_, i) => (i * 7) % 256);
-const fileLock = await it.lock({ creator: creator.publicKey(), sign: signer(creator), note: "Canlı dosya testi",
+const fileLock = await it.lock({ creator: creator.publicKey(), sign: signer(creator), strict: false, note: "Canlı dosya testi",
   rule: [[{ type: "anyOf", addresses: [reader.publicKey()] }]],
   content: { kind: "file", name: "veri.bin", mime: "application/octet-stream", data },
   uploadBlob: async (ref, bytes) => {
@@ -38,6 +38,10 @@ ok(`dosya kilitlendi ve Blob'a yüklendi ${fileLock.policyId.slice(0, 12)}…`);
 const forged = await signer(reader)(buildUploadChallenge(creator.publicKey(), fileLock.policyId, PASS));
 await assert.rejects(upload(`b/${fileLock.policyId}`, new Blob([new Uint8Array(10)]), { access: "public", handleUploadUrl: SITE + "/api/blob", clientPayload: forged, contentType: "application/octet-stream" }));
 ok("yazar olmayanın yüklemesi reddedildi");
+// Yazar da doğru dosyanın üstüne yazamaz: teslim ettiği dosyayı sonradan bozamaz.
+const again = await signer(creator)(buildUploadChallenge(creator.publicKey(), fileLock.policyId, PASS));
+await assert.rejects(upload(`b/${fileLock.policyId}`, new Blob([new Uint8Array(10)]), { access: "public", handleUploadUrl: SITE + "/api/blob", clientPayload: again, contentType: "application/octet-stream" }));
+ok("yüklenmiş dosyanın üstüne yazılamadı");
 
 // 2) Sponsorlu açma (canlı /api/relay) + dosyanın bayt bayt aynı gelmesi
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
@@ -54,7 +58,7 @@ ok("fee-bump yedek yolu da çalışıyor");
 
 // 3) Boş cüzdan: canlı /api/activate
 const fresh = Keypair.random();
-const textLock = await it.lock({ creator: creator.publicKey(), sign: signer(creator), note: "Canlı mesaj testi",
+const textLock = await it.lock({ creator: creator.publicKey(), sign: signer(creator), strict: false, note: "Canlı mesaj testi",
   rule: [[{ type: "anyOf", addresses: [fresh.publicKey()] }]],
   content: { kind: "text", name: "", mime: "text/plain;charset=utf-8", data: new TextEncoder().encode("Canlı sitede hiç XLM olmadan açıldı.") } });
 const act = await (await post("/api/activate", { address: fresh.publicKey(), policy: textLock.policyId })).json();

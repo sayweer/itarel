@@ -323,13 +323,20 @@ export async function signUploadChallenge(creator: string, policyId: string): Pr
 }
 
 export async function uploadBlob(ref: BlobRefInfo, data: Uint8Array, challenge: string): Promise<void> {
-  const { upload } = await import("@vercel/blob/client");
-  await upload(blobPath(ref.policyId), new Blob([data as BlobPart], { type: "application/octet-stream" }), {
+  const [{ upload }, { sha256 }] = await Promise.all([import("@vercel/blob/client"), import("@itarel/sdk")]);
+  const done = upload(blobPath(ref.policyId), new Blob([data as BlobPart], { type: "application/octet-stream" }), {
     access: "public",
     handleUploadUrl: "/api/blob",
     clientPayload: challenge,
     contentType: "application/octet-stream",
     multipart: data.length > 8 * 1024 * 1024,
+  });
+  await done.catch(async (e) => {
+    // Önceki deneme aslında ulaşmış olabilir; sunucu o zaman yeni jeton vermez. Depodaki dosya
+    // zincirdeki özetle aynıysa yükleme tamamdır.
+    const stored = await fetchBlob(ref).then(sha256).catch(() => null);
+    const hex = stored && Array.from(stored, (b) => b.toString(16).padStart(2, "0")).join("");
+    if (hex !== ref.sha256) throw e;
   });
 }
 
@@ -383,6 +390,8 @@ export function errorKey(e: unknown): ErrorKey {
   // Kit bilinmeyen hatalara da -1 verir; "vazgeçildi" demek için ileti de tutmalı.
   if (code === -4 || /reject|denied|cancel|declin|closed the modal/i.test(msg)) return "rejected";
   if (code === -3 || /not connected|set the wallet first|doesn't support the network/i.test(msg)) return "wallet_unavailable";
+  // Ortak RPC yoğun: { code: -32004, message: "preflight queue full; retry later" }.
+  if (/retry later/i.test(String((e as { message?: unknown })?.message))) return "try_again";
   if (/upload_quota/.test(msg)) return "rate_limited";
   if (/^blob \d+|^challenge_|BlobError|upload_refused/.test(msg) || name === "BlobError") return "blob_failed";
   if (name === "TypeError" || name === "TimeoutError" || /failed to fetch|load failed|networkerror/i.test(msg)) return "network";

@@ -1,6 +1,8 @@
 // Vercel Blob istemci yüklemesi için jeton verir. Yalnızca politikanın yazarı, imzalı bir
 // yetki işlemiyle (asla gönderilemeyen, kısa ömürlü) ve yalnızca zincirde kaydı olan blob
 // politikası için, en fazla zincirdeki boyutta yükleyebilir. Yol: b/<politika kimliği>.
+// Doğru dosya bir kez yüklendikten sonra kimse üstüne yazamaz: yazar, parasını aldıktan sonra
+// teslim ettiği dosyayı bozamaz.
 
 import { del } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
@@ -17,6 +19,13 @@ const perIp = limiter(30, 60_000);
 const DAY = 24 * 60 * 60_000;
 const perCreator = sharedLimiter("upload", envInt("ITAREL_UPLOADS_PER_CREATOR_DAILY", 20), DAY);
 const uploadsDaily = sharedLimiter("upload-day", envInt("ITAREL_UPLOADS_DAILY", 500), DAY);
+/** Depodaki dosyanın özeti; dosya yoksa null. Benzersiz sorgu, önbellekteki eski kopyayı atlar. */
+async function storedDigest(pathname: string): Promise<string | null> {
+  const res = await fetch(`${blobBaseUrl}/${pathname}?v=${Date.now()}`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("storage_unavailable");
+  return hex(await sha256(new Uint8Array(await res.arrayBuffer())));
+}
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
 export async function POST(request: Request) {
@@ -48,33 +57,34 @@ export async function POST(request: Request) {
         });
         // İmza doğrulandıktan sonra düşülür: başkası bir yazarın hakkını tüketemez.
         if ((await perCreator(policy.creator)) || (await uploadsDaily("all"))) throw new Error("upload_quota");
+        const want = hex(policy.content.sha256);
+        const got = await storedDigest(pathname);
+        if (got === want) throw new Error("already_uploaded");
+        // Yarım kalmış ya da yanlış bir yükleme varsa yol yeniden açılır.
+        if (got !== null) await del(pathname);
         return {
           allowedContentTypes: ["application/octet-stream"],
           maximumSizeInBytes: policy.content.size,
           addRandomSuffix: false,
-          // Yalnızca yazar buraya gelebildiği için kendi yanlış yüklemesini düzeltebilir.
-          allowOverwrite: true,
+          // Denetimden önce alınmış ikinci bir jeton da var olan dosyanın üstüne yazamaz.
+          allowOverwrite: false,
           validUntil: Date.now() + 5 * 60_000,
           cacheControlMaxAge: 60 * 60 * 24 * 365,
-          tokenPayload: JSON.stringify({ policyId, sha256: hex(policy.content.sha256) }),
+          tokenPayload: JSON.stringify({ policyId, sha256: want }),
         };
       },
       // Vercel yükleme bitince çağırır (yerelde çağrılmaz): özet tutmuyorsa sil.
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const { sha256: want } = JSON.parse(tokenPayload ?? "{}") as { sha256?: string };
-        // Yazar aynı yola yeniden yükleyebilir; benzersiz sorgu, önbellekteki eski kopya
-        // yerine az önce yazılanı okutur (yoksa doğru dosya yanlış özetle silinebilir).
-        const res = await fetch(`${blobBaseUrl}/${blob.pathname}?v=${Date.now()}`, { cache: "no-store" });
         // Yalnızca okunabildiyse ve özet tutmuyorsa sil: geçici bir okuma hatası doğru dosyayı silmesin.
-        if (!res.ok) return;
-        const got = hex(await sha256(new Uint8Array(await res.arrayBuffer())));
-        if (!want || got !== want) await del(blob.pathname);
+        const got = await storedDigest(blob.pathname).catch(() => null);
+        if (got !== null && got !== want) await del(blob.pathname);
       },
     });
     return Response.json(result);
   } catch (e) {
     const msg = (e as Error).message;
-    const known = /^(bad_path|no_blob_policy|too_big|upload_quota|challenge_[a-z_]+)$/.test(msg);
+    const known = /^(bad_path|no_blob_policy|too_big|upload_quota|already_uploaded|storage_unavailable|challenge_[a-z_]+)$/.test(msg);
     return Response.json({ error: known ? msg : "upload_refused" }, { status: 400 });
   }
 }
