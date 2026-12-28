@@ -29,10 +29,10 @@ Version 2 changed the header (`ITR2`, with a key commitment), the sealing AAD (n
 
 ```
 identity (112 bytes) = "itarel/id/v1\0\0\0\0" (16) ‖ sha256(network passphrase) (32) ‖ engine contract id (32) ‖ policy id (32)
-policy id            = sha256("itarel/policy/v1" ‖ XDR(ScVal::Address(creator)) ‖ salt32)
+policy id            = sha256("itarel/policy/v3" ‖ XDR(ScVal::Address(engine)) ‖ XDR(ScVal::Address(creator)) ‖ salt32)
 ```
 
-The contract computes the policy id when the policy is created, and clients compute the same value locally. Because the identity includes the network and the Engine, a ciphertext cannot be moved to another deployment.
+The contract computes the policy id when the policy is created, and clients compute the same value locally. Because the identity includes the network and the Engine, a ciphertext cannot be moved to another deployment. The policy id includes the Engine too, so a creator cannot reuse an id on a newer Engine to swap what an existing link shows. (Version 2 ids were `sha256("itarel/policy/v1" ‖ creator ‖ salt32)`.)
 
 ## Encryption (client)
 
@@ -60,7 +60,7 @@ Why the commitment: AES-GCM is not key-committing, and nothing forces a creator 
 
 ### Boxes: many items under one policy
 
-A box is a policy with `Content::Box`. It has no content of its own, and its header only names the committee:
+A box is a policy with `Content::Box`. The Engine refuses a box that is not strict. It has no content of its own, and its header only names the committee:
 
 ```
 committee header = "ITC1" ‖ t ‖ n ‖ key_id[0..n] (32 each)
@@ -74,7 +74,7 @@ Anyone can seal an item to an existing box. It uses the steps above with the box
 
 The Engine does not see items. The app stores them wherever it likes. One grant yields the identity key shares, and those open every item of the box: the client verifies the shares once, then does `t` pairings per item. A malformed item fails alone.
 
-Before sealing, the client reads the box from chain and refuses if a server is not in its own pinned list or the threshold is below a majority.
+Before sealing, the client reads the box from chain and refuses if a server is not in its own pinned list, or if the threshold is below a majority of either that list or the box's committee. It does not judge the rule: the app checks that the box cannot open too early (`earliestOpen` in the SDK).
 
 `GT(·)` is the arkworks `PairingOutput::serialize_compressed` encoding of the Fq12 element: 576 bytes, coefficients in arkworks tower order, with each Fp in **little-endian**. This differs from the big-endian point encoding. Only clients hash it, so an implementation must reproduce exactly this layout.
 
@@ -124,7 +124,7 @@ Version 2 policies behave as `strict = false`.
 
 - Up to 4096 bytes of sealed content goes on chain as `Content::Inline`.
 - Anything larger is stored as `Content::Blob{sha256, size}`. The bytes live at `b/<policy id>` in the web deployment's blob store.
-  - An upload token is issued only after the policy exists on chain, at most at the recorded size, and only to the creator. The creator proves this by signing a short-lived transaction that can never be submitted: its sequence number is 1, and it carries a `manageData("itarel-upload", policy id)` operation.
+  - An upload token is issued only after the policy exists on chain, at most at the recorded size, only to the creator, and only until the right bytes are there. After that nobody can overwrite them. The creator proves this by signing a short-lived transaction that can never be submitted: its sequence number is 1, and it carries a `manageData("itarel-upload", policy id)` operation.
   - After the upload, when the storage provider reports the upload as complete, the server re-hashes the blob and deletes it if the digest does not match (the reader's own digest check is the guarantee; this only keeps junk out of storage). Readers check the digest too.
 - `remove` wipes the header, content, rule and note from the policy entry and makes `grant` return nothing, including for grants issued earlier. Ledger history is not erased: earlier values remain readable from archives.
 - After a removal is confirmed on chain, the web app tries to delete the blob.
@@ -137,6 +137,8 @@ The parties are the client, the chain and any `t` of `n` key servers. On testnet
 - `t` colluding servers can derive the key for any identity, so they can read everything encrypted to them. Choosing the committee is therefore a trust decision.
 - The key servers trust the chain (through their RPC) to report grants faithfully. A server whose RPC lies can be tricked into releasing its share.
 - An `Allows` rule is as trustworthy as the contract it names. If that contract can be upgraded, its owner can open the gate.
+- The Trustless Work gate ties a file to the escrow's terms: `item = escrow contract id (32) ‖ milestone u32 BE, ffffffff if none (4) ‖ sha256(XDR(terms))[..28]`. If the platform edits the terms afterwards, the gate answers "no" to everyone.
+- `strict` protects the policy, not off-chain bytes. Whoever stores a blob can withhold it.
 - Opening a box reveals each item to the opener, not just a total.
 - Openers can copy the plaintext, and removal cannot revoke what was already read.
 - The threshold is the creator's choice. The web app always uses a majority of the committee; a creator who picks `t = 1` through the SDK lets any single server read the content.

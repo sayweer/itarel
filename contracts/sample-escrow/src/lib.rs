@@ -83,8 +83,10 @@ impl SampleEscrow {
     /// Alıcı parayı yatırır. `id` işin kimliğidir; uygulama rastgele seçer.
     ///
     /// Sırayla artan bir sayaç tutulmaz: her iş aynı kaydı yazardı ve aynı anda gelen iki
-    /// işlemden biri düşerdi. Satıcı dosyayı kilitlemeden önce `get` ile işin kendisine
-    /// ait olduğuna bakmalıdır.
+    /// işlemden biri düşerdi.
+    ///
+    /// Satıcı dosyayı kilitlemeden önce `get` ile işe bakmalıdır: satıcı kendisi mi, tutar ve
+    /// **token** doğru mu, hakem alıcının kendisi mi. Bu sözleşme her token'ı kabul eder.
     pub fn fund(
         env: Env,
         id: BytesN<32>,

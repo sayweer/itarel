@@ -75,12 +75,12 @@ Store `policyId` next to the job. It is public.
 
 `strict` has no default because it changes what you can promise. With `strict: false` the person who locked it can always open and delete it. With `strict: true` they are bound by the rule like everyone else.
 
-Content over 4 KB is not stored on chain. Pass `uploadBlob` to `lock` and `fetchBlob` to `open`, and keep the encrypted bytes wherever you like. The hash is on chain, so changed bytes are refused.
+Content over 4 KB is not stored on chain. Pass `uploadBlob` to `lock` and `fetchBlob` to `open`, and keep the encrypted bytes wherever you like. The hash is on chain, so changed bytes are refused. `strict` cannot protect bytes that disappear, though: whoever runs that storage can withhold the file, so do not let the seller overwrite or delete it.
 
 ### Before you lock against an escrow
 
-- Lock after the escrow is funded and its roles can no longer change.
-- Have the seller's app read the job first and check the buyer, amount and arbiter.
+- Have the seller's app read the job from chain first and check the buyer, the amount, **the token** and the arbiter. A buyer could fund the job with a worthless token they made themselves, or name themselves as arbiter.
+- If the deal can be edited later, tie the lock to its terms and not only to its id. Otherwise someone can finish the job, rewrite who the buyer is, and open the file.
 - Decide what happens after a refund. In the sample nobody can open the file then.
 
 ## Trustless Work escrows
@@ -88,9 +88,23 @@ Content over 4 KB is not stored on chain. Pass `uploadBlob` to `lock` and `fetch
 ```ts
 import { trustlessWork } from "@itarel/sdk";
 
-rule: [[trustlessWork(GATE, escrowId)]]                // single release
-rule: [[trustlessWork(GATE, escrowId, milestoneIndex)]] // multi release, one file per milestone
+const allowed = await trustlessWork(itarel, {
+  gate: GATE,
+  escrow: escrowId,
+  // milestone: 0,   // multi release only: one file per milestone
+  terms: {           // what the seller agreed to
+    approver: buyer,
+    disputeResolver: arbiter,
+    receiver: seller,
+    amount: 5_000_000_000n,
+    token: USDC,
+    platformFee: 100, // basis points
+  },
+});
+// then: rule: [[allowed]]
 ```
+
+If the escrow on chain differs from `terms`, this throws `terms_changed` and nothing gets locked.
 
 | Escrow state | Who can open |
 |---|---|
@@ -98,22 +112,29 @@ rule: [[trustlessWork(GATE, escrowId, milestoneIndex)]] // multi release, one fi
 | Released | `approver` (the buyer) |
 | Disputed, or resolved by the arbiter | `dispute_resolver` |
 
+The file belongs to these exact terms, not to the escrow address. Trustless Work lets the platform edit an escrow whenever its balance is zero, even after it paid out or refunded. If the roles, amount, token, fee or receiver change, the file closes for everyone. So the buyer should open and save it soon after paying.
+
 After an arbiter resolves a dispute, the escrow does not record who was paid. The gate therefore keeps the file open to the arbiter only, and the arbiter passes it on if the buyer should have it.
 
 Full run on testnet: [`examples/escrow-delivery.mjs`](../examples/escrow-delivery.mjs).
 
 ## Many items, one rule: votes and bids
 
-A box is a lock without content of its own. Anyone can seal an item to it, and one permission opens them all.
+A box is a lock without content of its own. Anyone can seal an item to it, and one permission opens them all. Boxes are always strict.
 
 ```ts
-// Whoever runs the vote opens a box. It is strict by default: they cannot look early either.
+import { earliestOpen } from "@itarel/sdk";
+
+// Whoever runs the vote opens a box. They cannot look early either.
 const { policyId: box } = await itarel.createBox({
   creator: organizer, sign,
   rule: [[{ type: "timeAfter", at: votingEnds }, { type: "anyOf", addresses: [organizer] }]],
 });
 
-// Each voter, on their own device. No transaction: you store the returned bytes in your contract.
+// Each voter, on their own device. Check the box first: a hidden second path could open it early.
+const { rule } = await itarel.getPolicy(box);
+if (earliestOpen(rule) < votingEnds) throw new Error("this box can be opened before voting ends");
+// No transaction: you store the returned bytes in your contract.
 const sealed = await itarel.sealItem(box, content, voterAddress);
 
 // After voting ends
@@ -126,17 +147,18 @@ opened.close();
 ```
 
 - The last argument of `sealItem` ties the item to its owner. Someone who copies a sealed vote and submits it as their own gets an item that does not open. Take it from data the voter cannot fake, such as the address your contract recorded.
+- `sealItem` refuses a box whose committee is weaker than your own pinned one. It does not judge the rule, which is why the check above matters. It ignores `allows` conditions: if your contract also has a say, make sure it says no until voting ends.
 - The person who counts sees each vote after voting ends. This hides votes *during* the vote, not forever.
 - A rule can name your contract here too, with `allows`.
 
-We ran this against a testnet copy of Tansu's voting contract, unmodified, including its on-chain check of the tally: [`examples/secret-ballot.mjs`](../examples/secret-ballot.mjs).
+We ran this against a testnet copy of Tansu's voting contract, unmodified, including its on-chain check of the tally: [`examples/secret-ballot.mjs`](../examples/secret-ballot.mjs). One limit comes from Tansu's design and stays: a member who submits a ballot nobody can read blocks the final tally, because their share of the proof is missing. itarel shows whose ballot it is.
 
 ## Before you ship
 
 - [ ] `committee` lists servers run by people you trust to not collude. Any two of three can read everything.
 - [ ] You tell users that whoever opens a file can copy it.
 - [ ] Someone extends long-lived locks. They live about 180 days on chain, then need `extend`.
-- [ ] You tested the "no" answers: before payment, a stranger, a refund.
+- [ ] You tested the "no" answers: before payment, a stranger, a refund, a deal edited afterwards.
 - [ ] You do not put anything private in `note`, `item` or the rule. They are public.
 
 Formats and trust model: [protocol.md](protocol.md). Not affiliated with Tansu or Trustless Work.

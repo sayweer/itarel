@@ -111,7 +111,7 @@ The complete trust model is in [docs/protocol.md](docs/protocol.md#trust-model).
 
 ## Testnet deployment
 
-The live site still runs Engine v2. This code targets Engine v3 and keeps opening links made on v2.
+**Everything above describes Engine v3, which is not live yet.** The site below still runs Engine v2, without strict locks, contract rules or boxes. Once v3 is deployed, links made on v2 keep opening.
 
 | | |
 |---|---|
@@ -241,7 +241,7 @@ ONLY=apps scripts/e2e-testnet.sh   # only the examples
 
 CI runs the Rust and TypeScript checks and a production web build on every pull request and every push to `main`.
 
-`apps/web/test/live.mjs` checks a deployed site end to end: upload, sponsored open, wallet activation, share image and removal. Run it from `apps/web` with `ENGINE`, `REGISTRY`, `CREATOR_SECRET` and `READER_SECRET` set. `SITE` and `BLOB` override the target site and blob store.
+`apps/web/test/live.mjs` checks a deployed site end to end: upload, sponsored open, wallet activation, share image and removal. Run it from `apps/web` with `ENGINE`, `REGISTRY`, `COMMITTEE`, `CREATOR_SECRET` and `READER_SECRET` set. `SITE` and `BLOB` override the target site and blob store.
 
 ## Deployment
 
