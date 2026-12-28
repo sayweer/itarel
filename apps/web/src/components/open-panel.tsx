@@ -34,7 +34,8 @@ interface Revealed {
 }
 
 /** `token`: kural tek bir token'ın sahiplerine aitse o token'ın kodu. */
-export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; policyId: string; creator: string; token: string | null }) {
+/** `owner`: kuraldan muaf yazar. Bağlayıcı kilitte yoktur; yazar da herkes gibi okuyucudur. */
+export function OpenPanel({ lang, policyId, owner, token }: { lang: Lang; policyId: string; owner: string | null; token: string | null }) {
   const t = dicts[lang];
   const router = useRouter();
   const { address, connect } = useWallet();
@@ -49,7 +50,7 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
   // Sponsor isteği gönderemedi: okuyucu ücreti kendi cüzdanından ödüyor.
   const [selfPay, setSelfPay] = useState(false);
   const sponsorP = useRef<Promise<string | null> | null>(null);
-  const isCreator = address === creator;
+  const isOwner = address !== null && address === owner;
 
   // Cüzdan değişince önceki cüzdana ait hata ve yedek yol kararı geçersizdir.
   const [seenAddress, setSeenAddress] = useState(address);
@@ -89,7 +90,7 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
       // Sayfa açılır açılmaz basıldıysa sponsor adresi henüz gelmemiş olabilir: bekle.
       const sponsor = await (sponsorP.current ?? sponsorAddress());
       // Okuyucu kendi ödüyorsa doğrudan; değilse sponsor. Yazar her zaman doğrudan öder.
-      const useRelay = sponsor !== null && who !== creator;
+      const useRelay = sponsor !== null && who !== owner;
       const signing = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a: A) => {
         setPhase("sign");
         const r = await f(...a);
@@ -150,7 +151,7 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
       const { content } = result;
       setOpened({ who, content });
       window.dispatchEvent(new CustomEvent("itarel:opened"));
-      if (who !== creator) track("open_done");
+      if (who !== owner) track("open_done");
     } catch (e) {
       console.error(e);
       const key = errorKey(e);
@@ -161,14 +162,14 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
     }
   }
 
-  const removeControl = isCreator && (
+  const removeControl = isOwner && (
     <RemoveControl lang={lang} policyId={policyId} onRemoved={() => router.refresh()} />
   );
   if (revealed) {
     return (
       <div className="space-y-4">
         <Reveal lang={lang} content={revealed} />
-        {isCreator ? removeControl : <YourTurn lang={lang} />}
+        {isOwner ? removeControl : <YourTurn lang={lang} />}
       </div>
     );
   }
@@ -178,7 +179,7 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
     <div className="space-y-5">
       {!address ? (
         <p className="text-lg font-semibold">{token ? t.reader.connectToken(token) : t.reader.connectOther}</p>
-      ) : isCreator ? (
+      ) : isOwner ? (
         <p className="text-lg font-semibold">{t.reader.canOwn}</p>
       ) : (
         <RuleStatus key={address} lang={lang} policyId={policyId} caller={address} />
@@ -192,7 +193,7 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
             <ErrorLine>{t.errors[error]}</ErrorLine>
           ) : (
             sponsor &&
-            !isCreator && (
+            !isOwner && (
               <span className="text-ink-3">
                 {selfPay && busy
                   ? t.openSelfPay
@@ -204,7 +205,7 @@ export function OpenPanel({ lang, policyId, creator, token }: { lang: Lang; poli
           )}
         </div>
       </div>
-      {!isCreator && <p className="max-w-[56ch] text-sm text-ink-3">{t.reader.safe}</p>}
+      {!isOwner && <p className="max-w-[56ch] text-sm text-ink-3">{t.reader.safe}</p>}
       {removeControl}
     </div>
   );

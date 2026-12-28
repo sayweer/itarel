@@ -140,7 +140,7 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
                   <p className="mt-1 text-ink-2">{t.boxBody}</p>
                 </div>
               ) : (
-              <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} token={audience !== null && audience !== "wallets" ? audience.holders : null} />
+              <OpenPanel lang={lang} policyId={policy.id} owner={policy.strict ? null : policy.creator} token={audience !== null && audience !== "wallets" ? audience.holders : null} />
               )}
             </div>
           </div>

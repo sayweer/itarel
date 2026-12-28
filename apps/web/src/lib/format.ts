@@ -70,15 +70,11 @@ export function parseAmount(s: string, decimals: number, lang: Lang): bigint | n
   return BigInt(w!) * 10n ** BigInt(decimals) + BigInt(f.padEnd(decimals, "0") || "0");
 }
 
-/**
- * `allows` koşulundaki başvurunun okunur hâli: adres kısaltılır, köprünün eklediği aşama
- * sırası yazılır. Okunamayan baytlar gösterilmez.
- */
+/** `allows` koşulundaki başvurunun okunur hâli (adres kısaltılır). Metin olmayan baytlar gösterilmez. */
 export function itemLabel(item: Uint8Array): string {
-  const s = new TextDecoder().decode(item.length === 60 ? item.slice(0, 56) : item);
+  const s = new TextDecoder().decode(item);
   if (!/^[\x21-\x7e]+$/.test(s)) return "";
-  const name = /^C[A-Z2-7]{55}$/.test(s) ? shortAddr(s) : s;
-  return item.length === 60 ? `${name} #${new DataView(item.buffer, item.byteOffset).getUint32(56) + 1}` : name;
+  return /^C[A-Z2-7]{55}$/.test(s) ? shortAddr(s) : s;
 }
 
 export function describeCond(c: Cond, lang: Lang, tokens: TokenMeta): string {

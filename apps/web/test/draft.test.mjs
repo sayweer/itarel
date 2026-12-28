@@ -122,13 +122,10 @@ test("uygulama kontratına soran yol yeniden kullanılırken bütünüyle atıl�
   assert.match(ruleSummary([[allows]], "en", {}), /are allowed by the .+ app for job-42$/);
 });
 
-test("başvuru okunur yazılır: adres kısalır, aşama birden sayılır, okunamayan gösterilmez", () => {
-  const staged = new Uint8Array(60);
-  staged.set(new TextEncoder().encode(contract));
-  staged[59] = 1;
-  const short = `${contract.slice(0, 4)}…${contract.slice(-4)}`;
-  assert.equal(itemLabel(new TextEncoder().encode(contract)), short);
-  assert.equal(itemLabel(staged), `${short} #2`);
+test("başvuru okunur yazılır: adres kısalır, metin olmayan gösterilmez", () => {
+  const bytes = (t) => new TextEncoder().encode(t);
+  assert.equal(itemLabel(bytes(contract)), `${contract.slice(0, 4)}…${contract.slice(-4)}`);
+  assert.equal(itemLabel(bytes("job-42")), "job-42");
   assert.equal(itemLabel(new Uint8Array([0, 1, 2])), "");
   assert.equal(itemLabel(new Uint8Array()), "");
 });
