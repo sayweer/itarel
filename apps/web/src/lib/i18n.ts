@@ -21,8 +21,8 @@ const en = {
 
   navHow: "How it works",
   navLock: "New link",
-  navEscrow: "Escrow demo",
-  navVote: "Vote demo",
+  navEscrow: "Escrow",
+  navVote: "Voting",
   navCommunities: "Token communities",
   navLinks: "My links",
   linksTitle: "My links",
@@ -389,8 +389,8 @@ const tr: Dict = {
 
   navHow: "Nasıl çalışır",
   navLock: "Yeni link",
-  navEscrow: "Emanet denemesi",
-  navVote: "Oylama denemesi",
+  navEscrow: "Emanet",
+  navVote: "Oylama",
   navCommunities: "Token toplulukları",
   navLinks: "Linklerim",
   linksTitle: "Linklerim",

@@ -46,7 +46,7 @@ export function Header({ lang }: { lang: Lang }) {
                 key={href}
                 href={href!}
                 aria-current={on ? "page" : undefined}
-                className={`rounded-full px-4 py-2 text-[15px] font-bold transition-colors ${on ? "bg-ink text-paper" : "text-ink-3 hover:text-ink"}`}
+                className={`rounded-full px-4 py-2 text-[15px] font-bold whitespace-nowrap transition-colors ${on ? "bg-ink text-paper" : "text-ink-3 hover:text-ink"}`}
               >
                 {label}
               </Link>
