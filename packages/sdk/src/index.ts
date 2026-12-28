@@ -40,7 +40,7 @@ import {
 } from "./scval.js";
 
 export * from "./scval.js";
-export { trustlessWork, type EscrowTerms } from "./gates.js";
+export { escrowItem, trustlessWork, type EscrowTerms } from "./gates.js";
 export { Session };
 
 export interface ItarelConfig {

@@ -1,6 +1,7 @@
 extern crate std;
 
-use crate::{Error, Gate, GateClient, Terms};
+use crate::{digest, Error, Gate, GateClient, Terms};
+use soroban_sdk::address_payload::AddressPayload;
 use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{
     contract, contractimpl, contracttype, vec, Address, Bytes, BytesN, Env, String, Vec,
@@ -161,8 +162,18 @@ impl Setup {
             flags,
         }
     }
+    /// Satıcının uygulamasının hesapladığı başvuru, emanetin şimdiki şartlarıyla.
     fn item(&self, escrow: &Address, stage: Option<u32>) -> Bytes {
-        self.gate.terms(escrow, &stage).item
+        self.item_for(escrow, stage, &self.gate.terms(escrow, &stage))
+    }
+    fn item_for(&self, escrow: &Address, stage: Option<u32>, terms: &Terms) -> Bytes {
+        let Some(AddressPayload::ContractIdHash(id)) = AddressPayload::from_address(escrow) else {
+            panic!("sözleşme adresi değil")
+        };
+        let mut b: Bytes = id.into();
+        b.extend_from_array(&stage.unwrap_or(u32::MAX).to_be_bytes());
+        b.append(&digest(&self.env, terms));
+        b
     }
     fn ask(&self, who: &Address, item: &Bytes) -> bool {
         self.gate
@@ -242,11 +253,10 @@ fn changed_terms_close_the_file() {
     escrow.set(&agreed);
     let item = s.item(&id, None);
     let eve = Address::generate(&s.env);
-    let changes: [fn(&mut Escrow, &Address); 8] = [
+    let changes: [fn(&mut Escrow, &Address); 7] = [
         |e, x| e.roles.approver = x.clone(),
         |e, x| e.roles.dispute_resolver = x.clone(),
         |e, x| e.roles.receiver = x.clone(),
-        |e, x| e.roles.service_provider = x.clone(),
         |e, x| e.trustline.address = x.clone(),
         |e, _| e.amount = 1,
         |e, _| e.platform_fee = 9900,
@@ -262,31 +272,51 @@ fn changed_terms_close_the_file() {
             assert!(!s.ask(&eve, &item));
         }
     }
-    // Başlık gibi anlaşmayı değiştirmeyen alanlar dosyayı kapatmaz.
+    // Kimin açacağını ve paranın nereye gideceğini değiştirmeyen alanlar dosyayı kapatmaz.
     let mut e = agreed.clone();
     e.title = String::from_str(&s.env, "logo v2");
+    e.roles.service_provider = eve;
     escrow.set(&e);
     assert_eq!(s.all(&item), BUYER);
 }
 
+/// Aynı şartları gösteren ama kodu başka olan bir sözleşme emanet yerine geçemez.
 #[test]
-fn terms_show_the_seller_what_is_pinned() {
+fn look_alike_contract_is_refused() {
     let s = setup();
     let id = s.env.register(Single, ());
-    SingleClient::new(&s.env, &id).set(&s.single(LOCKED));
-    let t = s.gate.terms(&id, &None);
-    assert_eq!(t.item.len(), 64);
+    SingleClient::new(&s.env, &id).set(&s.single(RELEASED));
+    let real = s.gate.terms(&id, &None);
+    assert!(s.ask(&s.roles.approver, &s.item_for(&id, None, &real)));
+    let genuine = Terms {
+        code: BytesN::from_array(&s.env, &[7; 32]),
+        ..real
+    };
+    assert_eq!(s.all(&s.item_for(&id, None, &genuine)), NOBODY);
+}
+
+/// SDK başvuruyu kendisi hesaplar; aynı değer `packages/sdk/test/box.test.mjs` içindedir.
+#[test]
+fn digest_matches_the_sdk() {
+    let e = Env::default();
+    let c = |n: u8| AddressPayload::ContractIdHash(BytesN::from_array(&e, &[n; 32])).to_address(&e);
+    let terms = Terms {
+        amount: 5_000_000_000,
+        approver: c(1),
+        code: BytesN::from_array(&e, &[2; 32]),
+        dispute_resolver: c(3),
+        platform_fee: 100,
+        receiver: c(4),
+        receiver_memo: 7,
+        token: c(5),
+    };
+    let hex: std::string::String = digest(&e, &terms)
+        .iter()
+        .map(|b| std::format!("{b:02x}"))
+        .collect();
     assert_eq!(
-        t,
-        Terms {
-            amount: 500,
-            approver: s.roles.approver.clone(),
-            dispute_resolver: s.roles.dispute_resolver.clone(),
-            item: t.item.clone(),
-            platform_fee: 100,
-            receiver: s.roles.receiver.clone(),
-            token: s.trustline.address.clone(),
-        }
+        hex,
+        "3933d897052823eea069af1d39fcc64f6cba4f3a2ca92d803ed0c6fe"
     );
 }
 

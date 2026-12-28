@@ -3,7 +3,8 @@
 use crate::world::{wasm, Cond, Locked, World, NOT_ALLOWED, STRICT};
 use soroban_sdk::token::StellarAssetClient;
 use soroban_sdk::{
-    contracttype, vec, Address, Bytes, IntoVal, Map, String, Symbol, TryFromVal, Val, Vec,
+    contract, contractimpl, contracttype, vec, xdr::ToXdr, Address, Bytes, Env, IntoVal, Map,
+    String, Symbol, Val, Vec,
 };
 
 const PRICE: i128 = 500 * 10_000_000;
@@ -156,15 +157,36 @@ impl Job {
         self.w.lock(&self.seller, self.rule(self.item(stage)), text)
     }
 
-    /// Köprünün, emanetin şimdiki şartlarına bağladığı başvuru.
+    /// Satıcının uygulamasının, emanetin şimdiki şartlarından hesapladığı başvuru.
     fn item(&self, stage: Option<u32>) -> Bytes {
+        self.item_with(&self.escrow, stage, None)
+    }
+
+    /// `code` verilirse şartlardaki kod özeti onunla değiştirilir.
+    fn item_with(&self, escrow: &Address, stage: Option<u32>, code: Option<Val>) -> Bytes {
+        let e = &self.w.env;
+        let mut terms: Map<Symbol, Val> =
+            self.w
+                .call(&self.gate, "terms", (escrow.clone(), stage).into_val(e));
+        if let Some(code) = code {
+            terms.set(Symbol::new(e, "code"), code);
+        }
+        let digest = e.crypto().sha256(&terms.to_xdr(e)).to_bytes();
+        // Adresin XDR'ı 8 baytlık etiket ve ardından 32 baytlık kimliktir.
+        let mut item = escrow.to_xdr(e).slice(8..40);
+        item.extend_from_array(&stage.unwrap_or(u32::MAX).to_be_bytes());
+        item.append(&Bytes::from(digest).slice(..28));
+        item
+    }
+
+    fn code(&self) -> Val {
         let e = &self.w.env;
         let terms: Map<Symbol, Val> = self.w.call(
             &self.gate,
             "terms",
-            (self.escrow.clone(), stage).into_val(e),
+            (self.escrow.clone(), None::<u32>).into_val(e),
         );
-        Bytes::try_from_val(e, &terms.get(Symbol::new(e, "item")).unwrap()).unwrap()
+        terms.get(Symbol::new(e, "code")).unwrap()
     }
 
     fn rule(&self, item: Bytes) -> Vec<Vec<Cond>> {
@@ -312,6 +334,81 @@ fn refunded_job_cannot_be_reopened_for_less() {
         (j.buyer.clone(), j.platform.clone()).into_val(e),
     );
     assert_eq!(j.who_opens(&file, "logo-final.zip"), NOBODY);
+}
+
+/// Emanette tek birim fazla bırakılırsa bakiye sıfırlanmaz: platform kaydı değiştiremez ve
+/// ödemesini yapmış alıcı dosyayı istediği zaman açar.
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn one_extra_unit_keeps_the_deal_frozen() {
+    let (j, record) = staged_job();
+    let e = &j.w.env;
+    j.run(
+        "fund_escrow",
+        (j.buyer.clone(), record.clone(), 1i128).into_val(e),
+    );
+    let design = j.deliver(Some(0), "tasarim.fig");
+    for i in 0..2u32 {
+        j.run("approve_milestone", (i, j.buyer.clone()).into_val(e));
+        j.run(
+            "release_milestone_funds",
+            (j.buyer.clone(), j.platform.clone(), i).into_val(e),
+        );
+    }
+    let mut taken: multi::Escrow = j.w.call(&j.escrow, "get_escrow", Vec::new(e));
+    taken.roles.approver = j.platform.clone();
+    let refused = e.try_invoke_contract::<Val, soroban_sdk::Error>(
+        &j.escrow,
+        &Symbol::new(e, "update_escrow"),
+        (j.platform.clone(), taken).into_val(e),
+    );
+    assert!(refused.is_err());
+    assert_eq!(j.who_opens(&design, "tasarim.fig"), BUYER);
+}
+
+/// Alıcının kurduğu taklit: kabul edilen şartları gösterir, "ödendi" bayrağını kendisi açar.
+#[contract]
+struct Fake;
+
+#[contractimpl]
+impl Fake {
+    pub fn set(env: Env, record: single::Escrow) {
+        env.storage().instance().set(&0u32, &record);
+    }
+    pub fn get_escrow(env: Env) -> single::Escrow {
+        env.storage().instance().get(&0u32).unwrap()
+    }
+}
+
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn fake_escrow_with_the_same_terms_opens_nothing() {
+    let (j, _, record) = single_job();
+    let e = &j.w.env;
+    let fake = e.register(Fake, ());
+    let client = FakeClient::new(e, &fake);
+    client.set(&record);
+    let trusting = j.w.lock(
+        &j.seller,
+        j.rule(j.item_with(&fake, None, None)),
+        "logo-final.zip",
+    );
+    let careful = j.w.lock(
+        &j.seller,
+        j.rule(j.item_with(&fake, None, Some(j.code()))),
+        "logo-final.zip",
+    );
+    client.set(&single::Escrow {
+        flags: Flags {
+            disputed: false,
+            released: true,
+            resolved: false,
+        },
+        ..record
+    });
+    // Kodu taklitten okuyan satıcı kandırılırdı; gerçek sürümün özetini kullanan kandırılmaz.
+    assert_eq!(j.who_opens(&trusting, "logo-final.zip"), BUYER);
+    assert_eq!(j.who_opens(&careful, "logo-final.zip"), NOBODY);
 }
 
 fn staged_job() -> (Job, multi::Escrow) {

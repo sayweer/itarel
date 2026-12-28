@@ -189,7 +189,7 @@ example() { # example <dosya> [ORTAM=değer…]
   env KEYSERVER_PID="${PIDS[2]}" "$@" node "$file"
 }
 (cd examples && example secret-ballot.mjs TANSU="$TANSU") >"$WORK/ballot.log" 2>&1 & BALLOT=$!; PIDS+=($!)
-(cd examples && example escrow-delivery.mjs GATE="$GATE" ESCROW_1="$ESCROW_1" ESCROW_2="$ESCROW_2") >"$WORK/escrow.log" 2>&1 & ESCROW=$!; PIDS+=($!)
+(cd examples && example escrow-delivery.mjs GATE="$GATE" ESCROW_1="$ESCROW_1" ESCROW_2="$ESCROW_2" ESCROW_CODE="$(shasum -a 256 "$APPS/tw_single.wasm" | cut -d" " -f1)") >"$WORK/escrow.log" 2>&1 & ESCROW=$!; PIDS+=($!)
 for run in "$BALLOT:ballot:Tansu'da gizli oylama" "$ESCROW:escrow:Emanete bağlı teslim"; do
   IFS=: read -r pid log title <<<"$run"
   if wait "$pid"; then printf '  %s\n' "$title"; cat "$WORK/$log.log"; else cat "$WORK/$log.log"; fail "$title"; fi

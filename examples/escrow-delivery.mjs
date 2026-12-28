@@ -43,6 +43,7 @@ async function fundedEscrow(id) {
 
 /** What the seller agreed to. If the escrow on chain says anything else, nothing gets locked. */
 const terms = {
+  code: env("ESCROW_CODE"), // hash of the genuine Trustless Work contract, from your platform's own release
   approver: buyer.address,
   disputeResolver: arbiter.address,
   receiver: seller.address,
