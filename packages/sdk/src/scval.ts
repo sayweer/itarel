@@ -21,6 +21,14 @@ export type Cond =
 /** DNF: cümleciklerin VEYA'sı; her cümlecik koşulların VE'si. */
 export type Rule = Cond[][];
 
+/**
+ * Kuralın en erken sağlanabileceği an (unix saniye). Zaman koşulu olmayan tek bir yol bile
+ * varsa 0'dır: o yoldan hemen açılabilir. Kutuya parça kilitlemeden önce buna bakın.
+ */
+export function earliestOpen(rule: Rule): number {
+  return Math.min(...rule.map((clause) => Math.max(0, ...clause.map((c) => (c.type === "timeAfter" ? c.at : 0)))));
+}
+
 export type ContentRef =
   | { type: "inline"; sealed: Uint8Array }
   | { type: "blob"; sha256: Uint8Array; size: number }

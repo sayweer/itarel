@@ -10,6 +10,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { earliestOpen } from "@itarel/sdk";
 import { bls12_381 } from "@noble/curves/bls12-381";
 import { connect, env, itarel, ok, read, stopOneServer, text, untilLedgerTime, wallet } from "./setup.mjs";
 
@@ -77,6 +78,9 @@ const generators = {
 const owner = (voter) => `${voter}:${PROJECT_NAME}:${proposal}`;
 
 async function vote(voter, choice) {
+  // The voter's own app checks the box before sealing: nobody may be able to open it early.
+  const { rule } = await itarel.getPolicy(box);
+  assert.ok(earliestOpen(rule) >= ends, "this box can be opened before the vote ends");
   const votes = [0n, 0n, 0n];
   votes[choice] = 1n;
   const seeds = votes.map(randomSeed);

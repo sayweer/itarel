@@ -40,7 +40,7 @@ import {
 } from "./scval.js";
 
 export * from "./scval.js";
-export { trustlessWork } from "./gates.js";
+export { trustlessWork, type EscrowTerms } from "./gates.js";
 export { Session };
 
 export interface ItarelConfig {
@@ -158,7 +158,7 @@ export function sealedSize(c: { kind: "text" | "file"; name: string; mime: strin
   const plain = 10 + utf8(c.name) + utf8(c.mime) + c.size;
   return 28 + (c.kind === "text" ? Math.ceil(plain / 64) * 64 : plain);
 }
-const POLICY_DOMAIN = new TextEncoder().encode("itarel/policy/v1");
+const POLICY_DOMAIN = new TextEncoder().encode("itarel/policy/v3");
 /** `allows` koşulundaki başvurunun üst sınırı (sözleşmedeki `MAX_ITEM`). */
 export const MAX_RULE_ITEM = 64;
 /** Simülasyon kaynağı: okuma için hesabın var olması gerekmez. */
@@ -176,6 +176,7 @@ export class ItarelError extends Error {
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const unhex = (s: string) => Uint8Array.from(Buffer.from(s, "hex"));
 const concat = (arrs: Uint8Array[]) => Uint8Array.from(Buffer.concat(arrs.map((a) => Buffer.from(a))));
+const majority = (n: number) => Math.floor(n / 2) + 1;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const bytesVal = (b: Uint8Array) => xdr.ScVal.scvBytes(Buffer.from(b));
 
@@ -220,15 +221,16 @@ export class Itarel {
     return new Itarel(cfg);
   }
 
-  /** `sha256("itarel/policy/v1" ‖ xdr(ScVal::Address(creator)) ‖ salt)`, sözleşmeyle aynı. */
+  /** `sha256("itarel/policy/v3" ‖ xdr(engine) ‖ xdr(creator) ‖ salt)`, sözleşmeyle aynı. */
   policyId(creator: string, salt: Uint8Array): Uint8Array {
-    const a = new Address(creator).toScVal().toXDR();
-    return Uint8Array.from(hash(Buffer.concat([POLICY_DOMAIN, a, salt])));
+    const [engine, who] = [this.cfg.engineId, creator].map((a) => new Address(a).toScVal().toXDR());
+    return Uint8Array.from(hash(Buffer.concat([POLICY_DOMAIN, engine!, who!, salt])));
   }
 
   // ---------- okuma ----------
 
-  private async simulate(contract: Contract, method: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
+  /** @internal Salt okuma: işlem göndermeden bir sözleşme fonksiyonunun cevabını alır. */
+  async simulate(contract: Contract, method: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
     const tx = new TransactionBuilder(new Account(SIM_SOURCE, "0"), {
       fee: BASE_FEE,
       networkPassphrase: this.cfg.networkPassphrase,
@@ -357,7 +359,7 @@ export class Itarel {
         )
       : (await this.servers()).filter((s) => s.active).slice(0, n);
     if (servers.length === 0) throw new ItarelError("no_servers", "Kayıtlı etkin anahtar sunucusu yok.");
-    return { servers, threshold: Math.floor(servers.length / 2) + 1 };
+    return { servers, threshold: majority(servers.length) };
   }
 
   async prepareLock(
@@ -424,12 +426,11 @@ export class Itarel {
    * İçeriksiz bir politika açar. Herkes `sealItem` ile buna parça kilitleyebilir (oy, teklif);
    * kural sağlanınca tek `openBox` hepsini açar. Parçaları uygulama saklar.
    *
-   * Kutu varsayılan olarak yazarını da bağlar: oylamayı açan kişi oyları erken okuyamaz.
+   * Kutu her zaman bağlayıcıdır: oylamayı açan kişi de oyları kuraldan önce okuyamaz.
    */
   async createBox(opts: {
     creator: string;
     rule: Rule;
-    strict?: boolean;
     note?: string;
     sign: SignTx;
     submit?: Submit;
@@ -440,7 +441,7 @@ export class Itarel {
     const header = committeeHeader(concat(servers.map((s) => s.mpk)), threshold);
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const txXdr = await this.buildCreate(
-      opts.creator, salt, opts.strict ?? true, opts.rule, header, { type: "box" }, opts.note ?? "",
+      opts.creator, salt, true, opts.rule, header, { type: "box" }, opts.note ?? "",
     );
     const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.creator });
     const txHash = await (opts.submit ?? this.submitDirect)(signed);
@@ -452,8 +453,9 @@ export class Itarel {
    * da deposuna yazar. `context` parçayı sahibine bağlar: başkasının kilitli oyunu kopyalayan
    * kişi onu kendi adresiyle sunarsa parça açılmaz.
    *
-   * Kutunun komitesi zincirden okunur; sabitlenmiş listenizde olmayan bir sunucu ya da
-   * çoğunluktan düşük bir eşik varsa kilitleme reddedilir.
+   * Kutunun komitesi zincirden okunur; sabitlenmiş listenizde olmayan bir sunucu varsa ya da
+   * açmak için kendi kilitlerinizden daha az sunucu yetiyorsa kilitleme reddedilir. Kuralı
+   * uygulama denetler: `earliestOpen(policy.rule)` oylamanın bitişinden önceyse oy vermeyin.
    */
   async sealItem(box: string | PolicyView, content: Content, context: string): Promise<Uint8Array> {
     await loadWasm();
@@ -465,7 +467,10 @@ export class Itarel {
     const pinned = this.cfg.committee;
     if (!pinned?.length && !this.cfg.allowUnpinned) throw noCommittee();
     const known = !pinned?.length || keyIds.every((k) => pinned.some((p) => p.toLowerCase() === k));
-    if (!known || threshold < Math.floor(keyIds.length / 2) + 1) {
+    // Kutuyu kuran, eşiği ya da listeyi küçültüp tek bir sunucuya yetki veremesin.
+    const size = Math.max(keyIds.length, pinned?.length ?? 0);
+    const sound = String.fromCharCode(...policy.header.slice(0, 4)) === "ITC1";
+    if (!known || !sound || threshold < majority(size)) {
       throw new ItarelError("untrusted_committee", "Bu kutu, güvendiğiniz anahtar sunucularına kilitli değil.");
     }
     const mpks = await Promise.all(

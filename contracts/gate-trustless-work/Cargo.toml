@@ -10,7 +10,8 @@ crate-type = ["cdylib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = { workspace = true }
+# hazmat-address: sözleşme kimliğinin 32 ham baytı için (item 64 bayta sığsın). Hesap adreslerinde kullanılmaz.
+soroban-sdk = { workspace = true, features = ["hazmat-address"] }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }

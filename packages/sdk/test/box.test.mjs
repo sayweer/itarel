@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { headerInfo } from "@itarel/crypto";
-import { Address, Keypair, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
-import { contentToScVal, Itarel, policyFromScVal, ruleToScVal, trustlessWork } from "../dist/index.js";
+import { committeeHeader, headerInfo } from "@itarel/crypto";
+import { Address, Keypair, nativeToScVal, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
+import { contentToScVal, earliestOpen, Itarel, policyFromScVal, ruleToScVal, trustlessWork } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
 const contract = (n) => StrKey.encodeContract(Buffer.alloc(32, n));
@@ -116,6 +116,34 @@ test("güvenilmeyen komiteye oy kilitlenmez", async () => {
   const header = Uint8Array.from(weak.header);
   header[4] = 1;
   await assert.rejects(sdk.sealItem({ ...weak, header }, text("oy"), "a"), { code: "untrusted_committee" });
+
+  // Hepsi güvenilen sunuculardan kurulmuş ama kendi kilitlerimizden zayıf kutular: tek sunuculu,
+  // aynı sunucuyu üç kez sayan, içerik başlığı taşıyan.
+  const mpk = (i) => Uint8Array.from(Buffer.from(servers[i].mpk, "hex"));
+  const joined = (list) => Uint8Array.from(Buffer.concat(list.map(mpk)));
+  const twice = Uint8Array.from(weak.header);
+  twice.set(twice.slice(6, 38), 38);
+  const { header: ofContent } = await sdk.prepareLock(creator, text("x"));
+  await assert.rejects(sdk.sealItem({ ...weak, header: twice }, text("oy"), "a"), /geçersiz başlık/);
+  for (const h of [committeeHeader(joined([0]), 1), ofContent]) {
+    await assert.rejects(sdk.sealItem({ ...weak, header: h }, text("oy"), "a"), { code: "untrusted_committee" });
+  }
+  // İki güvenilen sunucunun ikisi de gerekiyorsa kutu en az bizimki kadar güçlüdür.
+  assert.ok((await sdk.sealItem({ ...weak, header: committeeHeader(joined([0, 1]), 2) }, text("oy"), "a")).length > 0);
+});
+
+test("oy vermeden önce kutunun en erken ne zaman açılabileceği görülür", () => {
+  const after = (at) => ({ type: "timeAfter", at });
+  const who = { type: "anyOf", addresses: [creator] };
+  assert.equal(earliestOpen([[after(100), who]]), 100);
+  assert.equal(earliestOpen([[after(100), after(300)], [after(200)]]), 200);
+  assert.equal(earliestOpen([[after(100)], [who]]), 0, "gizli ikinci yol");
+});
+
+test("politika kimliği Engine'e bağlıdır", async () => {
+  const [a, b] = await Promise.all([1, 9].map((n) => sdkWith({ engineId: contract(n) })));
+  const salt = new Uint8Array(32);
+  assert.notDeepEqual(a.policyId(creator, salt), b.policyId(creator, salt));
 });
 
 test("komite belirtilmeden hiçbir şey kilitlenmez", async () => {
@@ -200,12 +228,28 @@ test("eski Engine'deki politika bulunur ve bütün çağrılar oraya gider", asy
   assert.ok((await sdk.expiries([id]))[id] > Date.now());
 });
 
-test("trustlessWork: emanet adresi ve aşama köprünün beklediği biçimde yazılır", () => {
-  const [gate, escrow] = [contract(3), contract(4)];
-  assert.deepEqual(trustlessWork(gate, escrow), { type: "allows", contract: gate, item: new TextEncoder().encode(escrow) });
-  const staged = trustlessWork(gate, escrow, 258).item;
-  assert.equal(staged.length, 60);
-  assert.deepEqual([...staged.slice(56)], [0, 0, 1, 2]);
-  assert.throws(() => trustlessWork(gate, creator));
-  assert.throws(() => trustlessWork(gate, escrow, -1));
+test("trustlessWork: anlaşma zincirdekiyle aynıysa ona bağlanır, farklıysa reddeder", async () => {
+  const sdk = await sdkWith({});
+  const [gate, escrow, token] = [contract(3), contract(4), contract(5)];
+  const terms = { approver: teller, disputeResolver: creator, receiver: creator, amount: 500n, token, platformFee: 100 };
+  const item = randomBytes(64);
+  const calls = [];
+  sdk.simulate = async (c, method, args) => {
+    calls.push([c.contractId(), method, ...args.map(scValToNative)]);
+    const entry = (k, val) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val });
+    const who = (a) => new Address(a).toScVal();
+    return xdr.ScVal.scvMap([
+      entry("amount", nativeToScVal(500n, { type: "i128" })), entry("approver", who(teller)), entry("dispute_resolver", who(creator)),
+      entry("item", xdr.ScVal.scvBytes(item)), entry("platform_fee", xdr.ScVal.scvU32(100)), entry("receiver", who(creator)), entry("token", who(token)),
+    ]);
+  };
+  assert.deepEqual(await trustlessWork(sdk, { gate, escrow, terms }), { type: "allows", contract: gate, item: Uint8Array.from(item) });
+  await trustlessWork(sdk, { gate, escrow, milestone: 2, terms });
+  assert.deepEqual(calls, [[gate, "terms", escrow, null], [gate, "terms", escrow, 2]]);
+  const changes = { approver: creator, disputeResolver: teller, receiver: teller, amount: 1n, token: gate, platformFee: 9900 };
+  for (const [k, v] of Object.entries(changes)) {
+    await assert.rejects(trustlessWork(sdk, { gate, escrow, terms: { ...terms, [k]: v } }), { code: "terms_changed", message: new RegExp(`: ${k}$`) });
+  }
+  await assert.rejects(trustlessWork(sdk, { gate, escrow: creator, terms }), { code: "bad_escrow" });
+  await assert.rejects(trustlessWork(sdk, { gate, escrow, milestone: -1, terms }), { code: "bad_escrow" });
 });

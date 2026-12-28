@@ -2,7 +2,9 @@
 
 use crate::world::{wasm, Cond, Locked, World, NOT_ALLOWED, STRICT};
 use soroban_sdk::token::StellarAssetClient;
-use soroban_sdk::{contracttype, vec, Address, Bytes, IntoVal, Map, String, Val, Vec};
+use soroban_sdk::{
+    contracttype, vec, Address, Bytes, IntoVal, Map, String, Symbol, TryFromVal, Val, Vec,
+};
 
 const PRICE: i128 = 500 * 10_000_000;
 
@@ -151,11 +153,18 @@ impl Job {
 
     /// Satıcı dosyayı kilitler; kural yalnızca "emanet ne diyorsa".
     fn deliver(&self, stage: Option<u32>, text: &str) -> Locked {
-        let mut item = self.escrow.to_string().to_bytes();
-        if let Some(i) = stage {
-            item.extend_from_array(&i.to_be_bytes());
-        }
-        self.w.lock(&self.seller, self.rule(item), text)
+        self.w.lock(&self.seller, self.rule(self.item(stage)), text)
+    }
+
+    /// Köprünün, emanetin şimdiki şartlarına bağladığı başvuru.
+    fn item(&self, stage: Option<u32>) -> Bytes {
+        let e = &self.w.env;
+        let terms: Map<Symbol, Val> = self.w.call(
+            &self.gate,
+            "terms",
+            (self.escrow.clone(), stage).into_val(e),
+        );
+        Bytes::try_from_val(e, &terms.get(Symbol::new(e, "item")).unwrap()).unwrap()
     }
 
     fn rule(&self, item: Bytes) -> Vec<Vec<Cond>> {
@@ -194,7 +203,7 @@ const NOBODY: (bool, bool, bool, bool) = (false, false, false, false);
 const BUYER: (bool, bool, bool, bool) = (true, false, false, false);
 const ARBITER: (bool, bool, bool, bool) = (false, false, true, false);
 
-fn single_job() -> (Job, Locked) {
+fn single_job() -> (Job, Locked, single::Escrow) {
     let j = Job::new("tw_single.wasm");
     let (w, e) = (&j.w, &j.w.env);
     let record = single::Escrow {
@@ -231,15 +240,18 @@ fn single_job() -> (Job, Locked) {
         receiver_memo: 0,
     };
     j.run("initialize_escrow", (record.clone(),).into_val(e));
-    j.run("fund_escrow", (j.buyer.clone(), record, PRICE).into_val(e));
+    j.run(
+        "fund_escrow",
+        (j.buyer.clone(), record.clone(), PRICE).into_val(e),
+    );
     let file = j.deliver(None, "logo-final.zip");
-    (j, file)
+    (j, file, record)
 }
 
 #[test]
 #[ignore = "scripts/interop.sh"]
 fn paid_job_opens_for_the_buyer_only() {
-    let (j, file) = single_job();
+    let (j, file, _) = single_job();
     let e = &j.w.env;
     assert_eq!(j.who_opens(&file, "logo-final.zip"), NOBODY);
     // Satıcı teslim ettiği dosyayı geri çekemez.
@@ -261,7 +273,7 @@ fn paid_job_opens_for_the_buyer_only() {
 #[test]
 #[ignore = "scripts/interop.sh"]
 fn disputed_job_opens_for_the_arbiter_only() {
-    let (j, file) = single_job();
+    let (j, file, _) = single_job();
     let e = &j.w.env;
     j.run("dispute_escrow", (j.buyer.clone(),).into_val(e));
     assert_eq!(j.who_opens(&file, "logo-final.zip"), ARBITER);
@@ -273,9 +285,36 @@ fn disputed_job_opens_for_the_arbiter_only() {
     assert_eq!(j.who_opens(&file, "logo-final.zip"), ARBITER);
 }
 
+/// Para iade edilince platform emaneti sıfırlayıp tutarı düşürebilir. Alıcı kuruşluk bir
+/// ödemeyle dosyayı açamaz: dosya eski anlaşmaya bağlıdır.
 #[test]
 #[ignore = "scripts/interop.sh"]
-fn staged_job_opens_stage_by_stage() {
+fn refunded_job_cannot_be_reopened_for_less() {
+    let (j, file, record) = single_job();
+    let e = &j.w.env;
+    j.run("dispute_escrow", (j.buyer.clone(),).into_val(e));
+    j.run(
+        "resolve_dispute",
+        (j.arbiter.clone(), j.platform.clone(), j.payout(&j.buyer)).into_val(e),
+    );
+    let cheap = single::Escrow {
+        amount: 1,
+        ..record.clone()
+    };
+    j.run(
+        "update_escrow",
+        (j.platform.clone(), cheap.clone()).into_val(e),
+    );
+    j.run("fund_escrow", (j.buyer.clone(), cheap, 1i128).into_val(e));
+    j.run("approve_milestone", (0u32, j.buyer.clone()).into_val(e));
+    j.run(
+        "release_funds",
+        (j.buyer.clone(), j.platform.clone()).into_val(e),
+    );
+    assert_eq!(j.who_opens(&file, "logo-final.zip"), NOBODY);
+}
+
+fn staged_job() -> (Job, multi::Escrow) {
     let j = Job::new("tw_multi.wasm");
     let (w, e) = (&j.w, &j.w.env);
     let stage = |name: &str| multi::Milestone {
@@ -312,8 +351,16 @@ fn staged_job_opens_stage_by_stage() {
     j.run("initialize_escrow", (record.clone(),).into_val(e));
     j.run(
         "fund_escrow",
-        (j.buyer.clone(), record, PRICE * 2).into_val(e),
+        (j.buyer.clone(), record.clone(), PRICE * 2).into_val(e),
     );
+    (j, record)
+}
+
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn staged_job_opens_stage_by_stage() {
+    let (j, _) = staged_job();
+    let e = &j.w.env;
     let design = j.deliver(Some(0), "tasarim.fig");
     let code = j.deliver(Some(1), "kod.zip");
     assert_eq!(j.who_opens(&design, "tasarim.fig"), NOBODY);
@@ -334,6 +381,56 @@ fn staged_job_opens_stage_by_stage() {
     assert_eq!(j.who_opens(&design, "tasarim.fig"), BUYER);
 }
 
+/// Bakiye sıfırlanınca platform kendini alıcı ve hakem yazabilir; bayraklar yerinde kalır.
+/// Ödenmiş ya da iade edilmiş aşamaların dosyaları ona açılmaz.
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn platform_cannot_take_over_a_settled_job() {
+    let (j, record) = staged_job();
+    let e = &j.w.env;
+    let design = j.deliver(Some(0), "tasarim.fig");
+    let code = j.deliver(Some(1), "kod.zip");
+    j.run("approve_milestone", (0u32, j.buyer.clone()).into_val(e));
+    j.run(
+        "release_milestone_funds",
+        (j.buyer.clone(), j.platform.clone(), 0u32).into_val(e),
+    );
+    j.run("dispute_milestone", (1u32, j.buyer.clone()).into_val(e));
+    j.run(
+        "resolve_milestone_dispute",
+        (
+            j.arbiter.clone(),
+            1u32,
+            j.platform.clone(),
+            j.payout(&j.buyer),
+        )
+            .into_val(e),
+    );
+    assert_eq!(j.who_opens(&design, "tasarim.fig"), BUYER);
+    assert_eq!(j.who_opens(&code, "kod.zip"), ARBITER);
+
+    let mut taken = record;
+    taken.roles.approver = j.platform.clone();
+    taken.roles.dispute_resolver = j.platform.clone();
+    let flag = |released, resolved| multi::Flags {
+        disputed: false,
+        released,
+        resolved,
+        approved: released,
+    };
+    for (i, flags) in [flag(true, false), flag(false, true)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut m = taken.milestones.get(i as u32).unwrap();
+        m.flags = flags;
+        taken.milestones.set(i as u32, m);
+    }
+    j.run("update_escrow", (j.platform.clone(), taken).into_val(e));
+    assert_eq!(j.who_opens(&design, "tasarim.fig"), NOBODY);
+    assert_eq!(j.who_opens(&code, "kod.zip"), NOBODY);
+}
+
 /// Bozuk başvuru kuralın diğer yollarını düşürmez ve kimseye açılmaz.
 #[test]
 #[ignore = "scripts/interop.sh"]
@@ -341,14 +438,21 @@ fn malformed_escrow_reference_only_denies() {
     let j = Job::new("tw_single.wasm");
     let e = &j.w.env;
     let account = "GDWLF3BGO6UP4RUZSFULATPPDZMZRPN6CM3MC2O6NEDHP52L44YEDOWH";
-    for bad in [&[b'C'; 56][..], account.as_bytes(), &[0xff; 60], b"", b"C"] {
+    for bad in [&[b'C'; 56][..], account.as_bytes(), &[0xff; 64], b"", b"C"] {
         let mut rule = j.rule(Bytes::from_slice(e, bad));
         rule.push_back(vec![e, Cond::AnyOf(vec![e, j.buyer.clone()])]);
         let l = j.w.lock(&j.seller, rule, "x");
         assert_eq!(j.w.open(&l, &j.buyer, 0, &[0, 1]), Err(NOT_ALLOWED));
         assert_eq!(j.w.open(&l, &j.buyer, 1, &[0, 1]).unwrap(), "x");
     }
-    // Emanet hiç kurulmamışken de cevap "hayır"dır.
-    let l = j.deliver(None, "x");
+    // Kurulmamış bir emanete bağlı başvuruda da cevap "hayır"dır.
+    let mut item = [0xffu8; 64];
+    j.escrow
+        .to_string()
+        .to_bytes()
+        .slice(..32)
+        .copy_into_slice(&mut item[..32]);
+    let l =
+        j.w.lock(&j.seller, j.rule(Bytes::from_array(e, &item)), "x");
     assert_eq!(j.w.open(&l, &j.buyer, 0, &[0, 1]), Err(NOT_ALLOWED));
 }

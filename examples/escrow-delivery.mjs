@@ -41,13 +41,25 @@ async function fundedEscrow(id) {
   return { id, send };
 }
 
+/** What the seller agreed to. If the escrow on chain says anything else, nothing gets locked. */
+const terms = {
+  approver: buyer.address,
+  disputeResolver: arbiter.address,
+  receiver: seller.address,
+  amount: PRICE,
+  token: Asset.native().contractId(networkPassphrase),
+  platformFee: 0,
+};
+
 /** The seller delivers: the escrow alone decides who opens the file, and when. */
 async function deliver(escrow, file) {
+  const gate = env("GATE");
+  await assert.rejects(trustlessWork(itarel, { gate, escrow: escrow.id, terms: { ...terms, amount: PRICE * 2n } }), { code: "terms_changed" });
   const { policyId } = await itarel.lock({
     creator: seller.address,
     sign: seller.sign,
     strict: true, // the seller is bound too: no early access, no taking it back
-    rule: [[trustlessWork(env("GATE"), escrow.id)]],
+    rule: [[await trustlessWork(itarel, { gate, escrow: escrow.id, terms })]],
     note: "Final files",
     content: text(file),
   });

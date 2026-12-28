@@ -1,6 +1,6 @@
 extern crate std;
 
-use crate::{Gate, GateClient};
+use crate::{Error, Gate, GateClient, Terms};
 use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{
     contract, contractimpl, contracttype, vec, Address, Bytes, BytesN, Env, String, Vec,
@@ -13,7 +13,17 @@ use soroban_sdk::{
 pub struct Escrow {
     pub title: String,
     pub roles: Roles,
+    pub amount: i128,
+    pub platform_fee: u32,
+    pub trustline: Trustline,
+    pub receiver_memo: u32,
     pub flags: Flags,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct Trustline {
+    pub address: Address,
 }
 
 #[contracttype]
@@ -21,6 +31,9 @@ pub struct Escrow {
 pub struct Staged {
     pub title: String,
     pub roles: Roles,
+    pub platform_fee: u32,
+    pub trustline: Trustline,
+    pub receiver_memo: u32,
     pub milestones: Vec<Milestone>,
 }
 
@@ -29,6 +42,7 @@ pub struct Staged {
 pub struct Milestone {
     pub amount: i128,
     pub flags: Flags,
+    pub receiver: Address,
 }
 
 #[contracttype]
@@ -37,6 +51,7 @@ pub struct Roles {
     pub approver: Address,
     pub service_provider: Address,
     pub dispute_resolver: Address,
+    pub receiver: Address,
 }
 
 #[contracttype]
@@ -106,6 +121,7 @@ struct Setup {
     env: Env,
     gate: GateClient<'static>,
     roles: Roles,
+    trustline: Trustline,
 }
 
 fn setup() -> Setup {
@@ -115,24 +131,45 @@ fn setup() -> Setup {
         approver: Address::generate(&env),
         service_provider: Address::generate(&env),
         dispute_resolver: Address::generate(&env),
+        receiver: Address::generate(&env),
     };
-    Setup { env, gate, roles }
+    let trustline = Trustline {
+        address: Address::generate(&env),
+    };
+    Setup {
+        env,
+        gate,
+        roles,
+        trustline,
+    }
 }
 
+type Who = (bool, bool, bool, bool);
+const NOBODY: Who = (false, false, false, false);
+const BUYER: Who = (true, false, false, false);
+const ARBITER: Who = (false, false, true, false);
+
 impl Setup {
-    fn item(&self, escrow: &Address, stage: Option<u32>) -> Bytes {
-        let mut b = escrow.to_string().to_bytes();
-        if let Some(i) = stage {
-            b.extend_from_array(&i.to_be_bytes());
+    fn single(&self, flags: Flags) -> Escrow {
+        Escrow {
+            title: String::from_str(&self.env, "logo"),
+            roles: self.roles.clone(),
+            amount: 500,
+            platform_fee: 100,
+            trustline: self.trustline.clone(),
+            receiver_memo: 0,
+            flags,
         }
-        b
+    }
+    fn item(&self, escrow: &Address, stage: Option<u32>) -> Bytes {
+        self.gate.terms(escrow, &stage).item
     }
     fn ask(&self, who: &Address, item: &Bytes) -> bool {
         self.gate
             .can_open(who, &BytesN::from_array(&self.env, &[1; 32]), item)
     }
     /// (alıcı, satıcı, hakem, yabancı) açabiliyor mu.
-    fn all(&self, item: &Bytes) -> (bool, bool, bool, bool) {
+    fn all(&self, item: &Bytes) -> Who {
         (
             self.ask(&self.roles.approver, item),
             self.ask(&self.roles.service_provider, item),
@@ -147,18 +184,15 @@ fn single_release_follows_the_flags() {
     let s = setup();
     let id = s.env.register(Single, ());
     let escrow = SingleClient::new(&s.env, &id);
+    escrow.set(&s.single(LOCKED));
     let item = s.item(&id, None);
     for (flags, expected) in [
-        (LOCKED, (false, false, false, false)),
-        (RELEASED, (true, false, false, false)),
-        (DISPUTED, (false, false, true, false)),
-        (RESOLVED, (false, false, true, false)),
+        (LOCKED, NOBODY),
+        (RELEASED, BUYER),
+        (DISPUTED, ARBITER),
+        (RESOLVED, ARBITER),
     ] {
-        escrow.set(&Escrow {
-            title: String::from_str(&s.env, "logo"),
-            roles: s.roles.clone(),
-            flags,
-        });
+        escrow.set(&s.single(flags));
         assert_eq!(s.all(&item), expected);
     }
 }
@@ -167,31 +201,93 @@ fn single_release_follows_the_flags() {
 fn staged_release_is_decided_per_milestone() {
     let s = setup();
     let id = s.env.register(Multi, ());
+    let stage = |amount, flags| Milestone {
+        amount,
+        flags,
+        receiver: s.roles.receiver.clone(),
+    };
     MultiClient::new(&s.env, &id).set(&Staged {
         title: String::from_str(&s.env, "site"),
         roles: s.roles.clone(),
+        platform_fee: 0,
+        trustline: s.trustline.clone(),
+        receiver_memo: 0,
         milestones: vec![
             &s.env,
-            Milestone {
-                amount: 1,
-                flags: RELEASED,
-            },
-            Milestone {
-                amount: 2,
-                flags: LOCKED,
-            },
-            Milestone {
-                amount: 3,
-                flags: DISPUTED,
-            },
+            stage(1, RELEASED),
+            stage(2, LOCKED),
+            stage(3, DISPUTED),
         ],
     });
-    let none = (false, false, false, false);
-    assert_eq!(s.all(&s.item(&id, Some(0))), (true, false, false, false));
-    assert_eq!(s.all(&s.item(&id, Some(1))), none);
-    assert_eq!(s.all(&s.item(&id, Some(2))), (false, false, true, false));
-    assert_eq!(s.all(&s.item(&id, Some(3))), none, "olmayan aşama");
-    assert_eq!(s.all(&s.item(&id, None)), none, "aşama belirtilmemiş");
+    assert_eq!(s.all(&s.item(&id, Some(0))), BUYER);
+    assert_eq!(s.all(&s.item(&id, Some(1))), NOBODY);
+    assert_eq!(s.all(&s.item(&id, Some(2))), ARBITER);
+    for missing in [Some(3), None] {
+        assert_eq!(s.gate.try_terms(&id, &missing), Err(Ok(Error::Unreadable)));
+    }
+    // Ödenmiş aşamanın özeti ödenmemişe taşınamaz.
+    let mut moved = s.item(&id, Some(0));
+    moved.set(35, 1);
+    assert_eq!(s.all(&moved), NOBODY);
+}
+
+/// Platform, bakiye sıfırken kaydı değiştirebilir. Tek bir şart bile değişse dosya kapanır,
+/// şartlar geri gelirse yeniden açılır.
+#[test]
+fn changed_terms_close_the_file() {
+    let s = setup();
+    let id = s.env.register(Single, ());
+    let escrow = SingleClient::new(&s.env, &id);
+    let agreed = s.single(RELEASED);
+    escrow.set(&agreed);
+    let item = s.item(&id, None);
+    let eve = Address::generate(&s.env);
+    let changes: [fn(&mut Escrow, &Address); 8] = [
+        |e, x| e.roles.approver = x.clone(),
+        |e, x| e.roles.dispute_resolver = x.clone(),
+        |e, x| e.roles.receiver = x.clone(),
+        |e, x| e.roles.service_provider = x.clone(),
+        |e, x| e.trustline.address = x.clone(),
+        |e, _| e.amount = 1,
+        |e, _| e.platform_fee = 9900,
+        |e, _| e.receiver_memo = 7,
+    ];
+    for flags in [RELEASED, RESOLVED] {
+        for change in changes {
+            let mut e = agreed.clone();
+            e.flags = flags.clone();
+            change(&mut e, &eve);
+            escrow.set(&e);
+            assert_eq!(s.all(&item), NOBODY);
+            assert!(!s.ask(&eve, &item));
+        }
+    }
+    // Başlık gibi anlaşmayı değiştirmeyen alanlar dosyayı kapatmaz.
+    let mut e = agreed.clone();
+    e.title = String::from_str(&s.env, "logo v2");
+    escrow.set(&e);
+    assert_eq!(s.all(&item), BUYER);
+}
+
+#[test]
+fn terms_show_the_seller_what_is_pinned() {
+    let s = setup();
+    let id = s.env.register(Single, ());
+    SingleClient::new(&s.env, &id).set(&s.single(LOCKED));
+    let t = s.gate.terms(&id, &None);
+    assert_eq!(t.item.len(), 64);
+    assert_eq!(
+        t,
+        Terms {
+            amount: 500,
+            approver: s.roles.approver.clone(),
+            dispute_resolver: s.roles.dispute_resolver.clone(),
+            item: t.item.clone(),
+            platform_fee: 100,
+            receiver: s.roles.receiver.clone(),
+            token: s.trustline.address.clone(),
+        }
+    );
 }
 
 /// Bir emanetin ödenmesi başka bir emanetin dosyasını açmaz.
@@ -200,11 +296,7 @@ fn escrows_do_not_mix() {
     let s = setup();
     let (a, b) = (s.env.register(Single, ()), s.env.register(Single, ()));
     for (id, flags) in [(&a, RELEASED), (&b, LOCKED)] {
-        SingleClient::new(&s.env, id).set(&Escrow {
-            title: String::from_str(&s.env, ""),
-            roles: s.roles.clone(),
-            flags,
-        });
+        SingleClient::new(&s.env, id).set(&s.single(flags));
     }
     assert!(s.ask(&s.roles.approver, &s.item(&a, None)));
     assert!(!s.ask(&s.roles.approver, &s.item(&b, None)));
@@ -214,15 +306,25 @@ fn escrows_do_not_mix() {
 fn unreadable_escrow_is_a_no() {
     let s = setup();
     let e = &s.env;
+    let good = e.register(Single, ());
+    SingleClient::new(e, &good).set(&s.single(RELEASED));
+    let item = s.item(&good, None);
     let empty = e.register(Single, ()); // kaydı yok, get_escrow panikler
     let other = e.register(Other, ());
-    let missing = Address::generate(e);
-    for id in [&empty, &other, &missing] {
-        assert!(!s.ask(&s.roles.approver, &s.item(id, None)));
+    let account = Address::from_str(
+        e,
+        "GDWLF3BGO6UP4RUZSFULATPPDZMZRPN6CM3MC2O6NEDHP52L44YEDOWH",
+    );
+    for id in [&empty, &other, &Address::generate(e), &account] {
+        assert_eq!(s.gate.try_terms(id, &None), Err(Ok(Error::Unreadable)));
     }
-    let account = "GDWLF3BGO6UP4RUZSFULATPPDZMZRPN6CM3MC2O6NEDHP52L44YEDOWH";
-    assert!(!s.ask(&s.roles.approver, &Bytes::from_slice(e, account.as_bytes())));
-    for len in [0usize, 55, 57, 61] {
-        assert!(!s.ask(&s.roles.approver, &Bytes::from_slice(e, &[b'A'; 61][..len])));
+    assert!(s.ask(&s.roles.approver, &item));
+    for i in [0, 40, 63] {
+        let mut bad = item.clone();
+        bad.set(i, bad.get(i).unwrap() ^ 1);
+        assert!(!s.ask(&s.roles.approver, &bad));
+    }
+    for bad in [item.slice(..63), item.slice(..36), Bytes::new(e)] {
+        assert!(!s.ask(&s.roles.approver, &bad));
     }
 }
