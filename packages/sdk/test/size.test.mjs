@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { keyId } from "@itarel/crypto";
 import { Itarel, MAX_INLINE, sealedSize } from "../dist/index.js";
 
 const PASS = "Test SDF Network ; September 2015";
@@ -12,7 +13,7 @@ const sdk = await Itarel.create({ rpcUrl: "https://rpc.invalid", networkPassphra
 // Geçerli bir ana açık anahtar: /how sayfasının tek kullanımlık örnek komitesinden.
 const fixture = readFileSync(new URL("../../../apps/web/src/components/how/fixture.ts", import.meta.url), "utf8");
 const mpk = Uint8Array.from(Buffer.from(/mpk: "([0-9a-f]+)"/.exec(fixture)[1], "hex"));
-const committee = { servers: [{ mpk }], threshold: 1 };
+const committee = { servers: [{ mpk, keyId: Buffer.from(keyId(mpk)).toString("hex") }], threshold: 1 };
 const creator = Keypair.random().publicKey();
 
 const sealed = async (kind, name, mime, size) => {

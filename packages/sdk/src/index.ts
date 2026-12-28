@@ -1,7 +1,7 @@
 // itarel TS SDK: kilitle, aç, sunucuları bul.
 // Kripto işleri @itarel/crypto (Rust → WASM) içinde; bu katman zincir ve ağ işidir.
 
-import init, { encrypt, headerInfo, Session, type InitInput } from "@itarel/crypto";
+import init, { encrypt, headerInfo, keyId as keyIdOf, Session, type InitInput } from "@itarel/crypto";
 import {
   Account,
   Address,
@@ -204,11 +204,17 @@ export class Itarel {
   /**
    * Tek bir sunucuyu anahtar kimliğiyle bulur (yoksa null). Registry herkese açıktır ve
    * `list` sayfalıdır; gereken sunucu listeyle değil doğrudan kimliğiyle aranır.
+   *
+   * Yanıt RPC'den gelir ve RPC yalan söyleyebilir: kayıt istenen kimliğe ait değilse ya da
+   * anahtarı kimliğiyle tutmuyorsa `key_mismatch` fırlatır.
    */
   async serverByKey(keyId: string): Promise<KeyServer | null> {
+    await loadWasm();
     try {
       const v = await this.simulate(this.registry, "by_key", [bytesVal(unhex(keyId))]);
-      return toServer(scValToNative(v) as Record<string, unknown>);
+      const server = toServer(scValToNative(v) as Record<string, unknown>);
+      assertKey(server.mpk, keyId);
+      return server;
     } catch (e) {
       if (e instanceof ItarelError && /Error\(Contract, #1\)/.test(e.message)) return null;
       throw e;
@@ -292,6 +298,7 @@ export class Itarel {
   ): Promise<PreparedLock> {
     await loadWasm();
     const { servers, threshold } = committee ?? (await this.defaultCommittee());
+    for (const s of servers) assertKey(s.mpk, s.keyId);
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const policyId = this.policyId(creator, salt);
     const enc = encrypt(
@@ -505,7 +512,15 @@ export class Itarel {
     const info = headerInfo(policy.header);
     const n = info.keyIds.length / 32;
     const keyIds = Array.from({ length: n }, (_, i) => hex(info.keyIds.slice(i * 32, i * 32 + 32)));
-    const found = await Promise.all(keyIds.map((kid) => this.serverByKey(kid)));
+    const found = await Promise.all(
+      keyIds.map((kid) =>
+        // Kaydı bozuk görünen sunucu elenir; kalanlar eşiğe yetiyorsa açma sürer.
+        this.serverByKey(kid).catch((e) => {
+          if (e instanceof ItarelError && e.code === "key_mismatch") return null;
+          throw e;
+        }),
+      ),
+    );
     const targets = found
       .map((server, index) => ({ index, server }))
       .filter((t): t is { index: number; server: KeyServer } => t.server !== null);
@@ -807,6 +822,17 @@ function isServerUrl(url: string): boolean {
     return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname));
   } catch {
     return false;
+  }
+}
+
+/**
+ * Açık anahtar bu kimliğe mi ait: `key_id = sha256("itarel/keyid/v1" ‖ mpk)`. Denetlenmezse
+ * yalan söyleyen bir RPC kendi anahtarını sabitlenmiş kimlik altında verip yeni kilitlenen
+ * her içeriği okuyabilir.
+ */
+function assertKey(mpk: Uint8Array, keyId: string): void {
+  if (hex(keyIdOf(mpk)) !== keyId.toLowerCase()) {
+    throw new ItarelError("key_mismatch", `Anahtar sunucusunun açık anahtarı kimliğiyle tutmuyor: ${keyId}`);
   }
 }
 

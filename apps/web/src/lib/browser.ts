@@ -364,7 +364,7 @@ export function errorKey(e: unknown): ErrorKey {
   const msg = String((e as Error)?.message ?? e);
   const name = (e as Error)?.name;
   const known: ErrorKey[] = [
-    "no_account", "not_allowed", "removed", "not_found", "no_servers", "not_enough_shares", "blob_mismatch",
+    "no_account", "not_allowed", "removed", "not_found", "no_servers", "key_mismatch", "not_enough_shares", "blob_mismatch",
     "already_active", "rate_limited", "unsafe_auth", "network", "insufficient_balance",
   ];
   if (typeof code === "string" && (known as string[]).includes(code)) return code as ErrorKey;

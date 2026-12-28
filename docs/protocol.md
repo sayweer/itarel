@@ -36,6 +36,8 @@ The contract computes the policy id when the policy is created, and clients comp
 
 With `n ≤ 8` servers and threshold `t`:
 
+The client resolves each pinned `key_id` through the Registry. The reply comes from an RPC node, so the client recomputes `key_id` from the returned `mpk` and refuses to encrypt if it differs from the pinned value. Without this check a lying RPC could substitute its own key and read everything locked afterwards.
+
 1. Pick a random 32-byte DEK and seal the content.
    - `sealed = nonce12 ‖ AES-256-GCM(DEK, nonce, plaintext, aad = identity ‖ sha256(header))`. The header does not depend on the sealed content, so it is built first (steps 2 to 5).
    - `plaintext = 0x02 ‖ kind(0 text, 1 file) ‖ u16 len ‖ name ‖ u16 len ‖ mime ‖ u32 len ‖ data ‖ zero padding`, where lengths are big-endian and name/mime are UTF-8. Text is padded so the plaintext length is a multiple of 64 bytes: the size visible on chain reveals a 64-byte bucket, not the exact message length. Files are not padded. A decoder rejects non-zero padding.
