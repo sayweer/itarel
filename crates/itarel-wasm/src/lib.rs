@@ -3,9 +3,9 @@
 //! JS tarafı bayt dizileriyle konuşur; adres/strkey işleri TS SDK'dadır.
 //! Çoklu değerler bitişik dizilerle geçer: `mpks` 192'nin, `c1s`/`c2s` 48'in katı.
 
-use itarel_crypto::client::{self, KeyShare};
+use itarel_crypto::client::{self, KeyShare, Unlocked};
 use itarel_crypto::consts::{G1_COMPRESSED, G2_UNCOMPRESSED};
-use itarel_crypto::header::Header;
+use itarel_crypto::header::Committee;
 use itarel_crypto::identity::network_id;
 use itarel_crypto::payload::{Content as CContent, Kind};
 use itarel_crypto::Identity;
@@ -60,6 +60,50 @@ impl Encrypted {
     }
 }
 
+fn plain_content(kind: u8, name: &str, mime: &str, data: &[u8]) -> Result<CContent, JsError> {
+    Ok(CContent {
+        kind: match kind {
+            0 => Kind::Text,
+            1 => Kind::File,
+            _ => return Err(JsError::new("kind 0 ya da 1 olmalı")),
+        },
+        name: name.into(),
+        mime: mime.into(),
+        data: data.to_vec(),
+    })
+}
+
+/// Kutu politikasının başlığı: komitenin anahtar kimlikleri ve eşiği.
+#[wasm_bindgen(js_name = committeeHeader)]
+pub fn committee_header(mpks: &[u8], threshold: u8) -> Result<Vec<u8>, JsError> {
+    let ids = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?
+        .iter()
+        .map(itarel_crypto::key_id)
+        .collect();
+    Ok(Committee::new(threshold, ids).map_err(err)?.encode())
+}
+
+/// Kutuya bir parça kilitler. `context` parçayı sahibine bağlar (ör. oy verenin adresi).
+#[wasm_bindgen(js_name = sealItem)]
+#[allow(clippy::too_many_arguments)]
+pub fn seal_item(
+    network_passphrase: &str,
+    engine_id: &[u8],
+    policy_id: &[u8],
+    mpks: &[u8],
+    threshold: u8,
+    kind: u8,
+    name: &str,
+    mime: &str,
+    data: &[u8],
+    context: &[u8],
+) -> Result<Vec<u8>, JsError> {
+    let id = identity(network_passphrase, engine_id, policy_id)?;
+    let mpks = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?;
+    let content = plain_content(kind, name, mime, data)?;
+    client::seal_item(&mut OsRng, &mpks, threshold, &id, &content, context).map_err(err)
+}
+
 /// İçeriği şifreler. `kind`: 0 metin, 1 dosya.
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
@@ -76,17 +120,7 @@ pub fn encrypt(
 ) -> Result<Encrypted, JsError> {
     let id = identity(network_passphrase, engine_id, policy_id)?;
     let mpks = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?;
-    let kind = match kind {
-        0 => Kind::Text,
-        1 => Kind::File,
-        _ => return Err(JsError::new("kind 0 ya da 1 olmalı")),
-    };
-    let content = CContent {
-        kind,
-        name: name.into(),
-        mime: mime.into(),
-        data: data.to_vec(),
-    };
+    let content = plain_content(kind, name, mime, data)?;
     let (header, sealed) =
         client::encrypt(&mut OsRng, &mpks, threshold, &id, &content).map_err(err)?;
     Ok(Encrypted { header, sealed })
@@ -111,9 +145,10 @@ impl HeaderInfo {
     }
 }
 
+/// İçerikli politikanın ya da kutunun başlığındaki komite.
 #[wasm_bindgen(js_name = headerInfo)]
 pub fn header_info(header: &[u8]) -> Result<HeaderInfo, JsError> {
-    let h = Header::decode(header).map_err(err)?;
+    let h = Committee::of_header(header).map_err(err)?;
     Ok(HeaderInfo {
         threshold: h.threshold,
         key_ids: h.key_ids.concat(),
@@ -185,6 +220,41 @@ impl Session {
         c2s: &[u8],
     ) -> Result<Content, JsError> {
         let id = identity(network_passphrase, engine_id, policy_id)?;
+        let shares = self.shares(indices, mpks, c1s, c2s)?;
+        let c = client::decrypt(header, sealed, &id, shares).map_err(err)?;
+        Ok(c.into())
+    }
+
+    /// Sunucu yanıtlarıyla kutunun kilidini açar; dönen nesne parçaları tek tek çözer.
+    /// `header` kutu politikasının zincirdeki başlığıdır.
+    #[wasm_bindgen(js_name = unlockBox)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn unlock_box(
+        &self,
+        network_passphrase: &str,
+        engine_id: &[u8],
+        policy_id: &[u8],
+        header: &[u8],
+        indices: &[u8],
+        mpks: &[u8],
+        c1s: &[u8],
+        c2s: &[u8],
+    ) -> Result<OpenBox, JsError> {
+        let id = identity(network_passphrase, engine_id, policy_id)?;
+        let committee = Committee::decode(header).map_err(err)?;
+        let shares = self.shares(indices, mpks, c1s, c2s)?;
+        Ok(OpenBox(Unlocked::new(&id, committee, shares).map_err(err)?))
+    }
+}
+
+impl Session {
+    fn shares(
+        &self,
+        indices: &[u8],
+        mpks: &[u8],
+        c1s: &[u8],
+        c2s: &[u8],
+    ) -> Result<Vec<KeyShare>, JsError> {
         let mpks = chunks::<G2_UNCOMPRESSED>(mpks, "mpks")?;
         let c1s = chunks::<G1_COMPRESSED>(c1s, "c1s")?;
         let c2s = chunks::<G1_COMPRESSED>(c2s, "c2s")?;
@@ -194,7 +264,7 @@ impl Session {
         {
             return Err(JsError::new("pay dizilerinin uzunlukları farklı"));
         }
-        let shares = (0..indices.len())
+        (0..indices.len())
             .map(|i| {
                 Ok(KeyShare {
                     index: indices[i],
@@ -202,14 +272,20 @@ impl Session {
                     mpk: mpks[i],
                 })
             })
-            .collect::<Result<Vec<_>, JsError>>()?;
-        let c = client::decrypt(header, sealed, &id, &shares).map_err(err)?;
-        Ok(Content {
-            kind: c.kind as u8,
-            name: c.name,
-            mime: c.mime,
-            data: c.data,
-        })
+            .collect()
+    }
+}
+
+/// Kilidi açılmış kutu.
+#[wasm_bindgen]
+pub struct OpenBox(Unlocked);
+
+#[wasm_bindgen]
+impl OpenBox {
+    /// Bir parçayı çözer; `context` kilitlenirken verilenle aynı olmalıdır.
+    #[wasm_bindgen(js_name = openItem)]
+    pub fn open_item(&self, item: &[u8], context: &[u8]) -> Result<Content, JsError> {
+        Ok(self.0.open_item(item, context).map_err(err)?.into())
     }
 }
 
@@ -219,6 +295,17 @@ pub struct Content {
     name: String,
     mime: String,
     data: Vec<u8>,
+}
+
+impl From<CContent> for Content {
+    fn from(c: CContent) -> Self {
+        Content {
+            kind: c.kind as u8,
+            name: c.name,
+            mime: c.mime,
+            data: c.data,
+        }
+    }
 }
 
 #[wasm_bindgen]

@@ -6,7 +6,7 @@
 use crate::consts::{
     COMMIT_DOMAIN, DEK_LEN, DST_ID, G1_COMPRESSED, G2_COMPRESSED, G2_UNCOMPRESSED, KDF_DOMAIN,
 };
-use crate::header::Header;
+use crate::header::{Committee, Header};
 use crate::payload::{self, Content};
 use crate::{key_id, sha256, shamir, Error, Identity};
 use ark_bls12_381::{g1, Bls12_381, Fr, G1Affine, G1Projective, G2Affine};
@@ -151,10 +151,36 @@ pub fn encrypt<R: RngCore + CryptoRng>(
     id: &Identity,
     content: &Content,
 ) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    encrypt_bound(rng, mpks, threshold, id, content, &[])
+}
+
+/// Kutuya bir parça kilitler: `başlık ‖ mühürlü içerik`. `context` parçayı sahibine bağlar
+/// (ör. oy verenin adresi); açan taraf aynı bağlamı vermezse parça açılmaz.
+pub fn seal_item<R: RngCore + CryptoRng>(
+    rng: &mut R,
+    mpks: &[[u8; G2_UNCOMPRESSED]],
+    threshold: u8,
+    id: &Identity,
+    content: &Content,
+    context: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let (mut item, sealed) = encrypt_bound(rng, mpks, threshold, id, content, context)?;
+    item.extend_from_slice(&sealed);
+    Ok(item)
+}
+
+fn encrypt_bound<R: RngCore + CryptoRng>(
+    rng: &mut R,
+    mpks: &[[u8; G2_UNCOMPRESSED]],
+    threshold: u8,
+    id: &Identity,
+    content: &Content,
+    context: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), Error> {
     let mut plain = content.encode()?;
     let (header, mut dek) = new_envelope(rng, mpks, threshold, id)?;
     let header = header.encode();
-    let sealed = payload::seal(&dek, &payload::aad(id, &header), &plain, rng);
+    let sealed = payload::seal(&dek, &payload::aad(id, &header, context), &plain, rng);
     plain.zeroize();
     dek.zeroize();
     Ok((header, sealed?))
@@ -224,53 +250,96 @@ pub struct KeyShare {
     pub mpk: [u8; G2_UNCOMPRESSED],
 }
 
-/// Başlıktan en az `t` sunucu payıyla DEK'i kurar. Her pay doğrulanır.
-pub fn recover_dek(
+/// Komitenin eşiği kadar, doğrulanmış sunucu payı. Paylar bir kimliğe aittir; o kimliğe
+/// kilitlenmiş her zarfı açar. Doğrulama bir kez yapılır, kutudaki yüzlerce parça için
+/// yinelenmez.
+pub struct Unlocked {
+    id: Identity,
+    committee: Committee,
+    shares: Vec<KeyShare>,
+}
+
+impl Unlocked {
+    /// Geçersiz ya da yinelenen paylar atlanır; eşik kadar geçerli pay yeter.
+    pub fn new(id: &Identity, committee: Committee, shares: Vec<KeyShare>) -> Result<Self, Error> {
+        let need = committee.threshold as usize;
+        if shares.len() < need {
+            return Err(Error::NotEnoughShares {
+                have: shares.len(),
+                need,
+            });
+        }
+        let mut good: Vec<KeyShare> = Vec::with_capacity(need);
+        let mut skipped = None;
+        for ks in shares {
+            if good.len() == need {
+                break;
+            }
+            if committee.key_ids.get(ks.index as usize) != Some(&key_id(&ks.mpk)) {
+                skipped = Some(Error::InvalidShareIndex);
+                continue;
+            }
+            if good.iter().any(|g| g.index == ks.index) {
+                continue;
+            }
+            if !parse_mpk(&ks.mpk).is_ok_and(|mpk| verify_key_share(&ks.usk, id, &mpk)) {
+                skipped = Some(Error::InvalidKeyShare);
+                continue;
+            }
+            good.push(ks);
+        }
+        let have = good.len();
+        if have < need {
+            return Err(skipped.unwrap_or(Error::NotEnoughShares { have, need }));
+        }
+        Ok(Self {
+            id: *id,
+            committee,
+            shares: good,
+        })
+    }
+
+    /// Kutudaki bir parçayı açar. Bozuk, başka kutuya ait, başka komiteye kilitlenmiş ya da
+    /// başkasının bağlamıyla sunulan parça yalnızca kendisi açılmaz.
+    pub fn open_item(&self, item: &[u8], context: &[u8]) -> Result<Content, Error> {
+        let (header, sealed) = Header::split_item(item)?;
+        self.open(header, sealed, context)
+    }
+
+    fn open(&self, header: &[u8], sealed: &[u8], context: &[u8]) -> Result<Content, Error> {
+        let parsed = Header::decode(header)?;
+        if parsed.committee() != self.committee {
+            return Err(Error::WrongCommittee);
+        }
+        let mut dek = recover_dek(&parsed, &self.id, &self.shares)?;
+        let plain = payload::open(&dek, &payload::aad(&self.id, header, context), sealed);
+        dek.zeroize();
+        let mut plain = plain?;
+        let content = Content::decode(&plain);
+        plain.zeroize();
+        content
+    }
+}
+
+/// Başlığın DEK'ini doğrulanmış paylarla kurar.
+fn recover_dek(
     header: &Header,
     id: &Identity,
     shares: &[KeyShare],
 ) -> Result<[u8; DEK_LEN], Error> {
-    let t = header.threshold as usize;
-    if shares.len() < t {
-        return Err(Error::NotEnoughShares {
-            have: shares.len(),
-            need: t,
-        });
-    }
     let u = G2Affine::deserialize_compressed(&header.u[..]).map_err(|_| Error::InvalidPoint)?;
     // U sonsuzdaysa e(usk, U) = 1 olur: paylar sunucusuz açılır, kilit boşa düşer.
     if u.is_zero() {
         return Err(Error::InvalidPoint);
     }
-    // Geçersiz ya da yinelenen paylar atlanır; ilk `t` geçerli pay yeter.
-    let mut plain_shares: Vec<(u8, [u8; 32])> = Vec::with_capacity(t);
-    let mut skipped = None;
-    for ks in shares {
-        if plain_shares.len() == t {
-            break;
-        }
-        let i = ks.index as usize;
-        if i >= header.n() || key_id(&ks.mpk) != header.key_ids[i] {
-            skipped = Some(Error::InvalidShareIndex);
-            continue;
-        }
-        if plain_shares.iter().any(|(j, _)| *j == ks.index) {
-            continue;
-        }
-        let valid = parse_mpk(&ks.mpk).is_ok_and(|mpk| verify_key_share(&ks.usk, id, &mpk));
-        if !valid {
-            skipped = Some(Error::InvalidKeyShare);
-            continue;
-        }
-        let gt = Bls12_381::pairing(ks.usk, u);
-        let k = share_key(&gt, &header.u, &ks.mpk, id, ks.index);
-        plain_shares.push((ks.index, xor32(&header.enc_shares[i], &k)));
-    }
-    if plain_shares.len() < t {
-        let have = plain_shares.len();
-        plain_shares.zeroize();
-        return Err(skipped.unwrap_or(Error::NotEnoughShares { have, need: t }));
-    }
+    let mut plain_shares: Vec<(u8, [u8; 32])> = shares
+        .iter()
+        .map(|ks| {
+            let gt = Bls12_381::pairing(ks.usk, u);
+            let k = share_key(&gt, &header.u, &ks.mpk, id, ks.index);
+            (ks.index, xor32(&header.enc_shares[ks.index as usize], &k))
+        })
+        .collect();
     let dek = shamir::combine(&plain_shares);
     plain_shares.zeroize();
     let mut dek = dek?;
@@ -283,21 +352,14 @@ pub fn recover_dek(
     Ok(dek)
 }
 
-/// Başlık ve mühürlü içerikten düz içeriği çözer.
+/// Politikanın kendi içeriğini çözer.
 pub fn decrypt(
     header: &[u8],
     sealed: &[u8],
     id: &Identity,
-    shares: &[KeyShare],
+    shares: Vec<KeyShare>,
 ) -> Result<Content, Error> {
-    let parsed = Header::decode(header)?;
-    let mut dek = recover_dek(&parsed, id, shares)?;
-    let plain = payload::open(&dek, &payload::aad(id, header), sealed);
-    dek.zeroize();
-    let mut plain = plain?;
-    let content = Content::decode(&plain);
-    plain.zeroize();
-    content
+    Unlocked::new(id, Header::decode(header)?.committee(), shares)?.open(header, sealed, &[])
 }
 
 #[cfg(test)]

@@ -142,6 +142,53 @@ export class HeaderInfo {
 if (Symbol.dispose) HeaderInfo.prototype[Symbol.dispose] = HeaderInfo.prototype.free;
 
 /**
+ * Kilidi açılmış kutu.
+ */
+export class OpenBox {
+    static __wrap(ptr) {
+        const obj = Object.create(OpenBox.prototype);
+        obj.__wbg_ptr = ptr;
+        OpenBoxFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        OpenBoxFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_openbox_free(ptr, 0);
+    }
+    /**
+     * Bir parçayı çözer; `context` kilitlenirken verilenle aynı olmalıdır.
+     * @param {Uint8Array | number[]} item
+     * @param {Uint8Array | number[]} context
+     * @returns {Content}
+     */
+    openItem(item, context) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray8ToWasm0(item, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(context, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.openbox_openItem(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Content.__wrap(ret[0]);
+    }
+}
+if (Symbol.dispose) OpenBox.prototype[Symbol.dispose] = OpenBox.prototype.free;
+
+/**
  * Tek kullanımlık oturum anahtarı.
  */
 export class Session {
@@ -292,8 +339,76 @@ export class Session {
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
     }
+    /**
+     * Sunucu yanıtlarıyla kutunun kilidini açar; dönen nesne parçaları tek tek çözer.
+     * `header` kutu politikasının zincirdeki başlığıdır.
+     * @param {string} network_passphrase
+     * @param {Uint8Array | number[]} engine_id
+     * @param {Uint8Array | number[]} policy_id
+     * @param {Uint8Array | number[]} header
+     * @param {Uint8Array | number[]} indices
+     * @param {Uint8Array | number[]} mpks
+     * @param {Uint8Array | number[]} c1s
+     * @param {Uint8Array | number[]} c2s
+     * @returns {OpenBox}
+     */
+    unlockBox(network_passphrase, engine_id, policy_id, header, indices, mpks, c1s, c2s) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7;
+        try {
+            ptr0 = passStringToWasm0(network_passphrase, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(engine_id, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(policy_id, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray8ToWasm0(header, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArray8ToWasm0(indices, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+            ptr5 = passArray8ToWasm0(mpks, wasm.__wbindgen_malloc);
+            len5 = WASM_VECTOR_LEN;
+            ptr6 = passArray8ToWasm0(c1s, wasm.__wbindgen_malloc);
+            len6 = WASM_VECTOR_LEN;
+            ptr7 = passArray8ToWasm0(c2s, wasm.__wbindgen_malloc);
+            len7 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr7) { wasm.__wbindgen_free(ptr7, len7 * 1, 1); }
+            if (ptr6) { wasm.__wbindgen_free(ptr6, len6 * 1, 1); }
+            if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 1, 1); }
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 1, 1); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.session_unlockBox(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return OpenBox.__wrap(ret[0]);
+    }
 }
 if (Symbol.dispose) Session.prototype[Symbol.dispose] = Session.prototype.free;
+
+/**
+ * Kutu politikasının başlığı: komitenin anahtar kimlikleri ve eşiği.
+ * @param {Uint8Array | number[]} mpks
+ * @param {number} threshold
+ * @returns {Uint8Array}
+ */
+export function committeeHeader(mpks, threshold) {
+    const val2 = +threshold;
+    const ptr0 = passArray8ToWasm0(mpks, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.committeeHeader(ptr0, len0, val2);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
 
 /**
  * İçeriği şifreler. `kind`: 0 metin, 1 dosya.
@@ -345,6 +460,7 @@ export function encrypt(network_passphrase, engine_id, policy_id, mpks, threshol
 }
 
 /**
+ * İçerikli politikanın ya da kutunun başlığındaki komite.
  * @param {Uint8Array | number[]} header
  * @returns {HeaderInfo}
  */
@@ -372,6 +488,61 @@ export function keyId(mpk) {
     var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v2;
+}
+
+/**
+ * Kutuya bir parça kilitler. `context` parçayı sahibine bağlar (ör. oy verenin adresi).
+ * @param {string} network_passphrase
+ * @param {Uint8Array | number[]} engine_id
+ * @param {Uint8Array | number[]} policy_id
+ * @param {Uint8Array | number[]} mpks
+ * @param {number} threshold
+ * @param {number} kind
+ * @param {string} name
+ * @param {string} mime
+ * @param {Uint8Array | number[]} data
+ * @param {Uint8Array | number[]} context
+ * @returns {Uint8Array}
+ */
+export function sealItem(network_passphrase, engine_id, policy_id, mpks, threshold, kind, name, mime, data, context) {
+    const val9 = +threshold;
+    const val10 = +kind;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7;
+    try {
+        ptr0 = passStringToWasm0(network_passphrase, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(engine_id, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(policy_id, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passArray8ToWasm0(mpks, wasm.__wbindgen_malloc);
+        len3 = WASM_VECTOR_LEN;
+        ptr4 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len4 = WASM_VECTOR_LEN;
+        ptr5 = passStringToWasm0(mime, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len5 = WASM_VECTOR_LEN;
+        ptr6 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        len6 = WASM_VECTOR_LEN;
+        ptr7 = passArray8ToWasm0(context, wasm.__wbindgen_malloc);
+        len7 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr7) { wasm.__wbindgen_free(ptr7, len7 * 1, 1); }
+        if (ptr6) { wasm.__wbindgen_free(ptr6, len6 * 1, 1); }
+        if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 1, 1); }
+        if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 1, 1); }
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.sealItem(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, val9, val10, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v11 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v11;
 }
 function __wbg_get_imports() {
     const import0 = {
@@ -499,6 +670,9 @@ const EncryptedFinalization = (typeof FinalizationRegistry === 'undefined')
 const HeaderInfoFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_headerinfo_free(ptr, 1));
+const OpenBoxFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_openbox_free(ptr, 1));
 const SessionFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_session_free(ptr, 1));

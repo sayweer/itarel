@@ -15,6 +15,8 @@ pub const KEY_ID_DOMAIN: &[u8] = b"itarel/keyid/v1";
 /// DEK taahhüdünün alan ayırıcısı (başlık v2).
 pub const COMMIT_DOMAIN: &[u8] = b"itarel/commit/v2";
 pub const HEADER_MAGIC: &[u8; 4] = b"ITR2";
+/// Kutu politikasının başlığı: yalnızca komite, anahtar materyali yok.
+pub const COMMITTEE_MAGIC: &[u8; 4] = b"ITC1";
 
 pub const G1_COMPRESSED: usize = 48;
 pub const G1_UNCOMPRESSED: usize = 96;

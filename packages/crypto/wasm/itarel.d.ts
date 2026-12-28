@@ -31,6 +31,19 @@ export class HeaderInfo {
 }
 
 /**
+ * Kilidi açılmış kutu.
+ */
+export class OpenBox {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Bir parçayı çözer; `context` kilitlenirken verilenle aynı olmalıdır.
+     */
+    openItem(item: Uint8Array | number[], context: Uint8Array | number[]): Content;
+}
+
+/**
  * Tek kullanımlık oturum anahtarı.
  */
 export class Session {
@@ -50,16 +63,34 @@ export class Session {
     constructor();
     publicKey(): Uint8Array;
     toBytes(): Uint8Array;
+    /**
+     * Sunucu yanıtlarıyla kutunun kilidini açar; dönen nesne parçaları tek tek çözer.
+     * `header` kutu politikasının zincirdeki başlığıdır.
+     */
+    unlockBox(network_passphrase: string, engine_id: Uint8Array | number[], policy_id: Uint8Array | number[], header: Uint8Array | number[], indices: Uint8Array | number[], mpks: Uint8Array | number[], c1s: Uint8Array | number[], c2s: Uint8Array | number[]): OpenBox;
 }
+
+/**
+ * Kutu politikasının başlığı: komitenin anahtar kimlikleri ve eşiği.
+ */
+export function committeeHeader(mpks: Uint8Array | number[], threshold: number): Uint8Array;
 
 /**
  * İçeriği şifreler. `kind`: 0 metin, 1 dosya.
  */
 export function encrypt(network_passphrase: string, engine_id: Uint8Array | number[], policy_id: Uint8Array | number[], mpks: Uint8Array | number[], threshold: number, kind: number, name: string, mime: string, data: Uint8Array | number[]): Encrypted;
 
+/**
+ * İçerikli politikanın ya da kutunun başlığındaki komite.
+ */
 export function headerInfo(header: Uint8Array | number[]): HeaderInfo;
 
 export function keyId(mpk: Uint8Array | number[]): Uint8Array;
+
+/**
+ * Kutuya bir parça kilitler. `context` parçayı sahibine bağlar (ör. oy verenin adresi).
+ */
+export function sealItem(network_passphrase: string, engine_id: Uint8Array | number[], policy_id: Uint8Array | number[], mpks: Uint8Array | number[], threshold: number, kind: number, name: string, mime: string, data: Uint8Array | number[], context: Uint8Array | number[]): Uint8Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -68,7 +99,9 @@ export interface InitOutput {
     readonly __wbg_content_free: (a: number, b: number) => void;
     readonly __wbg_encrypted_free: (a: number, b: number) => void;
     readonly __wbg_headerinfo_free: (a: number, b: number) => void;
+    readonly __wbg_openbox_free: (a: number, b: number) => void;
     readonly __wbg_session_free: (a: number, b: number) => void;
+    readonly committeeHeader: (a: number, b: number, c: number) => [number, number, number, number];
     readonly content_data: (a: number) => [number, number];
     readonly content_kind: (a: number) => number;
     readonly content_mime: (a: number) => [number, number];
@@ -80,19 +113,22 @@ export interface InitOutput {
     readonly headerinfo_keyIds: (a: number) => [number, number];
     readonly headerinfo_threshold: (a: number) => number;
     readonly keyId: (a: number, b: number) => [number, number, number, number];
+    readonly openbox_openItem: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly sealItem: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number) => [number, number, number, number];
     readonly session_checkShare: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number];
     readonly session_decrypt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
     readonly session_fromBytes: (a: number, b: number) => [number, number, number];
     readonly session_new: () => number;
     readonly session_publicKey: (a: number) => [number, number];
     readonly session_toBytes: (a: number) => [number, number];
+    readonly session_unlockBox: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => [number, number, number];
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

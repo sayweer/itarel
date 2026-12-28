@@ -1,9 +1,9 @@
 //! İki kütüphanenin (arkworks istemci, blst sunucu) bayt düzeyinde uyumu ve
 //! uçtan uca akış.
 
-use crate::client::{self, KeyShare, Session};
+use crate::client::{self, KeyShare, Session, Unlocked};
 use crate::consts::{DST_ID, DST_POP, G1_COMPRESSED, G2_COMPRESSED};
-use crate::header::Header;
+use crate::header::{Committee, Header};
 use crate::payload::Content;
 use crate::server::MasterKey;
 use crate::{Error, Identity};
@@ -89,19 +89,19 @@ fn derived_key_verifies() {
     assert!(!client::verify_key_share(&usk, &id(2), &mpk));
 }
 
-struct Committee {
+struct Keys {
     keys: Vec<MasterKey>,
     mpks: Vec<[u8; 192]>,
 }
 
-fn committee(n: usize) -> Committee {
+fn committee(n: usize) -> Keys {
     let keys: Vec<MasterKey> = (0..n).map(|_| MasterKey::generate(&mut OsRng)).collect();
     let mpks = keys.iter().map(|k| k.public_key()).collect();
-    Committee { keys, mpks }
+    Keys { keys, mpks }
 }
 
 /// Okuyucu akışı: oturum aç, seçilen sunuculardan pay al, doğrula.
-fn fetch_shares(c: &Committee, which: &[usize], served_id: &Identity) -> Vec<KeyShare> {
+fn fetch_shares(c: &Keys, which: &[usize], served_id: &Identity) -> Vec<KeyShare> {
     let session = Session::generate(&mut OsRng);
     which
         .iter()
@@ -127,7 +127,7 @@ fn end_to_end_two_of_three() {
     for pair in [[0, 1], [0, 2], [1, 2], [2, 1]] {
         let shares = fetch_shares(&c, &pair, &id(7));
         assert_eq!(
-            client::decrypt(&header, &sealed, &id(7), &shares).unwrap(),
+            client::decrypt(&header, &sealed, &id(7), shares).unwrap(),
             content
         );
     }
@@ -140,7 +140,7 @@ fn one_share_is_not_enough() {
         client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     let shares = fetch_shares(&c, &[1], &id(7));
     assert_eq!(
-        client::decrypt(&header, &sealed, &id(7), &shares),
+        client::decrypt(&header, &sealed, &id(7), shares),
         Err(Error::NotEnoughShares { have: 1, need: 2 })
     );
 }
@@ -152,7 +152,7 @@ fn key_for_another_policy_is_rejected() {
         client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     let shares = fetch_shares(&c, &[0, 1], &id(8));
     assert_eq!(
-        client::decrypt(&header, &sealed, &id(7), &shares),
+        client::decrypt(&header, &sealed, &id(7), shares),
         Err(Error::InvalidKeyShare)
     );
 }
@@ -165,7 +165,7 @@ fn share_with_wrong_index_is_rejected() {
     let mut shares = fetch_shares(&c, &[0, 1], &id(7));
     shares[1].index = 2; // pay 1, sunucu 2'ninmiş gibi sunuluyor
     assert_eq!(
-        client::decrypt(&header, &sealed, &id(7), &shares),
+        client::decrypt(&header, &sealed, &id(7), shares),
         Err(Error::InvalidShareIndex)
     );
 }
@@ -179,7 +179,7 @@ fn bad_share_is_skipped_when_enough_good_ones_remain() {
     let mut shares = fetch_shares(&c, &[0], &id(8));
     shares.extend(fetch_shares(&c, &[1, 1, 2], &id(7)));
     assert_eq!(
-        client::decrypt(&header, &sealed, &id(7), &shares).unwrap(),
+        client::decrypt(&header, &sealed, &id(7), shares).unwrap(),
         content
     );
 }
@@ -194,7 +194,7 @@ fn header_with_u_at_infinity_is_rejected() {
     h.u[0] = 0xc0; // sıkıştırılmış sonsuz nokta
     let shares = fetch_shares(&c, &[0, 1], &id(7));
     assert_eq!(
-        client::decrypt(&h.encode(), &sealed, &id(7), &shares),
+        client::decrypt(&h.encode(), &sealed, &id(7), shares),
         Err(Error::InvalidPoint)
     );
 }
@@ -210,13 +210,13 @@ fn response_for_other_session_is_useless() {
         .respond(&id(7), &victim.public_key(), &mut OsRng)
         .unwrap();
     let usk = attacker.open_key_share(&c1, &c2).unwrap();
-    let shares = [KeyShare {
+    let shares = vec![KeyShare {
         index: 0,
         usk,
         mpk: c.mpks[0],
     }];
     assert_eq!(
-        client::decrypt(&header, &sealed, &id(7), &shares),
+        client::decrypt(&header, &sealed, &id(7), shares),
         Err(Error::InvalidKeyShare)
     );
 }
@@ -248,11 +248,11 @@ fn inconsistent_shares_cannot_open_to_a_second_plaintext() {
     h.enc_shares[2][0] ^= 1;
     let forged = h.encode();
     assert_eq!(
-        client::decrypt(&forged, &sealed, &id(7), &fetch_shares(&c, &[0, 2], &id(7))),
+        client::decrypt(&forged, &sealed, &id(7), fetch_shares(&c, &[0, 2], &id(7))),
         Err(Error::CommitMismatch)
     );
     assert_eq!(
-        client::decrypt(&forged, &sealed, &id(7), &fetch_shares(&c, &[0, 1], &id(7))),
+        client::decrypt(&forged, &sealed, &id(7), fetch_shares(&c, &[0, 1], &id(7))),
         Err(Error::DecryptFailed)
     );
 }
@@ -264,4 +264,133 @@ fn old_header_version_is_refused() {
         client::encrypt(&mut OsRng, &c.mpks, 2, &id(7), &Content::text("x")).unwrap();
     header[3] = b'1';
     assert_eq!(Header::decode(&header), Err(Error::InvalidHeader));
+}
+
+// ---------- kutu ----------
+
+struct BoxSetup {
+    c: Keys,
+    header: Committee,
+}
+
+impl BoxSetup {
+    fn new() -> Self {
+        let c = committee(3);
+        let header = Committee::new(2, c.mpks.iter().map(crate::key_id).collect()).unwrap();
+        Self { c, header }
+    }
+    fn seal(&self, box_id: &Identity, text: &str, context: &[u8]) -> Vec<u8> {
+        client::seal_item(
+            &mut OsRng,
+            &self.c.mpks,
+            2,
+            box_id,
+            &Content::text(text),
+            context,
+        )
+        .unwrap()
+    }
+    fn unlock(&self, which: &[usize], box_id: &Identity) -> Unlocked {
+        Unlocked::new(
+            box_id,
+            self.header.clone(),
+            fetch_shares(&self.c, which, box_id),
+        )
+        .unwrap()
+    }
+}
+
+/// Yüz kişi birbirinden habersiz kilitler; tek izinle gelen iki pay hepsini açar.
+#[test]
+fn box_opens_a_hundred_items_with_one_unlock() {
+    let k = BoxSetup::new();
+    let items: Vec<(String, Vec<u8>)> = (0..100)
+        .map(|i| {
+            let voter = format!("voter-{i}");
+            let item = k.seal(&id(9), &format!("oy {}", i % 3), voter.as_bytes());
+            (voter, item)
+        })
+        .collect();
+    let u = k.unlock(&[0, 2], &id(9));
+    for (i, (voter, item)) in items.iter().enumerate() {
+        assert_eq!(
+            u.open_item(item, voter.as_bytes()).unwrap(),
+            Content::text(&format!("oy {}", i % 3))
+        );
+    }
+}
+
+/// Başkasının kilitli oyunu kopyalayıp kendi adına veren kişinin oyu açılmaz.
+#[test]
+fn copied_item_does_not_open_for_the_copier() {
+    let k = BoxSetup::new();
+    let item = k.seal(&id(9), "evet", b"alice");
+    let u = k.unlock(&[1, 2], &id(9));
+    assert_eq!(u.open_item(&item, b"eve"), Err(Error::DecryptFailed));
+    assert_eq!(u.open_item(&item, b""), Err(Error::DecryptFailed));
+    assert_eq!(u.open_item(&item, b"alice"), Ok(Content::text("evet")));
+}
+
+/// Kötü parçalar hata verir, panik üretmez ve iyi parçaları etkilemez.
+#[test]
+fn bad_items_fail_alone() {
+    let k = BoxSetup::new();
+    let u = k.unlock(&[0, 1], &id(9));
+    let good = k.seal(&id(9), "evet", b"a");
+
+    for junk in [&b""[..], b"x", &[0u8; 6], &[0xff; 600]] {
+        assert!(u.open_item(junk, b"a").is_err());
+    }
+    for cut in [5, 6, 325, 326, 340, good.len() - 1] {
+        assert!(u.open_item(&good[..cut], b"a").is_err(), "kesik {cut}");
+    }
+    for at in (0..good.len()).step_by(7) {
+        let mut bent = good.clone();
+        bent[at] ^= 1;
+        assert!(u.open_item(&bent, b"a").is_err(), "bozuk bayt {at}");
+    }
+    // Başka kutuya kilitlenmiş parça.
+    assert_eq!(
+        u.open_item(&k.seal(&id(10), "evet", b"a"), b"a"),
+        Err(Error::CommitMismatch)
+    );
+    // Başka komiteye ya da daha düşük eşiğe kilitlenmiş parça.
+    let mut swapped = k.c.mpks.clone();
+    swapped.swap(0, 1);
+    for (mpks, t) in [(&committee(3).mpks, 2), (&swapped, 2), (&k.c.mpks, 1)] {
+        let item =
+            client::seal_item(&mut OsRng, mpks, t, &id(9), &Content::text("evet"), b"a").unwrap();
+        assert_eq!(u.open_item(&item, b"a"), Err(Error::WrongCommittee));
+    }
+    assert_eq!(u.open_item(&good, b"a"), Ok(Content::text("evet")));
+}
+
+#[test]
+fn box_needs_the_threshold_and_the_right_identity() {
+    let k = BoxSetup::new();
+    let open = |which: &[usize], served: &Identity| {
+        Unlocked::new(&id(9), k.header.clone(), fetch_shares(&k.c, which, served)).err()
+    };
+    assert_eq!(
+        open(&[1], &id(9)),
+        Some(Error::NotEnoughShares { have: 1, need: 2 })
+    );
+    assert_eq!(
+        open(&[1, 1], &id(9)),
+        Some(Error::NotEnoughShares { have: 1, need: 2 })
+    );
+    assert_eq!(open(&[0, 1], &id(8)), Some(Error::InvalidKeyShare));
+    assert_eq!(open(&[2, 0], &id(9)), None);
+}
+
+/// Politikanın kendi içeriği ile kutu parçası aynı kimlikte bile birbirinin yerine geçmez.
+#[test]
+fn item_context_is_part_of_the_seal() {
+    let k = BoxSetup::new();
+    let item = k.seal(&id(7), "x", b"ctx");
+    let (header, sealed) = Header::split_item(&item).unwrap();
+    assert_eq!(
+        client::decrypt(header, sealed, &id(7), fetch_shares(&k.c, &[0, 1], &id(7))),
+        Err(Error::DecryptFailed)
+    );
 }

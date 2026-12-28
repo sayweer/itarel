@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import init, { encrypt, headerInfo, keyId, Session } from "../wasm/itarel.js";
+import init, { committeeHeader, encrypt, headerInfo, keyId, sealItem, Session } from "../wasm/itarel.js";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const ks = `${root}target/release/itarel-keyserver`;
@@ -86,4 +86,38 @@ test("checkShare: geçerli payı kabul eder, bozuk ya da başka sunucunun payın
   assert.equal(session.checkShare(PASS, ENGINE, randomBytes(32), mpk0, unhex(r.c1), unhex(r.c2)), false);
   // Başka oturum açamaz.
   assert.equal(new Session().checkShare(PASS, ENGINE, policy, mpk0, unhex(r.c1), unhex(r.c2)), false);
+});
+
+test("kutu: ayrı ayrı kilitlenen parçalar tek açmayla çözülür, bozuk ve kopya parça elenir", () => {
+  const servers = [0, 1, 2].map(() => JSON.parse(execFileSync(ks, ["keygen"], { stdio: ["ignore", "pipe", "ignore"] }).toString()));
+  const mpks = concat(servers.map((s) => unhex(s.mpk)));
+  const policy = randomBytes(32);
+  const utf8 = (s) => new TextEncoder().encode(s);
+  const header = committeeHeader(mpks, 2);
+  assert.equal(headerInfo(header).threshold, 2);
+  assert.equal(hex(headerInfo(header).keyIds), servers.map((s) => s.key_id).join(""));
+
+  const seal = (text, who) => sealItem(PASS, ENGINE, policy, mpks, 2, 0, "", "text/plain", utf8(text), utf8(who));
+  const items = ["alice", "bob", "carol"].map((who, i) => ({ who, item: seal(`oy ${i}`, who) }));
+
+  const session = new Session();
+  const pick = [1, 2];
+  const replies = pick.map((i) =>
+    JSON.parse(
+      execFileSync(ks, ["derive", PASS, ENGINE_STR, hex(policy), hex(session.publicKey())], {
+        env: { ...process.env, ITAREL_MSK: servers[i].msk },
+      }).toString(),
+    ),
+  );
+  const box = session.unlockBox(
+    PASS, ENGINE, policy, header, Uint8Array.from(pick),
+    concat(pick.map((i) => unhex(servers[i].mpk))),
+    concat(replies.map((r) => unhex(r.c1))),
+    concat(replies.map((r) => unhex(r.c2))),
+  );
+  items.forEach(({ who, item }, i) => {
+    assert.equal(new TextDecoder().decode(box.openItem(item, utf8(who)).data), `oy ${i}`);
+  });
+  assert.throws(() => box.openItem(items[0].item, utf8("eve")), /şifre çözme/);
+  assert.throws(() => box.openItem(items[0].item.slice(0, 100), utf8("alice")));
 });

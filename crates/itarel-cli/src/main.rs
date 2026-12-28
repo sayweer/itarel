@@ -162,7 +162,7 @@ fn main() -> Result<()> {
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let c = client::decrypt(&hex::decode(header)?, &hex::decode(sealed)?, &id, &shares)?;
+            let c = client::decrypt(&hex::decode(header)?, &hex::decode(sealed)?, &id, shares)?;
             match (c.kind, out) {
                 (Kind::Text, None) => println!("{}", String::from_utf8_lossy(&c.data)),
                 (_, Some(path)) => std::fs::write(path, &c.data)?,

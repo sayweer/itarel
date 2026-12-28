@@ -10,11 +10,11 @@
 //! uzunluğunu değil yalnızca 64 baytlık dilimini ele verir. Dosyalar doldurulmaz.
 //!
 //! Mühürlü biçim: `nonce:12 ‖ AES-GCM(dek, nonce, aad, düz metin)`,
-//! `aad = kimlik ‖ sha256(başlık)`. Şifre metni başka bir politikaya da başka bir
-//! başlığa da taşınamaz.
+//! `aad = kimlik ‖ sha256(başlık) ‖ bağlam`. Şifre metni başka bir politikaya da başka bir
+//! başlığa da taşınamaz. Bağlam yalnızca kutu parçalarında doludur (ör. oy verenin adresi):
+//! başkasının parçasını kopyalayan kişi onu kendi adına açtıramaz.
 
-use crate::consts::{DEK_LEN, NONCE_LEN};
-use crate::consts::IDENTITY_LEN;
+use crate::consts::{DEK_LEN, IDENTITY_LEN, NONCE_LEN};
 use crate::{sha256, Error, Identity};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -106,7 +106,9 @@ impl Content {
             return Err(err);
         }
         let data_len = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
-        let (data, pad) = rest[4..].split_at_checked(data_len).ok_or(Error::InvalidPayload)?;
+        let (data, pad) = rest[4..]
+            .split_at_checked(data_len)
+            .ok_or(Error::InvalidPayload)?;
         if pad.iter().any(|&x| x != 0) {
             return Err(err);
         }
@@ -119,11 +121,13 @@ impl Content {
     }
 }
 
-/// AES-GCM ek verisi: `kimlik ‖ sha256(başlık)`.
-pub fn aad(identity: &Identity, header: &[u8]) -> [u8; IDENTITY_LEN + 32] {
-    let mut out = [0u8; IDENTITY_LEN + 32];
-    out[..IDENTITY_LEN].copy_from_slice(identity.as_bytes());
-    out[IDENTITY_LEN..].copy_from_slice(&sha256(&[header]));
+/// AES-GCM ek verisi: `kimlik ‖ sha256(başlık) ‖ bağlam`. İlk iki alan sabit genişlikli
+/// olduğundan bağlam belirsizlik yaratmadan sona eklenir; politikanın kendi içeriğinde boştur.
+pub fn aad(identity: &Identity, header: &[u8], context: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(IDENTITY_LEN + 32 + context.len());
+    out.extend_from_slice(identity.as_bytes());
+    out.extend_from_slice(&sha256(&[header]));
+    out.extend_from_slice(context);
     out
 }
 
@@ -158,13 +162,7 @@ pub fn open(dek: &[u8; DEK_LEN], aad: &[u8], sealed: &[u8]) -> Result<Vec<u8>, E
     let (nonce, ct) = sealed.split_at(NONCE_LEN);
     let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| Error::DecryptFailed)?;
     Aes256Gcm::new(dek.into())
-        .decrypt(
-            &Nonce::from(nonce),
-            Payload {
-                msg: ct,
-                aad,
-            },
-        )
+        .decrypt(&Nonce::from(nonce), Payload { msg: ct, aad })
         .map_err(|_| Error::DecryptFailed)
 }
 
@@ -223,12 +221,13 @@ mod tests {
     fn seal_open() {
         let id = Identity::new(&[1; 32], &[2; 32], &[3; 32]);
         let other = Identity::new(&[1; 32], &[2; 32], &[4; 32]);
-        let a = aad(&id, b"baslik");
+        let a = aad(&id, b"baslik", b"");
         let dek = [5u8; DEK_LEN];
         let sealed = seal(&dek, &a, b"sir", &mut OsRng).unwrap();
         assert_eq!(open(&dek, &a, &sealed).unwrap(), b"sir");
         assert!(open(&[6u8; DEK_LEN], &a, &sealed).is_err());
-        assert!(open(&dek, &aad(&other, b"baslik"), &sealed).is_err());
-        assert!(open(&dek, &aad(&id, b"baska baslik"), &sealed).is_err());
+        assert!(open(&dek, &aad(&other, b"baslik", b""), &sealed).is_err());
+        assert!(open(&dek, &aad(&id, b"baska baslik", b""), &sealed).is_err());
+        assert!(open(&dek, &aad(&id, b"baslik", b"baglam"), &sealed).is_err());
     }
 }

@@ -20,4 +20,6 @@ pub enum Error {
     DecryptFailed,
     #[error("geçersiz içerik biçimi")]
     InvalidPayload,
+    #[error("parça kutunun komitesine kilitlenmemiş")]
+    WrongCommittee,
 }
