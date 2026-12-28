@@ -30,7 +30,7 @@ pub const GRANT_LEDGERS: u32 = 120;
 pub const MAX_HEADER: u32 = 640;
 pub const MAX_INLINE: u32 = 4096;
 pub const MAX_NOTE: u32 = 280;
-const POLICY_DOMAIN: &[u8] = b"itarel/policy/v1";
+const POLICY_DOMAIN: &[u8] = b"itarel/policy/v3";
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -120,11 +120,14 @@ impl Engine {
         3
     }
 
-    /// Politika kimliği: `sha256("itarel/policy/v1" ‖ xdr(creator) ‖ salt)`.
+    /// Politika kimliği: `sha256("itarel/policy/v3" ‖ xdr(bu sözleşme) ‖ xdr(creator) ‖ salt)`.
+    /// Sözleşme adresi içeride olduğu için aynı kimlik başka bir Engine sürümünde yeniden
+    /// kullanılamaz; bir linkin ardındaki içerik böyle değiştirilemez.
     /// Yazar kimliği şifrelemeden önce bilir; kimlik yazara bağlı olduğu için
     /// başkası aynı kimliği önden kapamaz.
     pub fn policy_id(env: Env, creator: Address, salt: BytesN<32>) -> BytesN<32> {
         let mut b = Bytes::from_slice(&env, POLICY_DOMAIN);
+        b.append(&env.current_contract_address().to_xdr(&env));
         b.append(&creator.to_xdr(&env));
         b.append(&salt.into());
         env.crypto().sha256(&b).into()
@@ -145,6 +148,10 @@ impl Engine {
         creator.require_auth();
         rule::validate(&rule)?;
         validate_content(&header, &content, &note)?;
+        // Kutuya başkaları parça kilitler: kutuyu açan kişi kuralın üstünde olamaz.
+        if content == Content::Box && !strict {
+            return Err(Error::InvalidContent);
+        }
         let id = Self::policy_id(env.clone(), creator.clone(), salt);
         if env.storage().persistent().has(&DataKey::Policy(id.clone())) {
             return Err(Error::Exists);

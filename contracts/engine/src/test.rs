@@ -756,6 +756,19 @@ fn box_policy_has_no_content_of_its_own() {
     );
     assert_eq!(s.engine.get(&id).content, Content::Box);
     assert_eq!(s.try_open(&id, &teller, 0), Err(Error::NotAllowed));
+    // Kutuyu açan, içine konanları kuraldan önce okuyabilecek bir kutu kuramaz.
+    assert_eq!(
+        s.engine.try_create(
+            &s.creator,
+            &salt(e, 6),
+            &false,
+            &rule,
+            &header(e),
+            &Content::Box,
+            &note
+        ),
+        Err(Ok(Error::InvalidContent))
+    );
     e.ledger().set_timestamp(2_000_000);
     assert_eq!(s.try_open(&id, &teller, 0), Ok(()));
     assert_eq!(
@@ -769,5 +782,18 @@ fn box_policy_has_no_content_of_its_own() {
             &note
         ),
         Err(Ok(Error::TooLarge))
+    );
+}
+
+/// Aynı yazar ve tuz, iki Engine'de iki ayrı kimlik verir: yeni sürüme geçince eski bir
+/// linkin yerine başka içerik konamaz.
+#[test]
+fn policy_ids_belong_to_one_engine() {
+    let s = setup();
+    let e = &s.env;
+    let other = EngineClient::new(e, &e.register(Engine, ()));
+    assert_ne!(
+        s.engine.policy_id(&s.creator, &salt(e, 1)),
+        other.policy_id(&s.creator, &salt(e, 1))
     );
 }
