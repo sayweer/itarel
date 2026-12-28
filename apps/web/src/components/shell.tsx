@@ -20,6 +20,9 @@ export function Shell({ lang, children, bleed = false }: { lang: Lang; children:
           <div className="eyebrow ml-auto flex flex-wrap items-center gap-x-8 gap-y-2">
             <span>Stellar testnet</span>
             <span>Soroban · BLS12-381</span>
+            <Link href="/communities" className="transition-colors hover:text-ink">
+              {t.navCommunities}
+            </Link>
             <Link href="/stats" className="transition-colors hover:text-ink">
               {t.navStats}
             </Link>

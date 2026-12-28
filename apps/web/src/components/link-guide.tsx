@@ -122,7 +122,7 @@ export function LinkGuide({ lang }: { lang: Lang }) {
             </svg>
           </span>
         </h2>
-        <Link href="/">{t.tour.gateReplay} ↗</Link>
+        <Link href="/communities">{t.tour.gateReplay} ↗</Link>
       </div>
       <div className={styles.exhibit}>
         <div className={styles.stage}>

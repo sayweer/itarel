@@ -105,6 +105,7 @@ async function StatsPage() {
             <h2 className="section-title">{t.statsSiteTitle}</h2>
             <p className="mt-4 max-w-[60ch] text-[1.0625rem] leading-relaxed text-ink-3">{t.statsSiteLede}</p>
             <div className="mt-8 grid gap-4 lg:grid-cols-2">
+              <Funnel lang={lang} title={t.statsDemoPath} steps={["home_view", "demo_start", "demo_done"]} counts={data.funnel} />
               <Funnel
                 lang={lang}
                 title={t.statsCreatorPath}

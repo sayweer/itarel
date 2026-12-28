@@ -21,6 +21,9 @@ const en = {
 
   navHow: "How it works",
   navLock: "New link",
+  navEscrow: "Escrow demo",
+  navVote: "Vote demo",
+  navCommunities: "Token communities",
   navLinks: "My links",
   linksTitle: "My links",
   linksLede: "What you shared with your community, and the wallets that opened it. Read from on-chain events.",
@@ -71,11 +74,15 @@ const en = {
   statsActive: "Active wallets",
   statsSiteTitle: "On the site",
   statsSiteLede: "Anonymous step counts: no cookies, no IDs, no addresses. They come from browsers, so unlike the numbers above they can't be checked on chain.",
-  statsCreatorPath: "From the home page to a first link",
+  statsDemoPath: "From the home page to a finished demo",
+  statsCreatorPath: "From the communities page to a first link",
   statsReaderPath: "From opening a link to creating one",
   statsSkipped: (n: string) => `${n} skipped the tour.`,
   steps: {
-    tour_view: "Saw the home page",
+    home_view: "Saw the home page",
+    demo_start: "Started a demo",
+    demo_done: "Opened something in it",
+    tour_view: "Saw the communities page",
     tour_gate: "Reached its last step",
     tour_skip: "Skipped the tour",
     wallet_connect: "Connected a wallet",
@@ -337,7 +344,7 @@ const en = {
     hookTitle: ["One link.", "Only for holders."],
     sample: "Holders first: season 2 starts Friday at 18:00 UTC. Read the plan, tell us what to change.",
     opened: "Opened",
-    gateReplay: "See the home page",
+    gateReplay: "See how communities use it",
   },
 
   errors: {
@@ -382,6 +389,9 @@ const tr: Dict = {
 
   navHow: "Nasıl çalışır",
   navLock: "Yeni link",
+  navEscrow: "Emanet denemesi",
+  navVote: "Oylama denemesi",
+  navCommunities: "Token toplulukları",
   navLinks: "Linklerim",
   linksTitle: "Linklerim",
   linksLede: "Topluluğunla paylaştıkların ve onları açan cüzdanlar. Zincirdeki olaylardan okunur.",
@@ -432,11 +442,15 @@ const tr: Dict = {
   statsActive: "Aktif cüzdan",
   statsSiteTitle: "Sitede",
   statsSiteLede: "Anonim adım sayıları: çerez, kimlik ya da adres yok. Tarayıcılardan geldikleri için yukarıdaki sayılar gibi zincirde doğrulanamazlar.",
-  statsCreatorPath: "Ana sayfadan ilk linke",
+  statsDemoPath: "Ana sayfadan biten denemeye",
+  statsCreatorPath: "Topluluklar sayfasından ilk linke",
   statsReaderPath: "Link açmaktan link oluşturmaya",
   statsSkipped: (n: string) => `${n} kişi turu atladı.`,
   steps: {
-    tour_view: "Ana sayfayı gördü",
+    home_view: "Ana sayfayı gördü",
+    demo_start: "Bir deneme başlattı",
+    demo_done: "İçinde bir şey açtı",
+    tour_view: "Topluluklar sayfasını gördü",
     tour_gate: "Son adıma vardı",
     tour_skip: "Turu atladı",
     wallet_connect: "Cüzdan bağladı",
@@ -697,7 +711,7 @@ const tr: Dict = {
     hookTitle: ["Tek link.", "Yalnızca token sahiplerine."],
     sample: "Önce sahiplere: 2. sezon cuma 18.00'de (UTC) başlıyor. Planı oku, neyi değiştirelim söyle.",
     opened: "Açıldı",
-    gateReplay: "Ana sayfayı gör",
+    gateReplay: "Topluluklar nasıl kullanıyor, gör",
   },
 
   errors: {

@@ -1,22 +1,22 @@
 import { Suspense } from "react";
-import { Landing } from "@/components/landing";
-import { WalletProvider } from "@/components/wallet";
+import { Home } from "@/components/home";
+import { Shell, ShellSkeleton } from "@/components/shell";
 import { currentLang } from "@/lib/server";
 
-/** Ana sayfa (Landing Page): ürünü anlatan akış ve oynanabilir kapı sahnesi. Link oluşturma çalışma alanı `/app` altındadır. */
+/** Ana sayfa: uygulama geliştiren ekiplere anlatılır. Token toplulukları `/communities` altındadır. */
 export default function Page() {
   return (
-    <Suspense fallback={<div aria-hidden className="min-h-dvh bg-[#24161b]" />}>
-      <Home />
+    <Suspense fallback={<ShellSkeleton />}>
+      <HomePage />
     </Suspense>
   );
 }
 
-async function Home() {
+async function HomePage() {
   const lang = await currentLang();
   return (
-    <WalletProvider lang={lang}>
-      <Landing lang={lang} />
-    </WalletProvider>
+    <Shell lang={lang} bleed>
+      <Home lang={lang} />
+    </Shell>
   );
 }

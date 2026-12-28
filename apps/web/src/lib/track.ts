@@ -2,6 +2,9 @@
 // adımın adını gönderir, sunucu toplam sayıyı artırır. Bazı adımlar oturumda bir kez sayılır.
 
 export const STEPS = [
+  "home_view",
+  "demo_start",
+  "demo_done",
   "tour_view",
   "tour_gate",
   "tour_skip",
@@ -13,7 +16,7 @@ export const STEPS = [
 ] as const;
 export type Step = (typeof STEPS)[number];
 
-const ONCE: ReadonlySet<Step> = new Set(["tour_view", "tour_gate", "wallet_connect"]);
+const ONCE: ReadonlySet<Step> = new Set(["home_view", "demo_start", "demo_done", "tour_view", "tour_gate", "wallet_connect"]);
 
 export function track(step: Step) {
   try {

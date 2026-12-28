@@ -16,6 +16,8 @@ export function Header({ lang }: { lang: Lang }) {
   // Linklerim sayfası kendi verisini yeniler ve görüldü işaretler; rozet orada sormaz.
   const path = usePathname();
   const onLinks = path === "/links";
+  // Ana sayfa ve denemeler cüzdan istemez; orada "Cüzdan bağla" yerine çalışma alanına geçit durur.
+  const noWallet = path === "/" || path.startsWith("/demo/");
   const fresh = useNewOpens(address, lang, !onLinks);
 
   useEffect(() => {
@@ -30,11 +32,12 @@ export function Header({ lang }: { lang: Lang }) {
           <Lockup className="h-6 w-auto min-[360px]:h-8 lg:h-10" />
         </Link>
         {/* Hap biçimli gezinti: bulunulan sayfa dolu hapla işaretlenir. */}
-        <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-paper-2 p-1.5 md:flex">
+        <nav aria-label="itarel" className="hidden items-center gap-1 rounded-full bg-paper-2 p-1.5 lg:flex">
           {[
+            ["/demo/escrow", t.navEscrow],
+            ["/demo/vote", t.navVote],
             ["/app", t.navLock],
             ...(address ? [["/links", t.navLinks]] : []),
-            ["/stats", t.navStats],
             ["/how", t.navHow],
           ].map(([href, label]) => {
             const on = href === path;
@@ -65,6 +68,10 @@ export function Header({ lang }: { lang: Lang }) {
                   {fresh > 99 ? "99+" : fresh}
                 </span>
               )}
+            </Link>
+          ) : noWallet ? (
+            <Link href="/app" className="inline-flex h-11 items-center rounded-full bg-paper-3 px-5 text-[15px] font-bold whitespace-nowrap text-ink transition-colors hover:bg-rule">
+              {t.navOpen}
             </Link>
           ) : (
             <button

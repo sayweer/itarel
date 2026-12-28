@@ -17,7 +17,7 @@ import { LangSwitch } from "./header";
 import { useReveal } from "./use-reveal";
 
 /*
-  Ana sayfa, aynı zamanda ilk gelenin gördüğü tur ve ürünün oynanabilir bir provası. Baştan sona tek bir
+  Token toplulukları sayfası (`/communities`): bu kitlenin turu ve linklerin oynanabilir bir provası. Baştan sona tek bir
   olay anlatılır: hayali FERN topluluğu 2. sezon planını sahiplerine gönderir; link herkesin elinde,
   içini kim görecek? Sonucu ziyaretçi belirler: açılışta kapının kuralını ve kendi cüzdanını seçer,
   bu seçim (film/story.ts) sonraki her perdeyi değiştirir. Dört bölüm `data-chapter` taşır: kapı,
@@ -25,7 +25,7 @@ import { useReveal } from "./use-reveal";
   invite-card.tsx). Kartın düğmesi oluşturma ekranını aynı başlık ve kuralla açar. Ardından bir topluluk
   kanalı (holders-feed.tsx) neler gönderilebileceğini gösterir, altta kısa bir güven bloğu kalır; ayrıntılı anlatım (sırrın yolculuğu, terminal, karşılaştırma, mimari) `/how` sayfasındadır.
   Gezinti chapter-dock.tsx'tedir. Görünür olan her `[data-rv]` öğesi `.on` alır (globals.css `.rv`).
-  `/` her zaman bu açılış sayfasını gösterir; link oluşturma çalışma alanı `/app` altındadır.
+  Ana sayfa components/home altındadır; link oluşturma çalışma alanı `/app` adresindedir.
 
   Sayfanın arkasında üç boyutlu bir film oynar (film/provider.tsx). Filmin göründüğü üç bölüm `data-shot`
   taşır ve saydamdır: açılış, fikir, iki ekran; sahneler birbirine kesmeden geçer. Teknik bölüm
