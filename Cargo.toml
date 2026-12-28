@@ -25,6 +25,11 @@ lto = true
 [profile.release.package.itarel-keyserver]
 opt-level = 3
 
+# Testlerde eşleme (pairing) hesabı en iyileştirmesiz çok yavaştır; yalnızca bağımlılıklar
+# iyileştirilir, kendi kodumuz hızlı derlenir.
+[profile.dev.package."*"]
+opt-level = 2
+
 # Tarayıcı WASM paketi: pairing hızı için tam optimizasyon, wasm-bindgen için semboller korunur
 [profile.wasm-release]
 inherits = "release"
