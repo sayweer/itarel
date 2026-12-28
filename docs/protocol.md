@@ -137,7 +137,7 @@ The parties are the client, the chain and any `t` of `n` key servers. On testnet
 - `t` colluding servers can derive the key for any identity, so they can read everything encrypted to them. Choosing the committee is therefore a trust decision.
 - The key servers trust the chain (through their RPC) to report grants faithfully. A server whose RPC lies can be tricked into releasing its share.
 - An `Allows` rule is as trustworthy as the contract it names. If that contract can be upgraded, its owner can open the gate.
-- The Trustless Work gate ties a file to the escrow's terms: `item = escrow contract id (32) ‖ milestone u32 BE, ffffffff if none (4) ‖ sha256(XDR(terms))[..28]`. If the platform edits the terms afterwards, the gate answers "no" to everyone.
+- The Trustless Work gate ties a file to the escrow's terms: `item = escrow contract id (32) ‖ milestone u32 BE, ffffffff if none (4) ‖ sha256(XDR(Terms))[..28]`. `Terms` holds the escrow's code hash, approver, arbiter, receiver, memo, amount, token and platform fee. The client computes `item` from what the seller agreed to, not from an RPC answer. If the terms differ or are edited later, the gate answers "no" to everyone.
 - `strict` protects the policy, not off-chain bytes. Whoever stores a blob can withhold it.
 - Opening a box reveals each item to the opener, not just a total.
 - Openers can copy the plaintext, and removal cannot revoke what was already read.

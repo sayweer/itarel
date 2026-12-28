@@ -93,6 +93,7 @@ const allowed = await trustlessWork(itarel, {
   escrow: escrowId,
   // milestone: 0,   // multi release only: one file per milestone
   terms: {           // what the seller agreed to
+    code: TW_CODE_HASH, // wasm hash of the Trustless Work contract your platform deploys
     approver: buyer,
     disputeResolver: arbiter,
     receiver: seller,
@@ -106,13 +107,15 @@ const allowed = await trustlessWork(itarel, {
 
 If the escrow on chain differs from `terms`, this throws `terms_changed` and nothing gets locked.
 
+**Set `code` from your own release, never by reading it from the escrow.** A buyer can deploy a look-alike contract that shows the agreed terms and simply says "released". The code hash is what tells them apart. Get it with `stellar contract info hash --wasm escrow.wasm`, or from the platform that deploys the escrows.
+
 | Escrow state | Who can open |
 |---|---|
 | Funded | nobody |
 | Released | `approver` (the buyer) |
 | Disputed, or resolved by the arbiter | `dispute_resolver` |
 
-The file belongs to these exact terms, not to the escrow address. Trustless Work lets the platform edit an escrow whenever its balance is zero, even after it paid out or refunded. If the roles, amount, token, fee or receiver change, the file closes for everyone. So the buyer should open and save it soon after paying.
+The file belongs to these exact terms, not to the escrow address. Trustless Work lets the platform edit an escrow whenever its balance is zero, even after it paid out or refunded. If the buyer, arbiter, receiver, amount, token or fee change, the file closes for everyone, including a buyer who already paid. To prevent that, fund the escrow with one extra unit (0.0000001 of the token). The balance then never reaches zero and Trustless Work refuses every edit. Otherwise the buyer should open and save the file right after paying.
 
 After an arbiter resolves a dispute, the escrow does not record who was paid. The gate therefore keeps the file open to the arbiter only, and the arbiter passes it on if the buyer should have it.
 
