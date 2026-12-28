@@ -1817,6 +1817,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "itarel-gate-trustless-work"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "itarel-keyserver"
 version = "0.1.0"
 dependencies = [
