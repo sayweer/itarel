@@ -33,22 +33,30 @@ KS="$ROOT/target/release/itarel-keyserver"
 DEPLOYER=$(key itarel-deployer)
 SPONSOR=$(key itarel-sponsor)
 
+# Engine sürümü değiştiyse eski dağıtım yeni SDK ile çalışmaz; sunucu anahtarları korunur.
+CONTRACTS=3
+grep -qx "CONTRACTS=$CONTRACTS" "$DEV/contracts.env" 2>/dev/null || rm -f "$DEV/contracts.env"
 if [[ ! -f "$DEV/contracts.env" ]]; then
   echo "Sözleşmeler dağıtılıyor…"
-  for c in itarel-engine itarel-registry; do stellar contract build --package "$c" >/dev/null 2>&1; done
+  for c in itarel-engine itarel-registry itarel-sample-escrow; do stellar contract build --package "$c" >/dev/null 2>&1; done
   ENGINE=$(stellar contract deploy --wasm target/wasm32v1-none/release/itarel_engine.wasm \
     --source-account itarel-deployer --network $NET 2>/dev/null)
   REGISTRY=$(stellar contract deploy --wasm target/wasm32v1-none/release/itarel_registry.wasm \
     --source-account itarel-deployer --network $NET 2>/dev/null)
+  DEMO_ENGINE=$(stellar contract deploy --wasm target/wasm32v1-none/release/itarel_engine.wasm \
+    --source-account itarel-deployer --network $NET 2>/dev/null)
+  SAMPLE_ESCROW=$(stellar contract deploy --wasm target/wasm32v1-none/release/itarel_sample_escrow.wasm \
+    --source-account itarel-deployer --network $NET 2>/dev/null)
   for i in 1 2 3; do
-    "$KS" keygen >"$DEV/server$i.json" 2>/dev/null
+    [[ -s "$DEV/server$i.json" ]] || "$KS" keygen >"$DEV/server$i.json" 2>/dev/null
     chmod 600 "$DEV/server$i.json"
     stellar contract invoke --id "$REGISTRY" --source-account itarel-deployer --network $NET -- \
       register --operator "$DEPLOYER" --url "http://127.0.0.1:$((8780 + i))" \
       --mpk "$(jq -r .mpk "$DEV/server$i.json")" \
       --pop "$(ITAREL_MSK=$(jq -r .msk "$DEV/server$i.json") "$KS" pop "$DEPLOYER")" >/dev/null 2>&1
   done
-  printf 'ENGINE=%s\nREGISTRY=%s\n' "$ENGINE" "$REGISTRY" >"$DEV/contracts.env"
+  printf 'CONTRACTS=%s\nENGINE=%s\nREGISTRY=%s\nDEMO_ENGINE=%s\nSAMPLE_ESCROW=%s\n' \
+    "$CONTRACTS" "$ENGINE" "$REGISTRY" "$DEMO_ENGINE" "$SAMPLE_ESCROW" >"$DEV/contracts.env"
 fi
 # shellcheck disable=SC1091
 source "$DEV/contracts.env"
@@ -59,6 +67,8 @@ NEXT_PUBLIC_NETWORK_PASSPHRASE="$PASS"
 NEXT_PUBLIC_ENGINE_ID=$ENGINE
 NEXT_PUBLIC_REGISTRY_ID=$REGISTRY
 NEXT_PUBLIC_COMMITTEE=$(jq -r .key_id "$DEV"/server[1-3].json | paste -sd, -)
+NEXT_PUBLIC_DEMO_ENGINE_ID=$DEMO_ENGINE
+NEXT_PUBLIC_SAMPLE_ESCROW_ID=$SAMPLE_ESCROW
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ITAREL_SPONSOR_SECRET=$(stellar keys secret itarel-sponsor)
 ITAREL_SPONSOR_MAX_FEE=5000000
@@ -68,7 +78,7 @@ chmod 600 "$ROOT/apps/web/.env.local"
 
 for i in 1 2 3; do
   ITAREL_MSK=$(jq -r .msk "$DEV/server$i.json") ITAREL_RPC_URL=$RPC ITAREL_NETWORK_PASSPHRASE="$PASS" \
-    ITAREL_ENGINES=$ENGINE ITAREL_BIND=127.0.0.1:$((8780 + i)) RUST_LOG=info "$KS" &
+    ITAREL_ENGINES=$ENGINE,$DEMO_ENGINE ITAREL_BIND=127.0.0.1:$((8780 + i)) RUST_LOG=info "$KS" &
   PIDS+=($!)
 done
 echo "Engine   $ENGINE"

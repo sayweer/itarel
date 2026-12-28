@@ -20,6 +20,15 @@ export const itarelConfig: ItarelConfig = {
 /** Hizmet verilen bütün Engine adresleri: güncel olan ve hâlâ açılabilen eskiler. */
 export const engineIds = [itarelConfig.engineId, ...(itarelConfig.legacyEngineIds ?? [])].filter(Boolean);
 
+/**
+ * `/demo` denemeleri. Geçici hesaplarla çalıştıkları için ayrı bir Engine kopyası kullanırlar:
+ * o adres `engineIds` içinde yoktur, bu yüzden istatistiklere ve listelere karışmazlar.
+ */
+export const demo = {
+  engineId: process.env.NEXT_PUBLIC_DEMO_ENGINE_ID || "",
+  escrowId: process.env.NEXT_PUBLIC_SAMPLE_ESCROW_ID || "",
+};
+
 export const isTestnet = itarelConfig.networkPassphrase === TESTNET;
 export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 export const blobBaseUrl = (process.env.NEXT_PUBLIC_BLOB_BASE_URL || "").replace(/\/$/, "");
