@@ -18,6 +18,11 @@ pub enum Cond {
     Role(Address, Symbol),
     /// Çağıran bu adreslerden biri.
     AnyOf(Vec<Address>),
+    /// Kararı uygulamanın kendi sözleşmesi verir:
+    /// `can_open(caller: Address, policy: BytesN<32>, item: Bytes) -> bool`.
+    /// `item` kuralı yazanın seçtiği başvurudur (ör. iş numarası, emanet adresi); böylece
+    /// çok sayıda iş tutan tek bir sözleşme hangisinin sorulduğunu bilir.
+    Allows(Address, Bytes),
 }
 
 #[contracttype]
@@ -35,12 +40,19 @@ pub enum Content {
     Inline(Bytes),
     /// Mühürlü içerik zincir dışında, özetiyle.
     Blob(BlobRef),
+    /// Politikanın kendi içeriği yok: herkes bu kimliğe parça kilitleyebilir, kural
+    /// sağlanınca tek izin hepsini açar (oylama, teklif toplama). Parçalar uygulamanın
+    /// kendi sözleşmesinde ya da deposunda durur; başlık yalnızca komiteyi taşır.
+    Box,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Policy {
     pub creator: Address,
+    /// Kural yazarı da bağlar: yazar yalnızca kural sağlanınca açabilir ve kaldıramaz.
+    /// Kapalıysa yazar her zaman açar ve istediğinde kaldırır.
+    pub strict: bool,
     /// DNF: cümleciklerin VEYA'sı, her cümlecik koşulların VE'si.
     pub rule: Vec<Vec<Cond>>,
     /// itarel-crypto başlığı (sunucu payları, U).
@@ -84,4 +96,6 @@ pub enum Error {
     Exists = 6,
     BadClause = 7,
     InvalidContent = 8,
+    /// Bağlayıcı (`strict`) politika kaldırılamaz.
+    Strict = 9,
 }

@@ -5,6 +5,7 @@
 //!   kısa ömürlü bir `Grant` yazar. Anahtar sunucuları yalnızca Grant'i okur,
 //!   kuralı kendileri değerlendirmez: kuralı konsensüs zorlar.
 //! - `remove`: yazar sırrı kaldırır; sunucular artık anahtar vermez.
+//!   Bağlayıcı (`strict`) politikada yazar kuralın üstünde değildir: erken açamaz, kaldıramaz.
 //! - `extend`: herkes bir kaydın ömrünü uzatabilir.
 //!
 //! Sözleşme yükseltilemez, yöneticisi yoktur ve para tutmaz.
@@ -84,6 +85,23 @@ fn renew(env: &Env, id: &BytesN<32>) {
     store.extend_ttl(&DataKey::Opens(id.clone()), max, max);
 }
 
+/// Kural bu çağıran için sağlanıyor mu. Yazar yalnızca bağlayıcı olmayan politikada
+/// kuraldan muaftır.
+fn may_open(
+    env: &Env,
+    id: &BytesN<32>,
+    p: &Policy,
+    caller: &Address,
+    clause: u32,
+) -> Result<bool, Error> {
+    Ok(is_owner(p, caller) || rule::clause_holds(env, id, caller, &p.rule, clause)?)
+}
+
+/// Kuraldan muaf yazar.
+fn is_owner(p: &Policy, caller: &Address) -> bool {
+    !p.strict && *caller == p.creator
+}
+
 fn validate_content(header: &Bytes, content: &Content, note: &String) -> Result<(), Error> {
     if header.is_empty() || header.len() > MAX_HEADER || note.len() > MAX_NOTE {
         return Err(Error::TooLarge);
@@ -99,7 +117,7 @@ fn validate_content(header: &Bytes, content: &Content, note: &String) -> Result<
 #[contractimpl]
 impl Engine {
     pub fn version(_env: Env) -> u32 {
-        2
+        3
     }
 
     /// Politika kimliği: `sha256("itarel/policy/v1" ‖ xdr(creator) ‖ salt)`.
@@ -112,10 +130,13 @@ impl Engine {
         env.crypto().sha256(&b).into()
     }
 
+    /// `strict` geri alınamaz bir seçimdir; politika oluştuktan sonra değiştirilemez.
+    #[allow(clippy::too_many_arguments)]
     pub fn create(
         env: Env,
         creator: Address,
         salt: BytesN<32>,
+        strict: bool,
         rule: Vec<Vec<Cond>>,
         header: Bytes,
         content: Content,
@@ -130,6 +151,7 @@ impl Engine {
         }
         let p = Policy {
             creator: creator.clone(),
+            strict,
             rule,
             header,
             content,
@@ -150,9 +172,9 @@ impl Engine {
         Ok(id)
     }
 
-    /// Kuralı değerlendirir ve sağlanıyorsa Grant yazar. Yazar her zaman açabilir.
-    /// Aynı okuyucunun geçerli bir Grant'i varken yeniden istemesi sayılmaz; yazarın
-    /// kendi açışı da sayılmaz. `Opened` olayı yalnızca sayılan açılışlarda yayımlanır,
+    /// Kuralı değerlendirir ve sağlanıyorsa Grant yazar. Bağlayıcı olmayan politikada yazar
+    /// her zaman açabilir ve açışı sayılmaz; bağlayıcı politikada yazar da herkes gibidir.
+    /// Aynı okuyucunun geçerli bir Grant'i varken yeniden istemesi sayılmaz. `Opened` olayı yalnızca sayılan açılışlarda yayımlanır,
     /// yani olay sayısı sayaçla aynıdır.
     pub fn request(
         env: Env,
@@ -166,7 +188,7 @@ impl Engine {
         if p.removed {
             return Err(Error::Removed);
         }
-        if caller != p.creator && !rule::clause_holds(&env, &caller, &p.rule, clause)? {
+        if !may_open(&env, &id, &p, &caller, clause)? {
             return Err(Error::NotAllowed);
         }
 
@@ -183,12 +205,10 @@ impl Engine {
         temp.set(&gkey, &grant);
         temp.extend_ttl(&gkey, GRANT_LEDGERS, GRANT_LEDGERS);
 
-        if fresh && caller != p.creator {
+        if fresh && !is_owner(&p, &caller) {
             let okey = DataKey::Opens(id.clone());
             let n: u32 = env.storage().persistent().get(&okey).unwrap_or(0);
-            env.storage()
-                .persistent()
-                .set(&okey, &n.saturating_add(1));
+            env.storage().persistent().set(&okey, &n.saturating_add(1));
             Opened { id, caller }.publish(&env);
         }
         Ok(grant)
@@ -201,7 +221,7 @@ impl Engine {
         if p.removed {
             return Ok(false);
         }
-        Ok(caller == p.creator || rule::clause_holds(&env, &caller, &p.rule, clause)?)
+        may_open(&env, &id, &p, &caller, clause)
     }
 
     /// Geçerli izin. Kaldırılmış ya da olmayan bir politika için izin yoktur: `remove`
@@ -216,7 +236,7 @@ impl Engine {
             .filter(|g| g.expires_ledger >= env.ledger().sequence())
     }
 
-    /// Kaç ayrı açılış sayıldı (yazarın kendi açışları hariç).
+    /// Kaç ayrı açılış sayıldı (kuraldan muaf yazarın kendi açışları hariç).
     pub fn opens(env: Env, id: BytesN<32>) -> u32 {
         env.storage()
             .persistent()
@@ -230,12 +250,16 @@ impl Engine {
 
     /// Yazar sırrı kaldırır: şifreli içerik, başlık, kural ve not kayıttan silinir; kayıt,
     /// kimlik tekrar kullanılamasın diye "kaldırıldı" olarak kalır. Zincirin geçmişi
-    /// silinmez: eski değerler arşiv düğümlerinde okunabilir.
+    /// silinmez: eski değerler arşiv düğümlerinde okunabilir. Bağlayıcı politika
+    /// kaldırılamaz: teslim edilen dosya ya da verilen oy geri çekilemez.
     pub fn remove(env: Env, id: BytesN<32>) -> Result<(), Error> {
         let mut p = load(&env, &id)?;
         p.creator.require_auth();
         if p.removed {
             return Err(Error::Removed);
+        }
+        if p.strict {
+            return Err(Error::Strict);
         }
         p.removed = true;
         p.header = Bytes::new(&env);

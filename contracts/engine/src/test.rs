@@ -35,6 +35,46 @@ impl Broken {
     }
 }
 
+/// Çok sayıda iş tutan bir uygulama sözleşmesi: iş ödendiyse alıcısı açabilir.
+#[contract]
+struct Jobs;
+
+#[contractimpl]
+impl Jobs {
+    pub fn set(env: Env, job: Bytes, buyer: Address, paid: bool) {
+        env.storage().persistent().set(&job, &(buyer, paid));
+    }
+    pub fn can_open(env: Env, caller: Address, _policy: BytesN<32>, item: Bytes) -> bool {
+        let job: Option<(Address, bool)> = env.storage().persistent().get(&item);
+        job.is_some_and(|(buyer, paid)| paid && buyer == caller)
+    }
+}
+
+/// Yalnızca tek bir politikaya izin veren sözleşme: soruda politika kimliği de gider.
+#[contract]
+struct OnlyPolicy;
+
+#[contractimpl]
+impl OnlyPolicy {
+    pub fn set(env: Env, policy: BytesN<32>) {
+        env.storage().persistent().set(&0u32, &policy);
+    }
+    pub fn can_open(env: Env, _caller: Address, policy: BytesN<32>, _item: Bytes) -> bool {
+        env.storage().persistent().get(&0u32) == Some(policy)
+    }
+}
+
+/// `can_open` yerine sayı döndüren uyumsuz sözleşme.
+#[contract]
+struct WrongType;
+
+#[contractimpl]
+impl WrongType {
+    pub fn can_open(_env: Env, _caller: Address, _policy: BytesN<32>, _item: Bytes) -> u32 {
+        1
+    }
+}
+
 struct Setup {
     env: Env,
     engine: EngineClient<'static>,
@@ -74,9 +114,19 @@ fn spk(env: &Env) -> BytesN<48> {
 
 impl Setup {
     fn create(&self, rule: Vec<Vec<Cond>>) -> BytesN<32> {
+        self.create_with(false, rule)
+    }
+
+    /// Yazarın da kurala bağlı olduğu politika.
+    fn create_strict(&self, rule: Vec<Vec<Cond>>) -> BytesN<32> {
+        self.create_with(true, rule)
+    }
+
+    fn create_with(&self, strict: bool, rule: Vec<Vec<Cond>>) -> BytesN<32> {
         self.engine.create(
             &self.creator,
             &salt(&self.env, 1),
+            &strict,
             &rule,
             &header(&self.env),
             &inline(&self.env),
@@ -121,6 +171,7 @@ fn create_stores_policy_and_rejects_duplicates() {
     let dup = s.engine.try_create(
         &s.creator,
         &salt(&s.env, 1),
+        &false,
         &one(&s.env, Cond::TimeAfter(0)),
         &header(&s.env),
         &inline(&s.env),
@@ -150,6 +201,7 @@ fn rule_validation() {
         let r = s.engine.try_create(
             &s.creator,
             &salt(e, 9),
+            &false,
             rule,
             &header(e),
             &inline(e),
@@ -167,20 +219,35 @@ fn size_limits() {
     let note = String::from_str(e, "");
     let big = Content::Inline(Bytes::from_slice(e, &[0u8; MAX_INLINE as usize + 1]));
     assert_eq!(
-        s.engine
-            .try_create(&s.creator, &salt(e, 2), &rule, &header(e), &big, &note),
+        s.engine.try_create(
+            &s.creator,
+            &salt(e, 2),
+            &false,
+            &rule,
+            &header(e),
+            &big,
+            &note
+        ),
         Err(Ok(Error::TooLarge))
     );
     let empty = Content::Inline(Bytes::new(e));
     assert_eq!(
-        s.engine
-            .try_create(&s.creator, &salt(e, 2), &rule, &header(e), &empty, &note),
+        s.engine.try_create(
+            &s.creator,
+            &salt(e, 2),
+            &false,
+            &rule,
+            &header(e),
+            &empty,
+            &note
+        ),
         Err(Ok(Error::InvalidContent))
     );
     assert_eq!(
         s.engine.try_create(
             &s.creator,
             &salt(e, 2),
+            &false,
             &rule,
             &Bytes::new(e),
             &inline(e),
@@ -192,8 +259,15 @@ fn size_limits() {
         sha256: BytesN::from_array(e, &[1; 32]),
         size: 25_000_000,
     });
-    s.engine
-        .create(&s.creator, &salt(e, 3), &rule, &header(e), &blob, &note);
+    s.engine.create(
+        &s.creator,
+        &salt(e, 3),
+        &false,
+        &rule,
+        &header(e),
+        &blob,
+        &note,
+    );
 }
 
 #[test]
@@ -404,6 +478,7 @@ fn request_requires_caller_auth() {
     let id = engine.create(
         &creator,
         &salt(&env, 1),
+        &false,
         &one(&env, Cond::TimeAfter(0)),
         &header(&env),
         &inline(&env),
@@ -423,6 +498,7 @@ fn remove_requires_creator_auth() {
     let id = engine.create(
         &creator,
         &salt(&env, 1),
+        &false,
         &one(&env, Cond::TimeAfter(0)),
         &header(&env),
         &inline(&env),
@@ -444,10 +520,12 @@ fn rule_rejects_account_address_as_contract() {
         Cond::Balance(g.clone(), 1),
         Cond::Authorized(g.clone()),
         Cond::Role(g.clone(), symbol_short!("member")),
+        Cond::Allows(g.clone(), Bytes::new(&s.env)),
     ] {
         let r = s.engine.try_create(
             &s.creator,
             &salt(&s.env, 9),
+            &false,
             &one(&s.env, cond),
             &header(&s.env),
             &inline(&s.env),
@@ -511,4 +589,185 @@ fn open_leaves_policy_untouched_and_events_match_counter() {
 
     assert_eq!(s.engine.get(&id), before);
     assert_eq!(s.engine.opens(&id), 1);
+}
+
+/// Bağlayıcı politikada yazar kuralın üstünde değildir: oylamayı açan yönetici oyları
+/// süre bitmeden okuyamaz.
+#[test]
+fn strict_binds_the_creator() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.create_strict(vec![
+        e,
+        vec![
+            e,
+            Cond::TimeAfter(2_000_000),
+            Cond::AnyOf(vec![e, s.creator.clone()]),
+        ],
+    ]);
+    assert!(s.engine.get(&id).strict);
+    assert_eq!(s.try_open(&id, &s.creator, 0), Err(Error::NotAllowed));
+    assert!(!s.engine.check(&id, &s.creator, &0));
+    assert_eq!(s.engine.grant(&id, &s.creator), None);
+
+    e.ledger().set_timestamp(2_000_000);
+    assert_eq!(s.try_open(&id, &s.creator, 0), Ok(()));
+    // Kurala tabi yazarın açışı da herkesinki gibi sayılır ve iz bırakır.
+    assert_eq!(s.engine.opens(&id), 1);
+    assert_eq!(
+        s.try_open(&id, &Address::generate(e), 0),
+        Err(Error::NotAllowed)
+    );
+}
+
+/// Kural yazarı hiç kapsamıyorsa süre dolsa da açamaz.
+#[test]
+fn strict_creator_outside_the_rule_never_opens() {
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create_strict(one(e, Cond::AnyOf(vec![e, reader.clone()])));
+    assert_eq!(s.try_open(&id, &s.creator, 0), Err(Error::NotAllowed));
+    assert_eq!(s.try_open(&id, &s.creator, 7), Err(Error::BadClause));
+    assert_eq!(s.try_open(&id, &reader, 0), Ok(()));
+}
+
+#[test]
+fn strict_cannot_be_removed() {
+    let s = setup();
+    let e = &s.env;
+    let reader = Address::generate(e);
+    let id = s.create_strict(one(e, Cond::AnyOf(vec![e, reader.clone()])));
+    let before = s.engine.get(&id);
+    assert_eq!(s.engine.try_remove(&id), Err(Ok(Error::Strict)));
+    assert_eq!(s.engine.get(&id), before);
+    assert_eq!(s.try_open(&id, &reader, 0), Ok(()));
+}
+
+/// Tek sözleşme çok iş tutar; soruda hangi işin sorulduğu gider.
+#[test]
+fn app_contract_decides_per_item() {
+    let s = setup();
+    let e = &s.env;
+    let app = e.register(Jobs, ());
+    let jobs = JobsClient::new(e, &app);
+    let (a, b) = (
+        Bytes::from_slice(e, b"job-1"),
+        Bytes::from_slice(e, b"job-2"),
+    );
+    let (buyer_a, buyer_b) = (Address::generate(e), Address::generate(e));
+    jobs.set(&a, &buyer_a, &false);
+    jobs.set(&b, &buyer_b, &true);
+    let id = s.create_strict(one(e, Cond::Allows(app.clone(), a.clone())));
+
+    assert_eq!(s.try_open(&id, &buyer_a, 0), Err(Error::NotAllowed));
+    // İkinci işin ödenmiş olması birincinin dosyasını açmaz.
+    assert_eq!(s.try_open(&id, &buyer_b, 0), Err(Error::NotAllowed));
+    jobs.set(&a, &buyer_a, &true);
+    assert_eq!(s.try_open(&id, &buyer_a, 0), Ok(()));
+    assert_eq!(s.try_open(&id, &buyer_b, 0), Err(Error::NotAllowed));
+    assert_eq!(s.try_open(&id, &s.creator, 0), Err(Error::NotAllowed));
+}
+
+#[test]
+fn app_contract_receives_the_policy_id() {
+    let s = setup();
+    let e = &s.env;
+    let app = e.register(OnlyPolicy, ());
+    let id = s.create_strict(one(e, Cond::Allows(app.clone(), Bytes::new(e))));
+    let reader = Address::generate(e);
+    let only = OnlyPolicyClient::new(e, &app);
+    only.set(&salt(e, 5));
+    assert_eq!(s.try_open(&id, &reader, 0), Err(Error::NotAllowed));
+    only.set(&id);
+    assert_eq!(s.try_open(&id, &reader, 0), Ok(()));
+}
+
+/// Fonksiyonu olmayan, yanlış tür döndüren ya da var olmayan sözleşme "hayır" demektir.
+#[test]
+fn incompatible_app_contract_denies() {
+    let s = setup();
+    let e = &s.env;
+    let item = Bytes::new(e);
+    let id = s.create_strict(vec![
+        e,
+        vec![e, Cond::Allows(e.register(WrongType, ()), item.clone())],
+        vec![e, Cond::Allows(e.register(Roles, ()), item.clone())],
+        vec![e, Cond::Allows(Address::generate(e), item.clone())],
+        vec![e, Cond::TimeAfter(0)],
+    ]);
+    let reader = Address::generate(e);
+    for clause in 0..3 {
+        assert_eq!(
+            s.try_open(&id, &reader, clause),
+            Err(Error::NotAllowed),
+            "yol {clause}"
+        );
+    }
+    assert_eq!(s.try_open(&id, &reader, 3), Ok(()));
+}
+
+#[test]
+fn app_condition_limits() {
+    let s = setup();
+    let e = &s.env;
+    let app = e.register(Jobs, ());
+    let try_with = |n: u8, len: usize| {
+        s.engine.try_create(
+            &s.creator,
+            &salt(e, n),
+            &true,
+            &one(
+                e,
+                Cond::Allows(app.clone(), Bytes::from_slice(e, &[1u8; 65][..len])),
+            ),
+            &header(e),
+            &inline(e),
+            &String::from_str(e, ""),
+        )
+    };
+    assert!(try_with(11, 64).is_ok());
+    assert_eq!(try_with(12, 65), Err(Ok(Error::InvalidRule)));
+}
+
+/// Kutu: içeriksiz politika. Başlık (komite) yine zorunludur, izin akışı aynıdır.
+#[test]
+fn box_policy_has_no_content_of_its_own() {
+    let s = setup();
+    let e = &s.env;
+    let teller = Address::generate(e);
+    let rule = vec![
+        e,
+        vec![
+            e,
+            Cond::TimeAfter(2_000_000),
+            Cond::AnyOf(vec![e, teller.clone()]),
+        ],
+    ];
+    let note = String::from_str(e, "oylama 7");
+    let id = s.engine.create(
+        &s.creator,
+        &salt(e, 4),
+        &true,
+        &rule,
+        &header(e),
+        &Content::Box,
+        &note,
+    );
+    assert_eq!(s.engine.get(&id).content, Content::Box);
+    assert_eq!(s.try_open(&id, &teller, 0), Err(Error::NotAllowed));
+    e.ledger().set_timestamp(2_000_000);
+    assert_eq!(s.try_open(&id, &teller, 0), Ok(()));
+    assert_eq!(
+        s.engine.try_create(
+            &s.creator,
+            &salt(e, 5),
+            &true,
+            &rule,
+            &Bytes::new(e),
+            &Content::Box,
+            &note
+        ),
+        Err(Ok(Error::TooLarge))
+    );
 }
