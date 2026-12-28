@@ -1,6 +1,8 @@
-# itarel protocol, v2
+# itarel protocol, v3
 
 This document describes what the code does today, so the formats can be checked and reimplemented. If any constant changes, existing ciphertexts can no longer be opened, so a change means a new protocol version.
+
+Version 3 adds strict policies, rules decided by an app's own contract (`Allows`) and boxes. The formats of version 2 are unchanged, and clients and key servers keep serving the earlier Engine.
 
 Version 2 changed the header (`ITR2`, with a key commitment), the sealing AAD (now also bound to the header), the plaintext layout (explicit length, padded text) and the Engine (open counter in its own entry, `grant` refuses removed policies, `remove` also wipes the rule and note). Version 1 headers are refused; they were only ever used on testnet.
 
@@ -56,15 +58,33 @@ For 2-of-3 the header is 326 bytes.
 
 Why the commitment: AES-GCM is not key-committing, and nothing forces a creator to put all shares on one polynomial. Without it, a creator could craft shares so that different server subsets yield different DEKs, and a ciphertext that decrypts to a different plaintext under each. With it, every reader either recovers the one committed DEK or fails.
 
+### Boxes: many items under one policy
+
+A box is a policy with `Content::Box`. It has no content of its own, and its header only names the committee:
+
+```
+committee header = "ITC1" ‖ t ‖ n ‖ key_id[0..n] (32 each)
+item             = header("ITR2", as above) ‖ sealed
+```
+
+Anyone can seal an item to an existing box. It uses the steps above with the box's identity and two additions:
+
+- The item must be sealed to exactly the committee and threshold in the box. A client that opens the box rejects any other item.
+- `aad = identity ‖ sha256(header) ‖ context`. The context is chosen by the app and names the item's owner, for example the voter's address. An item copied under another name does not open. For a policy's own content the context is empty.
+
+The Engine does not see items. The app stores them wherever it likes. One grant yields the identity key shares, and those open every item of the box: the client verifies the shares once, then does `t` pairings per item. A malformed item fails alone.
+
+Before sealing, the client reads the box from chain and refuses if a server is not in its own pinned list or the threshold is below a majority.
+
 `GT(·)` is the arkworks `PairingOutput::serialize_compressed` encoding of the Fq12 element: 576 bytes, coefficients in arkworks tower order, with each Fp in **little-endian**. This differs from the big-endian point encoding. Only clients hash it, so an implementation must reproduce exactly this layout.
 
 ## Opening
 
 1. The reader creates a session secret `s` and its public point `S = s·g1`, compressed to 48 bytes.
 2. The reader calls `Engine.request(policy, caller, S, clause)`.
-   - The contract checks `caller.require_auth()` and evaluates rule clause `clause` for the caller. The creator always passes.
+   - The contract checks `caller.require_auth()` and evaluates rule clause `clause` for the caller. The creator always passes, unless the policy is strict.
    - It then writes `Grant{session_pk: S, expires_ledger: now + 120}` into temporary storage under the key `(policy, caller)`.
-   - If the caller is not the creator and had no live grant, it increments the open counter (a separate `Opens(policy)` entry, so an open never rewrites the policy) and emits `Opened`. The number of `Opened` events equals the counter.
+   - If the caller had no live grant and is not a creator who passed without the rule, it increments the open counter (a separate `Opens(policy)` entry, so an open never rewrites the policy) and emits `Opened`. The number of `Opened` events equals the counter.
    - `request` does not extend any entry's lifetime. Only `create` and `extend` do, for the policy and its counter together; whoever calls them pays the rent. A policy that is not extended within about 180 days is archived and can no longer be opened.
 3. The reader sends `POST /v1/key {engine, policy, caller}` to each server.
    - The server fetches the Policy and the Grant with one `getLedgerEntries` call. It refuses if the grant is missing, expired or removed. It does no simulation and keeps no state.
@@ -85,6 +105,20 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
 | `Authorized(token)` | the SAC's `authorized(caller)` |
 | `Role(contract, symbol)` | `has_role(caller, symbol)` on the given contract |
 | `AnyOf([address; ≤32])` | the caller is in the list |
+| `Allows(contract, item)` | `can_open(caller, policy_id, item) -> bool` on the given contract returns `true`. `item` is at most 64 bytes and says what is being asked about |
+
+For every condition that calls another contract, a missing contract, an error or a wrong return type counts as "no". Account addresses (`G…`) are refused in place of a contract when the policy is created.
+
+### Strict policies
+
+`create` takes a `strict` flag, fixed for the life of the policy.
+
+| | `strict = false` | `strict = true` |
+|---|---|---|
+| Creator opens | always, not counted | only if the rule holds, counted like anyone |
+| Creator removes | yes | refused with error `9` |
+
+Version 2 policies behave as `strict = false`.
 
 ## Content storage
 
@@ -97,11 +131,13 @@ A rule is in disjunctive normal form: up to 4 clauses, each with up to 4 conditi
 
 ## Trust model
 
-The parties are the client, the chain and any `t` of `n` key servers.
+The parties are the client, the chain and any `t` of `n` key servers. On testnet one team runs all three servers, so today the threshold protects against outages, not against that team.
 
 - Fewer than `t` colluding servers learn nothing about the content.
 - `t` colluding servers can derive the key for any identity, so they can read everything encrypted to them. Choosing the committee is therefore a trust decision.
 - The key servers trust the chain (through their RPC) to report grants faithfully. A server whose RPC lies can be tricked into releasing its share.
+- An `Allows` rule is as trustworthy as the contract it names. If that contract can be upgraded, its owner can open the gate.
+- Opening a box reveals each item to the opener, not just a total.
 - Openers can copy the plaintext, and removal cannot revoke what was already read.
 - The threshold is the creator's choice. The web app always uses a majority of the committee; a creator who picks `t = 1` through the SDK lets any single server read the content.
 - The chain reveals the exact size of the sealed payload. For text, padding limits the length information to a 64-byte range. For files, the unpadded payload includes the file data, filename, MIME type and format overhead.
