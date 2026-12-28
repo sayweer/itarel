@@ -8,6 +8,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY contracts contracts
 COPY services services
+COPY interop interop
 RUN cargo build --release --locked -p itarel-keyserver
 
 FROM gcr.io/distroless/cc-debian12:nonroot
