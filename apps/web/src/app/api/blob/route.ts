@@ -4,7 +4,7 @@
 // Doğru dosya bir kez yüklendikten sonra kimse üstüne yazamaz: yazar, parasını aldıktan sonra
 // teslim ettiği dosyayı bozamaz.
 
-import { del } from "@vercel/blob";
+import { BlobNotFoundError, del, head } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { sha256, verifyUploadChallenge } from "@itarel/sdk";
 import { blobBaseUrl, itarelConfig, MAX_BLOB_BYTES } from "@/lib/config";
@@ -19,10 +19,9 @@ const perIp = limiter(30, 60_000);
 const DAY = 24 * 60 * 60_000;
 const perCreator = sharedLimiter("upload", envInt("ITAREL_UPLOADS_PER_CREATOR_DAILY", 20), DAY);
 const uploadsDaily = sharedLimiter("upload-day", envInt("ITAREL_UPLOADS_DAILY", 500), DAY);
-/** Depodaki dosyanın özeti; dosya yoksa null. Benzersiz sorgu, önbellekteki eski kopyayı atlar. */
-async function storedDigest(pathname: string): Promise<string | null> {
+/** Depodaki dosyanın özeti. Benzersiz sorgu, önbellekteki eski kopyayı atlar. */
+async function storedDigest(pathname: string): Promise<string> {
   const res = await fetch(`${blobBaseUrl}/${pathname}?v=${Date.now()}`, { cache: "no-store" });
-  if (res.status === 404) return null;
   if (!res.ok) throw new Error("storage_unavailable");
   return hex(await sha256(new Uint8Array(await res.arrayBuffer())));
 }
@@ -58,10 +57,16 @@ export async function POST(request: Request) {
         // İmza doğrulandıktan sonra düşülür: başkası bir yazarın hakkını tüketemez.
         if ((await perCreator(policy.creator)) || (await uploadsDaily("all"))) throw new Error("upload_quota");
         const want = hex(policy.content.sha256);
-        const got = await storedDigest(pathname);
-        if (got === want) throw new Error("already_uploaded");
-        // Yarım kalmış ya da yanlış bir yükleme varsa yol yeniden açılır.
-        if (got !== null) await del(pathname);
+        const stored = await head(pathname).catch((e) => {
+          if (e instanceof BlobNotFoundError) return null;
+          throw e;
+        });
+        if (stored) {
+          if ((await storedDigest(pathname)) === want) throw new Error("already_uploaded");
+          // Yanlış bir yükleme yolu tıkamasın. Yalnızca o sürüm silinir: bu arada doğru dosya
+          // geldiyse etiketi başkadır ve silme reddedilir.
+          await del(pathname, { ifMatch: stored.etag });
+        }
         return {
           allowedContentTypes: ["application/octet-stream"],
           maximumSizeInBytes: policy.content.size,
@@ -78,7 +83,7 @@ export async function POST(request: Request) {
         const { sha256: want } = JSON.parse(tokenPayload ?? "{}") as { sha256?: string };
         // Yalnızca okunabildiyse ve özet tutmuyorsa sil: geçici bir okuma hatası doğru dosyayı silmesin.
         const got = await storedDigest(blob.pathname).catch(() => null);
-        if (got !== null && got !== want) await del(blob.pathname);
+        if (got !== null && got !== want) await del(blob.pathname, { ifMatch: blob.etag });
       },
     });
     return Response.json(result);

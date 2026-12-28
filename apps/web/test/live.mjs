@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { Keypair, TransactionBuilder, Horizon, hash } from "@stellar/stellar-sdk";
-import { upload } from "@vercel/blob/client";
+import { createMultipartUploader, upload } from "@vercel/blob/client";
 import { Itarel, buildUploadChallenge } from "@itarel/sdk";
 const SITE = process.env.SITE ?? "https://itarel.xyz";
 const BLOB = process.env.BLOB ?? "https://x5ugfzqikgnyaah1.public.blob.vercel-storage.com";
@@ -25,12 +25,17 @@ const fetchBlob = async (ref) => { const r = await fetch(`${BLOB}/b/${ref.policy
 assert.equal((await (await fetch(SITE + "/api/relay")).json()).enabled, true); ok("sponsor açık");
 
 // 1) Dosya: yazar imzalı yetkiyle gerçek Vercel Blob'a yükleme
+let held, heldParts;
 const data = new Uint8Array(20_000).map((_, i) => (i * 7) % 256);
 const fileLock = await it.lock({ creator: creator.publicKey(), sign: signer(creator), strict: false, note: "Canlı dosya testi",
   rule: [[{ type: "anyOf", addresses: [reader.publicKey()] }]],
   content: { kind: "file", name: "veri.bin", mime: "application/octet-stream", data },
   uploadBlob: async (ref, bytes) => {
     const challenge = await signer(creator)(buildUploadChallenge(creator.publicKey(), ref.policyId, PASS));
+    // Doğru dosyadan önce açılıp bekletilen çöp yükleme; sonra tamamlanmaya çalışılacak.
+    const { clientToken } = await (await post("/api/blob", { type: "blob.generate-client-token", payload: { pathname: `b/${ref.policyId}`, clientPayload: challenge, multipart: true } })).json();
+    held = await createMultipartUploader(`b/${ref.policyId}`, { access: "public", token: clientToken, contentType: "application/octet-stream" });
+    heldParts = [await held.uploadPart(1, new Blob([new Uint8Array(10)]))];
     await upload(`b/${ref.policyId}`, new Blob([bytes]), { access: "public", handleUploadUrl: SITE + "/api/blob", clientPayload: challenge, contentType: "application/octet-stream" });
   } });
 ok(`dosya kilitlendi ve Blob'a yüklendi ${fileLock.policyId.slice(0, 12)}…`);
@@ -41,7 +46,8 @@ ok("yazar olmayanın yüklemesi reddedildi");
 // Yazar da doğru dosyanın üstüne yazamaz: teslim ettiği dosyayı sonradan bozamaz.
 const again = await signer(creator)(buildUploadChallenge(creator.publicKey(), fileLock.policyId, PASS));
 await assert.rejects(upload(`b/${fileLock.policyId}`, new Blob([new Uint8Array(10)]), { access: "public", handleUploadUrl: SITE + "/api/blob", clientPayload: again, contentType: "application/octet-stream" }));
-ok("yüklenmiş dosyanın üstüne yazılamadı");
+await assert.rejects(held.complete(heldParts), "bekletilen yükleme doğru dosyanın üstüne yazdı");
+ok("yüklenmiş dosyanın üstüne yazılamadı (yeni ve bekletilmiş yükleme)");
 
 // 2) Sponsorlu açma (canlı /api/relay) + dosyanın bayt bayt aynı gelmesi
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
