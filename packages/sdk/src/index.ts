@@ -1,7 +1,17 @@
 // itarel TS SDK: kilitle, aç, sunucuları bul.
 // Kripto işleri @itarel/crypto (Rust → WASM) içinde; bu katman zincir ve ağ işidir.
 
-import init, { encrypt, headerInfo, keyId as keyIdOf, Session, type InitInput } from "@itarel/crypto";
+import init, {
+  committeeHeader,
+  encrypt,
+  headerInfo,
+  keyId as keyIdOf,
+  sealItem,
+  Session,
+  type Content as WasmContent,
+  type InitInput,
+  type OpenBox,
+} from "@itarel/crypto";
 import {
   Account,
   Address,
@@ -36,13 +46,20 @@ export interface ItarelConfig {
   rpcUrl: string;
   networkPassphrase: string;
   engineId: string;
+  /**
+   * Önceki Engine sürümleri. Sözleşme yükseltilemediği için yeni sürüm yeni adres demektir:
+   * yeni kilitler hep `engineId`'ye yazılır, buradakiler okunmaya ve açılmaya devam eder.
+   */
+  legacyEngineIds?: string[];
   registryId: string;
   /**
-   * Yeni sırların kilitleneceği sunucuların anahtar kimlikleri (hex). Registry'ye herkes
-   * kayıt olabildiği için sabitlenmelidir; verilmezse ilk etkin üç kayıt kullanılır
-   * (yalnızca geliştirme için uygundur).
+   * Güvendiğiniz sunucuların anahtar kimlikleri (hex). Registry'ye herkes kayıt olabilir:
+   * bu liste olmadan kilitleme reddedilir, yoksa içerik yabancı bir sunucuya kilitlenebilir.
+   * Yalnızca okuyan ya da açan istemci için gerekmez.
    */
   committee?: string[];
+  /** Yalnızca yerel geliştirme: komite verilmezse Registry'deki ilk üç etkin sunucuyu kullan. */
+  allowUnpinned?: boolean;
 }
 
 export interface KeyServer {
@@ -94,6 +111,31 @@ export interface BlobRefInfo {
 export type UploadBlob = (ref: BlobRefInfo, data: Uint8Array) => Promise<void>;
 export type FetchBlob = (ref: BlobRefInfo) => Promise<Uint8Array>;
 
+/** Kutudaki bir parça: kilitli baytları ve kilitlenirken verilen bağlam. */
+export interface BoxItem {
+  item: Uint8Array;
+  /** Parçanın sahibi (ör. oy verenin adresi). Kilitlerkenkiyle aynı olmalı. */
+  context: string;
+}
+
+export type OpenedItem =
+  | { ok: true; content: Content }
+  /** Bozuk, başka kutuya ait, başka komiteye kilitli ya da kopyalanmış parça. */
+  | { ok: false; error: string };
+
+/** Açma isteğinin imzalanması ve gönderilmesi. */
+export interface OpenRequest {
+  policyId: string;
+  caller: string;
+  sign: SignTx;
+  submit?: Submit;
+  /**
+   * Verilirse `request` sponsor üzerinden gider ve okuyucu işlem yerine yalnızca
+   * yetki imzalar (cüzdanda ücret görünmez). `sign` ve `submit` bu durumda kullanılmaz.
+   */
+  sponsored?: { sponsor: string; signAuthEntry: SignAuthEntry; submit: SubmitSponsored };
+}
+
 export interface PreparedLock {
   policyId: string;
   salt: Uint8Array;
@@ -116,6 +158,8 @@ export function sealedSize(c: { kind: "text" | "file"; name: string; mime: strin
   return 28 + (c.kind === "text" ? Math.ceil(plain / 64) * 64 : plain);
 }
 const POLICY_DOMAIN = new TextEncoder().encode("itarel/policy/v1");
+/** `allows` koşulundaki başvurunun üst sınırı (sözleşmedeki `MAX_ITEM`). */
+export const MAX_RULE_ITEM = 64;
 /** Simülasyon kaynağı: okuma için hesabın var olması gerekmez. */
 const SIM_SOURCE = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
 
@@ -151,7 +195,11 @@ export class Itarel {
   private engine: Contract;
   private registry: Contract;
   private engineBytes: Uint8Array;
+  /** Politikanın hangi Engine'de olduğu; bulunan kayıt taşınmaz. */
+  private homes = new Map<string, string>();
   private serversCache?: { at: number; list: KeyServer[] };
+  /** Anahtar kimliği açık anahtarın özetidir: doğrulanmış eşleşme hiç değişmez. */
+  private mpkCache = new Map<string, Uint8Array>();
 
   private constructor(readonly cfg: ItarelConfig) {
     this.rpc = new rpc.Server(cfg.rpcUrl, { allowHttp: cfg.rpcUrl.startsWith("http://") });
@@ -214,6 +262,7 @@ export class Itarel {
       const v = await this.simulate(this.registry, "by_key", [bytesVal(unhex(keyId))]);
       const server = toServer(scValToNative(v) as Record<string, unknown>);
       assertKey(server.mpk, keyId);
+      this.mpkCache.set(keyId, server.mpk);
       return server;
     } catch (e) {
       if (e instanceof ItarelError && /Error\(Contract, #1\)/.test(e.message)) return null;
@@ -221,10 +270,22 @@ export class Itarel {
     }
   }
 
-  private dataKey(variant: string, policyId: string): xdr.LedgerKey {
+  /** Güncel Engine ve hâlâ açılabilen eskileri, bakılacak sırayla. */
+  private get engines(): string[] {
+    return [this.cfg.engineId, ...(this.cfg.legacyEngineIds ?? [])];
+  }
+
+  /** Politikanın kayıtlı olduğu Engine; eski sürüm yoksa sorgu yapmadan günceli döndürür. */
+  private async homeOf(policyId: string): Promise<string> {
+    if (this.engines.length === 1) return this.cfg.engineId;
+    if (!this.homes.has(policyId)) await this.getPolicy(policyId);
+    return this.homes.get(policyId) ?? this.cfg.engineId;
+  }
+
+  private dataKey(engineId: string, variant: string, policyId: string): xdr.LedgerKey {
     return xdr.LedgerKey.contractData(
       new xdr.LedgerKeyContractData({
-        contract: new Address(this.cfg.engineId).toScAddress(),
+        contract: new Address(engineId).toScAddress(),
         key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(variant), bytesVal(unhex(policyId))]),
         durability: xdr.ContractDataDurability.persistent,
       }),
@@ -236,27 +297,33 @@ export class Itarel {
    * (simülasyon yok). Kayıt yoksa ya da ömrü dolmuşsa (arşive düşmüşse) null.
    */
   async getPolicy(policyId: string): Promise<PolicyView | null> {
-    const pKey = this.dataKey("Policy", policyId);
-    const res = await this.rpc.getLedgerEntries(pKey, this.dataKey("Opens", policyId));
-    const want = pKey.toXDR("base64");
-    let policy: xdr.ScVal | null = null;
-    let opens = 0;
+    const keys = this.engines.map((engineId) => ({
+      engineId,
+      policy: this.dataKey(engineId, "Policy", policyId),
+      opens: this.dataKey(engineId, "Opens", policyId),
+    }));
+    const res = await this.rpc.getLedgerEntries(...keys.flatMap((k) => [k.policy, k.opens]));
+    const live = new Map<string, xdr.ScVal>();
     for (const e of res.entries) {
       if (e.liveUntilLedgerSeq !== undefined && e.liveUntilLedgerSeq < res.latestLedger) continue;
-      if (e.val.type !== "contractData") continue;
-      const val = e.val.contractData.val;
-      if (e.key.toXDR("base64") === want) policy = val;
-      else opens = Number(scValToNative(val));
+      if (e.val.type === "contractData") live.set(e.key.toXDR("base64"), e.val.contractData.val);
     }
-    return policy ? policyFromScVal(policyId, policy, opens) : null;
+    for (const k of keys) {
+      const policy = live.get(k.policy.toXDR("base64"));
+      if (!policy) continue;
+      const opens = live.get(k.opens.toXDR("base64"));
+      this.homes.set(policyId, k.engineId);
+      return policyFromScVal(policyId, k.engineId, policy, opens ? Number(scValToNative(opens)) : 0);
+    }
+    return null;
   }
 
-  /** Çağıranın sağladığı ilk cümlecik (yazar için 0). Hiçbiri sağlanmıyorsa null. */
+  /** Çağıranın sağladığı ilk cümlecik (kuraldan muaf yazar için 0). Hiçbiri sağlanmıyorsa null. */
   async pickClause(policy: PolicyView, caller: string): Promise<number | null> {
-    if (caller === policy.creator) return 0;
+    if (caller === policy.creator && !policy.strict) return 0;
     for (let i = 0; i < policy.rule.length; i++) {
       // Bir daldaki sözleşme hata verirse o dal "sağlanmadı" sayılır; diğer dallar denenir.
-      const v = await this.simulate(this.engine, "check", [
+      const v = await this.simulate(new Contract(policy.engineId), "check", [
         bytesVal(unhex(policy.id)),
         new Address(caller).toScVal(),
         xdr.ScVal.scvU32(i),
@@ -273,9 +340,10 @@ export class Itarel {
 
   // ---------- kilitleme ----------
 
-  /** Varsayılan komite: etkin sunucuların ilk `n` tanesi, eşik çoğunluk. */
+  /** Sabitlenmiş komite, eşik çoğunluk. Komite sabitlenmemişse reddeder (bkz. `ItarelConfig`). */
   async defaultCommittee(n = 3): Promise<{ servers: KeyServer[]; threshold: number }> {
     const pinned = this.cfg.committee;
+    if (!pinned?.length && !this.cfg.allowUnpinned) throw noCommittee();
     const servers = pinned?.length
       ? await Promise.all(
           pinned.map(async (kid) => {
@@ -317,32 +385,132 @@ export class Itarel {
   }
 
   /** `create` işlemini kurar ve simüle eder; imzalanmaya hazır XDR döndürür. */
-  buildCreateTx(creator: string, p: PreparedLock, rule: Rule, note: string): Promise<string> {
+  buildCreateTx(creator: string, p: PreparedLock, rule: Rule, note: string, strict: boolean): Promise<string> {
     const content: ContentRef =
       p.sealed.length <= MAX_INLINE
         ? { type: "inline", sealed: p.sealed }
         : { type: "blob", sha256: p.sha256, size: p.sealed.length };
+    return this.buildCreate(creator, p.salt, strict, rule, p.header, content, note);
+  }
+
+  private buildCreate(
+    creator: string,
+    salt: Uint8Array,
+    strict: boolean,
+    rule: Rule,
+    header: Uint8Array,
+    content: ContentRef,
+    note: string,
+  ): Promise<string> {
     return this.buildTx(
       creator,
       this.engine.call(
         "create",
         new Address(creator).toScVal(),
-        bytesVal(p.salt),
+        bytesVal(salt),
+        xdr.ScVal.scvBool(strict),
         ruleToScVal(rule),
-        bytesVal(p.header),
+        bytesVal(header),
         contentToScVal(content),
         xdr.ScVal.scvString(note),
       ),
     );
   }
 
-  buildRemoveTx(creator: string, policyId: string): Promise<string> {
-    return this.buildTx(creator, this.engine.call("remove", bytesVal(unhex(policyId))));
+  // ---------- kutu: çok kişinin parçası, tek kural ----------
+
+  /**
+   * İçeriksiz bir politika açar. Herkes `sealItem` ile buna parça kilitleyebilir (oy, teklif);
+   * kural sağlanınca tek `openBox` hepsini açar. Parçaları uygulama saklar.
+   *
+   * Kutu varsayılan olarak yazarını da bağlar: oylamayı açan kişi oyları erken okuyamaz.
+   */
+  async createBox(opts: {
+    creator: string;
+    rule: Rule;
+    strict?: boolean;
+    note?: string;
+    sign: SignTx;
+    submit?: Submit;
+  }): Promise<{ policyId: string; txHash: string }> {
+    await loadWasm();
+    const { servers, threshold } = await this.defaultCommittee();
+    for (const s of servers) assertKey(s.mpk, s.keyId);
+    const header = committeeHeader(concat(servers.map((s) => s.mpk)), threshold);
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const txXdr = await this.buildCreate(
+      opts.creator, salt, opts.strict ?? true, opts.rule, header, { type: "box" }, opts.note ?? "",
+    );
+    const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.creator });
+    const txHash = await (opts.submit ?? this.submitDirect)(signed);
+    return { policyId: hex(this.policyId(opts.creator, salt)), txHash };
+  }
+
+  /**
+   * Kutuya bir parça kilitler. İşlem göndermez; dönen baytları uygulama kendi sözleşmesine ya
+   * da deposuna yazar. `context` parçayı sahibine bağlar: başkasının kilitli oyunu kopyalayan
+   * kişi onu kendi adresiyle sunarsa parça açılmaz.
+   *
+   * Kutunun komitesi zincirden okunur; sabitlenmiş listenizde olmayan bir sunucu ya da
+   * çoğunluktan düşük bir eşik varsa kilitleme reddedilir.
+   */
+  async sealItem(box: string | PolicyView, content: Content, context: string): Promise<Uint8Array> {
+    await loadWasm();
+    const policy = typeof box === "string" ? await this.getPolicy(box) : box;
+    if (!policy) throw new ItarelError("not_found", "Böyle bir kutu yok.");
+    if (policy.removed) throw new ItarelError("removed", "Bu kutu kaldırılmış.");
+    if (policy.content.type !== "box") throw new ItarelError("not_a_box", "Bu politika kutu değil.");
+    const { threshold, keyIds } = committeeIn(policy.header);
+    const pinned = this.cfg.committee;
+    if (!pinned?.length && !this.cfg.allowUnpinned) throw noCommittee();
+    const known = !pinned?.length || keyIds.every((k) => pinned.some((p) => p.toLowerCase() === k));
+    if (!known || threshold < Math.floor(keyIds.length / 2) + 1) {
+      throw new ItarelError("untrusted_committee", "Bu kutu, güvendiğiniz anahtar sunucularına kilitli değil.");
+    }
+    const mpks = await Promise.all(
+      keyIds.map(async (kid) => {
+        const mpk = this.mpkCache.get(kid) ?? (await this.serverByKey(kid))?.mpk;
+        if (!mpk) throw new ItarelError("no_servers", `Kutunun anahtar sunucusu kayıtlı değil: ${kid}`);
+        return mpk;
+      }),
+    );
+    return sealItem(
+      this.cfg.networkPassphrase, engineBytes(policy), unhex(policy.id), concat(mpks), threshold,
+      content.kind === "text" ? 0 : 1, content.name, content.mime, content.data, new TextEncoder().encode(context),
+    );
+  }
+
+  /**
+   * Kutunun kilidini tek istekle açar. Dönen nesne parçaları istenildiği kadar çözer; işi
+   * bitince `close()` çağrılmalıdır.
+   */
+  async openBox(opts: OpenRequest): Promise<UnlockedBox> {
+    const { policy, clause } = await this.openable(opts);
+    if (policy.content.type !== "box") throw new ItarelError("not_a_box", "Bu politika kutu değil.");
+    await loadWasm();
+    const committee = await this.committeeOf(policy);
+    const session = new Session();
+    try {
+      await this.requestGrant(opts, policy, clause, session);
+      const s = await this.collectShares(policy, opts.caller, session, committee);
+      const box = session.unlockBox(
+        this.cfg.networkPassphrase, engineBytes(policy), unhex(policy.id), policy.header, s.indices, s.mpks, s.c1s, s.c2s,
+      );
+      return new UnlockedBox(policy, box);
+    } finally {
+      session.free();
+    }
+  }
+
+  async buildRemoveTx(creator: string, policyId: string): Promise<string> {
+    const home = await this.homeOf(policyId);
+    return this.buildTx(creator, new Contract(home).call("remove", bytesVal(unhex(policyId))), home);
   }
 
   /** Herkes bir politikanın zincirdeki ömrünü en uzun süreye uzatabilir; ücreti çağıran öder. */
-  buildExtendTx(caller: string, policyId: string): Promise<string> {
-    return this.buildTx(caller, this.engine.call("extend", bytesVal(unhex(policyId))));
+  async buildExtendTx(caller: string, policyId: string): Promise<string> {
+    const home = await this.homeOf(policyId);
+    return this.buildTx(caller, new Contract(home).call("extend", bytesVal(unhex(policyId))), home);
   }
 
   /** Klasik bir varlığın Soroban sözleşme adresi. Sözleşme henüz kurulmamış olabilir. */
@@ -365,8 +533,9 @@ export class Itarel {
    */
   async expiries(policyIds: string[]): Promise<Record<string, number>> {
     if (policyIds.length === 0) return {};
-    const keys = policyIds.map((id) => this.dataKey("Policy", id));
-    const byKey = new Map(keys.map((k, i) => [k.toXDR("base64"), policyIds[i]!]));
+    const pairs = policyIds.flatMap((id) => this.engines.map((e) => [this.dataKey(e, "Policy", id), id] as const));
+    const keys = pairs.map(([k]) => k);
+    const byKey = new Map(pairs.map(([k, id]) => [k.toXDR("base64"), id]));
     const res = await this.rpc.getLedgerEntries(...keys);
     const out: Record<string, number> = {};
     for (const e of res.entries) {
@@ -376,17 +545,10 @@ export class Itarel {
     return out;
   }
 
-  buildRequestTx(caller: string, policyId: string, sessionPk: Uint8Array, clause: number): Promise<string> {
-    return this.buildTx(
-      caller,
-      this.engine.call(
-        "request",
-        bytesVal(unhex(policyId)),
-        new Address(caller).toScVal(),
-        bytesVal(sessionPk),
-        xdr.ScVal.scvU32(clause),
-      ),
-    );
+  async buildRequestTx(caller: string, policyId: string, sessionPk: Uint8Array, clause: number): Promise<string> {
+    const home = await this.homeOf(policyId);
+    const call = new Contract(home).call("request", ...requestArgs(policyId, caller, hex(sessionPk), clause));
+    return this.buildTx(caller, call, home);
   }
 
   /**
@@ -401,11 +563,12 @@ export class Itarel {
     sponsor: string,
   ): Promise<{ entry: xdr.SorobanAuthorizationEntry; validUntil: number }> {
     await this.account(caller);
+    const home = await this.homeOf(policyId);
     const tx = new TransactionBuilder(new Account(sponsor, "0"), {
       fee: BASE_FEE,
       networkPassphrase: this.cfg.networkPassphrase,
     })
-      .addOperation(this.engine.call("request", ...requestArgs(policyId, caller, hex(sessionPk), clause)))
+      .addOperation(new Contract(home).call("request", ...requestArgs(policyId, caller, hex(sessionPk), clause)))
       .setTimeout(60)
       .build();
     const sim = await this.rpc.simulateTransaction(tx);
@@ -415,7 +578,7 @@ export class Itarel {
     }
     const entries = sim.result?.auth ?? [];
     if (entries.length !== 1) throw new ItarelError("unsafe_auth", "Beklenmeyen yetki girdisi.");
-    this.checkAuth(entries);
+    this.checkAuth(entries, home);
     // RPC'ye güvenilmez: imzalanacak girdi tam olarak bu `request` çağrısı olmalı. Yoksa
     // kötü niyetli bir RPC aynı sözleşmenin başka bir fonksiyonunu (ör. `remove`) imzalatabilir.
     const root = entries[0]!.rootInvocation.function;
@@ -446,7 +609,7 @@ export class Itarel {
     }
   }
 
-  private async buildTx(source: string, op: xdr.Operation): Promise<string> {
+  private async buildTx(source: string, op: xdr.Operation, engineId = this.cfg.engineId): Promise<string> {
     const account = await this.account(source);
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.cfg.networkPassphrase })
       .addOperation(op)
@@ -460,14 +623,14 @@ export class Itarel {
       throw new ItarelError(contractErrorCode(raw) ?? "simulation", contractErrorMessage(raw));
     }
     const first = prepared.operations[0];
-    this.checkAuth(first?.type === "invokeHostFunction" ? (first.auth ?? []) : []);
+    this.checkAuth(first?.type === "invokeHostFunction" ? (first.auth ?? []) : [], engineId);
     return prepared.toXDR();
   }
 
   /** İmzalanacak yetkiler yalnızca Engine çağrısını kapsamalı (bkz. `assertPlainAuth`). */
-  private checkAuth(entries: readonly xdr.SorobanAuthorizationEntry[]): void {
+  private checkAuth(entries: readonly xdr.SorobanAuthorizationEntry[], engineId: string): void {
     try {
-      assertPlainAuth(entries, this.cfg.engineId);
+      assertPlainAuth(entries, engineId);
     } catch {
       throw new ItarelError(
         "unsafe_auth",
@@ -509,9 +672,7 @@ export class Itarel {
    */
   async committeeOf(policy: PolicyView): Promise<Committee> {
     await loadWasm();
-    const info = headerInfo(policy.header);
-    const n = info.keyIds.length / 32;
-    const keyIds = Array.from({ length: n }, (_, i) => hex(info.keyIds.slice(i * 32, i * 32 + 32)));
+    const { threshold, keyIds } = committeeIn(policy.header);
     const found = await Promise.all(
       keyIds.map((kid) =>
         // Kaydı bozuk görünen sunucu elenir; kalanlar eşiğe yetiyorsa açma sürer.
@@ -524,13 +685,13 @@ export class Itarel {
     const targets = found
       .map((server, index) => ({ index, server }))
       .filter((t): t is { index: number; server: KeyServer } => t.server !== null);
-    if (targets.length < info.threshold) {
+    if (targets.length < threshold) {
       throw new ItarelError("servers_missing", "Bu sırrın anahtar sunucularından yeterlisi kayıtlı değil.");
     }
-    return { targets, threshold: info.threshold };
+    return { targets, threshold };
   }
 
-  /** Grant'ten sonra başlıktaki sunuculardan eşik kadar pay toplar ve çözer. */
+  /** Grant'ten sonra başlıktaki sunuculardan eşik kadar pay toplar ve içeriği çözer. */
   async decryptWithGrant(
     policy: PolicyView,
     caller: string,
@@ -538,8 +699,22 @@ export class Itarel {
     sealed: Uint8Array,
     committee?: Committee,
   ): Promise<Content> {
-    const { targets, threshold } = committee ?? (await this.committeeOf(policy));
-    const info = { threshold };
+    const s = await this.collectShares(policy, caller, session, committee ?? (await this.committeeOf(policy)));
+    return toContent(
+      session.decrypt(
+        this.cfg.networkPassphrase, engineBytes(policy), unhex(policy.id), policy.header, sealed,
+        s.indices, s.mpks, s.c1s, s.c2s,
+      ),
+    );
+  }
+
+  /** Eşik kadar doğrulanmış sunucu payı, WASM'ın beklediği bitişik dizilerle. */
+  private async collectShares(
+    policy: PolicyView,
+    caller: string,
+    session: Session,
+    { targets, threshold }: Committee,
+  ): Promise<{ indices: Uint8Array; mpks: Uint8Array; c1s: Uint8Array; c2s: Uint8Array }> {
     const sessionPk = hex(session.publicKey());
 
     // Tüm sunuculara aynı anda sor; her yanıtı geldiği anda ayrı ayrı doğrula. Bozuk pay
@@ -550,43 +725,37 @@ export class Itarel {
       const valid: Valid[] = [];
       let pending = targets.length;
       for (const t of targets) {
-        this.askServer(t.server, policy.id, caller, sessionPk)
+        this.askServer(t.server, policy, caller, sessionPk)
           .then((r) => {
             const c1 = unhex(r.c1);
             const c2 = unhex(r.c2);
             const good = session.checkShare(
-              this.cfg.networkPassphrase, this.engineBytes, policyBytes, t.server.mpk, c1, c2,
+              this.cfg.networkPassphrase, engineBytes(policy), policyBytes, t.server.mpk, c1, c2,
             );
-            if (good && valid.length < info.threshold) valid.push({ ...t, c1, c2 });
+            if (good && valid.length < threshold) valid.push({ ...t, c1, c2 });
           })
           .catch(() => undefined)
           .finally(() => {
             pending--;
-            if (valid.length >= info.threshold || pending === 0) resolve(valid);
+            if (valid.length >= threshold || pending === 0) resolve(valid);
           });
       }
     });
-    if (ok.length < info.threshold) {
-      throw new ItarelError("not_enough_shares", `Yeterli anahtar sunucusu yanıt vermedi (${ok.length}/${info.threshold}).`);
+    if (ok.length < threshold) {
+      throw new ItarelError("not_enough_shares", `Yeterli anahtar sunucusu yanıt vermedi (${ok.length}/${threshold}).`);
     }
-    const c = session.decrypt(
-      this.cfg.networkPassphrase,
-      this.engineBytes,
-      policyBytes,
-      policy.header,
-      sealed,
-      Uint8Array.from(ok.map((r) => r.index)),
-      concat(ok.map((r) => r.server.mpk)),
-      concat(ok.map((r) => r.c1)),
-      concat(ok.map((r) => r.c2)),
-    );
-    return { kind: c.kind === 0 ? "text" : "file", name: c.name, mime: c.mime, data: c.data };
+    return {
+      indices: Uint8Array.from(ok.map((r) => r.index)),
+      mpks: concat(ok.map((r) => r.server.mpk)),
+      c1s: concat(ok.map((r) => r.c1)),
+      c2s: concat(ok.map((r) => r.c2)),
+    };
   }
 
   /** Grant RPC'lere birkaç saniyede yayılır; `no_grant` için kısa süre yeniden dener. */
   private async askServer(
     s: KeyServer,
-    policyId: string,
+    policy: PolicyView,
     caller: string,
     sessionPk: string,
   ): Promise<{ c1: string; c2: string }> {
@@ -599,7 +768,7 @@ export class Itarel {
         headers: { "content-type": "application/json" },
         // Oturum anahtarı da gider: sunucunun RPC'si gerideyse önceki açılışın Grant'ini
         // görür; o zaman "henüz yok" der ve burada yeniden denenir.
-        body: JSON.stringify({ engine: this.cfg.engineId, policy: policyId, caller, session_pk: sessionPk }),
+        body: JSON.stringify({ engine: policy.engineId, policy: policy.id, caller, session_pk: sessionPk }),
         // Yanıt vermeyen tek sunucu açmayı sonsuza dek bekletmesin.
         signal: AbortSignal.timeout(15_000),
       }).catch(() => null);
@@ -622,6 +791,7 @@ export class Itarel {
 
   async sealedContent(policy: PolicyView, fetchBlob?: FetchBlob): Promise<Uint8Array> {
     if (policy.content.type === "inline") return policy.content.sealed;
+    if (policy.content.type === "box") throw new ItarelError("is_a_box", "Bu bir kutu; openBox ile açılır.");
     if (!fetchBlob) throw new ItarelError("blob", "Zincir dışı içerik için fetchBlob gerekli.");
     const want = hex(policy.content.sha256);
     const blob = await fetchBlob({ policyId: policy.id, sha256: want, size: policy.content.size });
@@ -635,44 +805,33 @@ export class Itarel {
    * Tam açma akışı: kural seçimi → oturum → request işlemi (imza + gönderim) → paylar → çözme.
    * `fetchBlob`, içerik zincir dışındaysa blob'u getirir; özet burada denetlenir.
    */
-  async open(opts: {
-    policyId: string;
-    caller: string;
-    sign: SignTx;
-    submit?: Submit;
-    /**
-     * Verilirse `request` sponsor üzerinden gider ve okuyucu işlem yerine yalnızca
-     * yetki imzalar (cüzdanda ücret görünmez). `sign` ve `submit` bu durumda kullanılmaz.
-     */
-    sponsored?: { sponsor: string; signAuthEntry: SignAuthEntry; submit: SubmitSponsored };
-    fetchBlob?: FetchBlob;
-  }): Promise<{ content: Content; policy: PolicyView }> {
-    const policy = await this.getPolicy(opts.policyId);
-    if (!policy) throw new ItarelError("not_found", "Böyle bir sır yok.");
-    if (policy.removed) throw new ItarelError("removed", "Bu sır oluşturan tarafından kaldırıldı.");
-    const clause = await this.pickClause(policy, opts.caller);
-    if (clause === null) throw new ItarelError("not_allowed", "Bu cüzdan kilidi açma şartını sağlamıyor.");
-
+  async open(opts: OpenRequest & { fetchBlob?: FetchBlob }): Promise<{ content: Content; policy: PolicyView }> {
+    const { policy, clause } = await this.openable(opts);
     const sealed = await this.sealedContent(policy, opts.fetchBlob);
     await loadWasm();
     const committee = await this.committeeOf(policy);
     const session = new Session();
     try {
-      return { content: await this.requestAndDecrypt(opts, policy, clause, session, sealed, committee), policy };
+      await this.requestGrant(opts, policy, clause, session);
+      return { content: await this.decryptWithGrant(policy, opts.caller, session, sealed, committee), policy };
     } finally {
       // Oturum gizli anahtarı WASM belleğinde çöp toplayıcıyı beklemesin.
       session.free();
     }
   }
 
-  private async requestAndDecrypt(
-    opts: Parameters<Itarel["open"]>[0],
-    policy: PolicyView,
-    clause: number,
-    session: Session,
-    sealed: Uint8Array,
-    committee: Committee,
-  ): Promise<Content> {
+  /** Politikayı okur ve çağıranın sağladığı yolu bulur; açılamayacaksa imza istemeden durur. */
+  private async openable(opts: OpenRequest): Promise<{ policy: PolicyView; clause: number }> {
+    const policy = await this.getPolicy(opts.policyId);
+    if (!policy) throw new ItarelError("not_found", "Böyle bir sır yok.");
+    if (policy.removed) throw new ItarelError("removed", "Bu sır oluşturan tarafından kaldırıldı.");
+    const clause = await this.pickClause(policy, opts.caller);
+    if (clause === null) throw new ItarelError("not_allowed", "Bu cüzdan kilidi açma şartını sağlamıyor.");
+    return { policy, clause };
+  }
+
+  /** `request` işlemini imzalatıp gönderir; dönünce Grant zincirdedir. */
+  private async requestGrant(opts: OpenRequest, policy: PolicyView, clause: number, session: Session): Promise<void> {
     const who = { networkPassphrase: this.cfg.networkPassphrase, address: opts.caller };
     if (opts.sponsored) {
       const { sponsor, signAuthEntry, submit } = opts.sponsored;
@@ -696,7 +855,6 @@ export class Itarel {
       const signed = await opts.sign(txXdr, who);
       await (opts.submit ?? this.submitDirect)(signed);
     }
-    return this.decryptWithGrant(policy, opts.caller, session, sealed, committee);
   }
 
   /**
@@ -707,6 +865,12 @@ export class Itarel {
     creator: string;
     content: Content;
     rule: Rule;
+    /**
+     * `true`: kural sizi de bağlar; erken açamaz, geri çekemezsiniz (teslim dosyası, kanıt).
+     * `false`: siz her zaman açabilir ve kaldırabilirsiniz (paylaşılan link). Geri alınamaz
+     * bir güvenlik seçimi olduğu için varsayılanı yoktur.
+     */
+    strict: boolean;
     note?: string;
     sign: SignTx;
     submit?: Submit;
@@ -722,7 +886,7 @@ export class Itarel {
     const isBlob = p.sealed.length > MAX_INLINE;
     if (isBlob && !opts.uploadBlob) throw new ItarelError("blob", "Büyük içerik için uploadBlob gerekli.");
     const ref = { policyId: p.policyId, sha256: hex(p.sha256), size: p.sealed.length };
-    const txXdr = await this.buildCreateTx(opts.creator, p, opts.rule, opts.note ?? "");
+    const txXdr = await this.buildCreateTx(opts.creator, p, opts.rule, opts.note ?? "", opts.strict);
     if (isBlob) await opts.authorizeUpload?.(ref);
     const signed = await opts.sign(txXdr, { networkPassphrase: this.cfg.networkPassphrase, address: opts.creator });
     const txHash = await (opts.submit ?? this.submitDirect)(signed);
@@ -735,7 +899,7 @@ export class Itarel {
    * mantık; yalnızca "neden açamıyorum" açıklaması içindir, yetkiyi sözleşme verir.
    * Dış çağrı hata verirse koşul sağlanmamış sayılır (sözleşme de öyle sayar).
    */
-  async explainRule(rule: Rule, caller: string): Promise<CondStatus[][]> {
+  async explainRule(rule: Rule, caller: string, policyId: string): Promise<CondStatus[][]> {
     const who = new Address(caller).toScVal();
     const call = async (contract: string, method: string, args: xdr.ScVal[]) =>
       scValToNative(await this.simulate(new Contract(contract), method, args)) as unknown;
@@ -761,6 +925,10 @@ export class Itarel {
           const r = await call(cond.contract, "has_role", [who, xdr.ScVal.scvSymbol(cond.role)]).catch(() => null);
           // Sözleşme `Option<u32>` bekler; başka türde yanıt (ör. bool) sağlanmış sayılmaz.
           return { cond, met: typeof r === "number" };
+        }
+        case "allows": {
+          const args = [who, bytesVal(unhex(policyId)), bytesVal(cond.item)];
+          return { cond, met: (await call(cond.contract, "can_open", args).catch(() => false)) === true };
         }
       }
     };
@@ -806,6 +974,55 @@ export class Itarel {
     }
   }
 }
+
+/** Kilidi açılmış kutu. Çözme cihazda yapılır; parçalar hiçbir sunucuya gitmez. */
+export class UnlockedBox {
+  /** @internal `Itarel.openBox` kurar. */
+  constructor(
+    readonly policy: PolicyView,
+    private box: OpenBox,
+  ) {}
+
+  /** Tek bir parçayı çözer. Kötü parça yalnızca kendisi açılmaz, diğerlerini etkilemez. */
+  openItem({ item, context }: BoxItem): OpenedItem {
+    try {
+      return { ok: true, content: toContent(this.box.openItem(item, new TextEncoder().encode(context))) };
+    } catch (e) {
+      return { ok: false, error: String((e as Error).message ?? e) };
+    }
+  }
+
+  /** Anahtarı WASM belleğinden siler; sonra çağrılan `openItem` hata döndürür. */
+  close(): void {
+    this.box.free();
+  }
+}
+
+/** Şifrelemenin bağlandığı Engine adresi: politikanın kayıtlı olduğu sözleşme. */
+const engineBytes = (p: PolicyView) => Uint8Array.from(StrKey.decodeContract(p.engineId));
+
+/** WASM içeriğini düz nesneye çevirir ve WASM belleğini hemen bırakır. */
+function toContent(c: WasmContent): Content {
+  try {
+    return { kind: c.kind === 0 ? "text" : "file", name: c.name, mime: c.mime, data: c.data };
+  } finally {
+    c.free();
+  }
+}
+
+/** Başlıktaki komite: içerikli politika da kutu da olabilir. */
+function committeeIn(header: Uint8Array): { threshold: number; keyIds: string[] } {
+  const info = headerInfo(header);
+  const { threshold, keyIds } = info;
+  info.free();
+  return {
+    threshold,
+    keyIds: Array.from({ length: keyIds.length / 32 }, (_, i) => hex(keyIds.slice(i * 32, i * 32 + 32))),
+  };
+}
+
+const noCommittee = () =>
+  new ItarelError("no_committee", "Güvendiğiniz anahtar sunucularını `committee` ile belirtin.");
 
 export interface CondStatus {
   cond: Cond;
@@ -856,6 +1073,7 @@ const ENGINE_ERRORS: Record<string, string> = {
   "6": "Bu kimlik zaten kullanılmış.",
   "7": "Geçersiz kural seçimi.",
   "8": "İçerik geçersiz.",
+  "9": "Bu kilit bağlayıcı: oluşturan da geri çekemez.",
 };
 
 /** Engine hata numarasını `contract_<n>` koduna çevirir (arayüz buna göre mesaj seçer). */

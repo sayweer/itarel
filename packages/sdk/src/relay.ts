@@ -19,7 +19,8 @@ import {
 import { Buffer } from "buffer";
 
 export interface RelayPolicy {
-  engineId: string;
+  /** Ücreti ödenecek Engine sözleşmeleri: güncel olan ve açılmaya devam eden eskiler. */
+  engineIds: readonly string[];
   networkPassphrase: string;
   /** İç işlemin toplam ücret tavanı (stroop). */
   maxFee: number;
@@ -105,9 +106,8 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   const fn = op.func;
   if (fn.type !== "hostFunctionTypeInvokeContract") throw new RelayRejected("not_contract_call");
   const call = fn.invokeContract;
-  if (Address.fromScAddress(call.contractAddress).toString() !== p.engineId) {
-    throw new RelayRejected("wrong_contract");
-  }
+  const engineId = Address.fromScAddress(call.contractAddress).toString();
+  if (!p.engineIds.includes(engineId)) throw new RelayRejected("wrong_contract");
   if (call.functionName.toString() !== "request") throw new RelayRejected("wrong_function");
   const caller = call.args[1];
   if (!caller || caller.type !== "scvAddress") throw new RelayRejected("bad_args");
@@ -120,7 +120,7 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   const source = Keypair.fromPublicKey(tx.source);
   const digest = tx.hash();
   if (!tx.signatures.some((sg) => source.verify(digest, sg.signature))) throw new RelayRejected("bad_signature");
-  assertPlainAuth(op.auth ?? [], p.engineId);
+  assertPlainAuth(op.auth ?? [], engineId);
   return tx;
 }
 
@@ -214,10 +214,14 @@ export async function buildSponsoredRequest(
   }
   const root = entry.rootInvocation;
   const fn = root.function;
+  const engineId =
+    fn.type === "sorobanAuthorizedFunctionTypeContractFn"
+      ? Address.fromScAddress(fn.contractFn.contractAddress).toString()
+      : "";
   if (
     fn.type !== "sorobanAuthorizedFunctionTypeContractFn" ||
     root.subInvocations.length !== 0 ||
-    Address.fromScAddress(fn.contractFn.contractAddress).toString() !== p.engineId ||
+    !p.engineIds.includes(engineId) ||
     fn.contractFn.functionName.toString() !== "request" ||
     fn.contractFn.args.length !== args.length ||
     fn.contractFn.args.some((a, i) => a.toXDR("base64") !== args[i]!.toXDR("base64"))
@@ -235,7 +239,7 @@ export async function buildSponsoredRequest(
   const account = await server.getAccount(sponsorKey.publicKey());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: p.networkPassphrase })
     .addOperation(
-      Operation.invokeContractFunction({ contract: p.engineId, function: "request", args, auth: [entry] }),
+      Operation.invokeContractFunction({ contract: engineId, function: "request", args, auth: [entry] }),
     )
     .setTimeout(60)
     .build();

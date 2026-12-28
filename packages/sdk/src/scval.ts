@@ -11,18 +11,29 @@ export type Cond =
   | { type: "balance"; token: string; min: bigint }
   | { type: "authorized"; token: string }
   | { type: "role"; contract: string; role: string }
-  | { type: "anyOf"; addresses: string[] };
+  | { type: "anyOf"; addresses: string[] }
+  /**
+   * Kararı uygulamanın sözleşmesi verir: `can_open(caller, policy, item) -> bool`.
+   * `item` (en çok 64 bayt) neyin sorulduğunu söyler: iş numarası, emanet adresi…
+   */
+  | { type: "allows"; contract: string; item: Uint8Array };
 
 /** DNF: cümleciklerin VEYA'sı; her cümlecik koşulların VE'si. */
 export type Rule = Cond[][];
 
 export type ContentRef =
   | { type: "inline"; sealed: Uint8Array }
-  | { type: "blob"; sha256: Uint8Array; size: number };
+  | { type: "blob"; sha256: Uint8Array; size: number }
+  /** İçeriksiz politika: parçalar başka yerde durur, hepsi bu kurala kilitlidir. */
+  | { type: "box" };
 
 export interface PolicyView {
   id: string;
+  /** Politikanın kayıtlı olduğu Engine sözleşmesi; açma ve kaldırma buraya gider. */
+  engineId: string;
   creator: string;
+  /** Kural yazarı da bağlar: erken açamaz, kaldıramaz. Eski (v2) politikalarda hep `false`. */
+  strict: boolean;
   rule: Rule;
   header: Uint8Array;
   content: ContentRef;
@@ -52,6 +63,8 @@ export function condToScVal(c: Cond): xdr.ScVal {
       return variant("Role", addr(c.contract), sym(c.role));
     case "anyOf":
       return variant("AnyOf", xdr.ScVal.scvVec(c.addresses.map(addr)));
+    case "allows":
+      return variant("Allows", addr(c.contract), xdr.ScVal.scvBytes(Buffer.from(c.item)));
   }
 }
 
@@ -60,6 +73,7 @@ export function ruleToScVal(rule: Rule): xdr.ScVal {
 }
 
 export function contentToScVal(c: ContentRef): xdr.ScVal {
+  if (c.type === "box") return variant("Box");
   if (c.type === "inline") return variant("Inline", xdr.ScVal.scvBytes(Buffer.from(c.sealed)));
   return variant(
     "Blob",
@@ -87,16 +101,35 @@ function condFromNative(v: NativeVariant): Cond {
       return { type: "role", contract: String(a), role: String(b) };
     case "AnyOf":
       return { type: "anyOf", addresses: (a as string[]).map(String) };
+    case "Allows":
+      return { type: "allows", contract: String(a), item: bytes(b) };
     default:
       throw new Error(`bilinmeyen koşul: ${name}`);
   }
 }
 
+function contentFromNative([kind, value]: NativeVariant): ContentRef {
+  switch (kind) {
+    case "Inline":
+      return { type: "inline", sealed: bytes(value) };
+    case "Blob": {
+      const { sha256, size } = value as { sha256: Buffer; size: bigint };
+      return { type: "blob", sha256: bytes(sha256), size: Number(size) };
+    }
+    case "Box":
+      return { type: "box" };
+    default:
+      throw new Error(`bilinmeyen içerik: ${kind}`);
+  }
+}
+
 const bytes = (b: unknown) => Uint8Array.from(b as Uint8Array);
 
-export function policyFromScVal(id: string, v: xdr.ScVal, opens: number): PolicyView {
+/** Engine v2 ve v3 kayıtlarını okur (v2'de `strict` alanı yoktur). */
+export function policyFromScVal(id: string, engineId: string, v: xdr.ScVal, opens: number): PolicyView {
   const n = scValToNative(v) as {
     creator: string;
+    strict?: boolean;
     rule: NativeVariant[][];
     header: Buffer;
     content: NativeVariant;
@@ -104,21 +137,14 @@ export function policyFromScVal(id: string, v: xdr.ScVal, opens: number): Policy
     created_at: bigint;
     removed: boolean;
   };
-  const [ckind, cval] = n.content;
-  const content: ContentRef =
-    ckind === "Inline"
-      ? { type: "inline", sealed: bytes(cval) }
-      : {
-          type: "blob",
-          sha256: bytes((cval as { sha256: Buffer }).sha256),
-          size: Number((cval as { size: bigint }).size),
-        };
   return {
     id,
+    engineId,
     creator: n.creator,
+    strict: n.strict ?? false,
     rule: n.rule.map((clause) => clause.map(condFromNative)),
     header: bytes(n.header),
-    content,
+    content: contentFromNative(n.content),
     // UTF-8 olmayan not Buffer olarak gelir; metne çevrilmezse sayfa oluşturulamaz.
     note: typeof n.note === "string" ? n.note : new TextDecoder().decode(n.note as Uint8Array),
     createdAt: Number(n.created_at),

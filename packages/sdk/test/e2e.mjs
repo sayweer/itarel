@@ -98,7 +98,7 @@ await assert.rejects(
 ok("değiştirilmiş blob reddedildi");
 
 // 3. Sponsorlu açma: ücreti sponsor öder, okuyucunun bakiyesi değişmez.
-const relay = { engineId: env("ENGINE"), networkPassphrase: PASS, maxFee: 5_000_000 };
+const relay = { engineIds: [env("ENGINE")], networkPassphrase: PASS, maxFee: 5_000_000 };
 const sponsorKey = Keypair.fromSecret(env("CREATOR_SECRET"));
 const relaySubmit = async (signed) => {
   const inner = validateRequestTx(signed, relay);
@@ -122,7 +122,7 @@ assert.throws(() => validateRequestTx(removeSigned, relay), /wrong_function/);
 const s2 = new Session();
 const reqXdr = await it.buildRequestTx(reader.address, locked.policyId, s2.publicKey(), 0);
 assert.throws(() => validateRequestTx(reqXdr, relay), /unsigned/);
-assert.throws(() => validateRequestTx(reqXdr, { ...relay, engineId: env("REGISTRY") }), RelayRejected);
+assert.throws(() => validateRequestTx(reqXdr, { ...relay, engineIds: [env("REGISTRY")] }), RelayRejected);
 ok("sponsor yanlış işlemleri reddetti (remove, imzasız, başka sözleşme)");
 
 // 4. Hiç XLM'i olmayan yeni cüzdan: sponsor hesabı 0 XLM ile açar, okuyucu ücretsiz açar.
