@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Testnet demosu: 3 anahtar sunucusunu ayrı Vercel projeleri olarak kurar ya da günceller.
-#   scripts/deploy-keyservers.sh <engine-id>
+#   scripts/deploy-keyservers.sh <engine-id>[,<eski engine-id>…]
 #
 # - Ana anahtarlar .dev/ks-k{1,2,3}.json içindedir (gitignore'lu; yedek budur). Yoksa üretilir.
 #   Her biri yalnızca kendi projesinin şifreli ortam değişkenine (ITAREL_MSK) yazılır.

@@ -11,7 +11,7 @@ import {
   vetBySimulation,
   type SponsoredRequest,
 } from "@itarel/sdk";
-import { itarelConfig } from "@/lib/config";
+import { engineIds, itarelConfig } from "@/lib/config";
 import { clientIp, envInt, jsonBody, limiter, sharedLimiter } from "@/lib/limit";
 import { reader } from "@/lib/server";
 
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
   const body = await jsonBody<{ xdr?: unknown } & Partial<SponsoredRequest>>(request);
   if (!body) return json({ error: "bad_request" }, 400);
   const policy = {
-    engineId: itarelConfig.engineId,
+    engineIds,
     networkPassphrase: itarelConfig.networkPassphrase,
     maxFee,
   };

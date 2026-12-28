@@ -63,13 +63,14 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
 
   const tokens = await tokenMeta(policy);
   const audience = ruleAudience(policy.rule, tokens);
-  // Başlık: "ITR1" ‖ eşik ‖ sunucu sayısı ‖ …
+  // Başlık: "ITR2" ya da "ITC1" ‖ eşik ‖ sunucu sayısı ‖ …
   const threshold = policy.header[4] ?? 0;
   const servers = policy.header[5] ?? 0;
-  const kind =
-    policy.content.type === "blob"
-      ? t.kindFile(formatBytes(policy.content.size, lang))
-      : t.kindText;
+  const kind = {
+    inline: () => t.kindText,
+    blob: () => t.kindFile(formatBytes(policy.content.type === "blob" ? policy.content.size : 0, lang)),
+    box: () => t.kindBox,
+  }[policy.content.type]();
 
   return (
     <Shell lang={lang}>
@@ -126,8 +127,21 @@ async function LinkPage({ params }: { params: Promise<{ id: string }> }) {
                 </div>
               ))}
             </div>
+            {policy.strict && (
+              <p className="mt-4 flex items-center gap-2.5 font-semibold">
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-seal" />
+                {t.strictNote}
+              </p>
+            )}
             <div className="mt-7">
+              {policy.content.type === "box" ? (
+                <div className="rounded-[16px] border border-rule bg-field px-5 py-4">
+                  <p className="font-bold">{t.boxTitle}</p>
+                  <p className="mt-1 text-ink-2">{t.boxBody}</p>
+                </div>
+              ) : (
               <OpenPanel lang={lang} policyId={policy.id} creator={policy.creator} token={audience !== null && audience !== "wallets" ? audience.holders : null} />
+              )}
             </div>
           </div>
         </div>

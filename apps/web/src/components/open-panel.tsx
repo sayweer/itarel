@@ -226,7 +226,7 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
       const policy = await c.getPolicy(policyId);
       if (!policy) return void (alive && setFailed(true));
       const [rule, metas] = await Promise.all([
-        c.explainRule(mergeLists(policy.rule), caller),
+        c.explainRule(mergeLists(policy.rule), caller, policyId),
         Promise.all(tokensInRule(policy.rule).map(async (tok) => [tok, await c.tokenInfo(tok).catch(() => null)] as const)),
       ]);
       const tokens: TokenMeta = {};
@@ -256,6 +256,8 @@ function RuleStatus({ lang, policyId, caller }: { lang: Lang; policyId: string; 
         return t.whyEarly;
       case "timeBefore":
         return t.whyLate;
+      case "allows":
+        return t.whyApp;
       default:
         return null;
     }

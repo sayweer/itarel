@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Testnet demosu: Engine ve Registry'yi yeniden dağıtır ve üç anahtar sunucusunu yeni
 # Registry'ye kaydeder. Sözleşmeler yükseltilemez; her sözleşme değişikliği yeni adres
-# demektir ve ESKİ ENGINE'DEKİ LİNKLER AÇILAMAZ OLUR (kimlik Engine adresine bağlıdır).
+# demektir. Eski linklerin açılmaya devam etmesi için sunucular eski Engine'e de hizmet
+# etmeli ve web'de NEXT_PUBLIC_LEGACY_ENGINE_IDS eski adresi taşımalı (kimlik Engine
+# adresine bağlıdır; sunucu anahtarları değişmediği için eski içerik açılır).
 #
 #   scripts/deploy-contracts.sh
 #
 # - Sunucu anahtarları değişmez: .dev/ks-k{1,2,3}.json okunur, sahip olma kanıtı yerelde
 #   üretilir. Ana anahtar hiçbir yere gönderilmez ve ekrana yazılmaz.
-# - Sonra sırayla: scripts/deploy-keyservers.sh <yeni engine> (sunucular yalnızca
-#   tanıdıkları Engine için anahtar verir), web ortam değişkenleri, scripts/keepalive.sh.
+# - Sonra sırayla: scripts/deploy-keyservers.sh <yeni engine>,<eski engine> (sunucular
+#   yalnızca tanıdıkları Engine için anahtar verir), web ortam değişkenleri,
+#   scripts/keepalive.sh.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DEV="$ROOT/.dev"; KS="$ROOT/target/release/itarel-keyserver"

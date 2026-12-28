@@ -7,7 +7,8 @@ import { mergeLists, parseAmount } from "./format.ts";
 import type { Lang } from "./i18n";
 import type { TokenChoice } from "./tokens";
 
-export type CondType = Cond["type"];
+/** Formda kurulabilen koşullar. `allows` bir uygulamanın kontratını gerektirir; SDK ile kurulur. */
+export type CondType = Exclude<Cond["type"], "allows">;
 export interface Draft {
   id: number;
   type: CondType;
@@ -138,9 +139,14 @@ function plainAmount(raw: bigint, decimals: number, lang: Lang): string {
   return `${whole}${lang === "tr" ? "," : "."}${frac}`;
 }
 
-/** Zincirdeki bir kuralı yeniden kullanmak için taslağa çevirir. Geçmişte kalan bitiş tarihleri atılır. */
+/**
+ * Zincirdeki bir kuralı yeniden kullanmak için taslağa çevirir. Geçmişte kalan bitiş tarihleri
+ * atılır. Formda kurulamayan bir koşul taşıyan yol bütünüyle atılır: yalnızca o koşulu
+ * düşürmek yolu herkese açardı.
+ */
 export function fromRule(rule: Rule, assets: Record<string, TokenChoice>, lang: Lang, now = Date.now()): Draft[][] {
   return mergeLists(rule)
+    .filter((clause) => clause.every((c) => c.type !== "allows"))
     .map((clause) =>
       clause.flatMap((c): Draft[] => {
         switch (c.type) {

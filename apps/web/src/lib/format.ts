@@ -70,6 +70,17 @@ export function parseAmount(s: string, decimals: number, lang: Lang): bigint | n
   return BigInt(w!) * 10n ** BigInt(decimals) + BigInt(f.padEnd(decimals, "0") || "0");
 }
 
+/**
+ * `allows` koşulundaki başvurunun okunur hâli: adres kısaltılır, köprünün eklediği aşama
+ * sırası yazılır. Okunamayan baytlar gösterilmez.
+ */
+export function itemLabel(item: Uint8Array): string {
+  const s = new TextDecoder().decode(item.length === 60 ? item.slice(0, 56) : item);
+  if (!/^[\x21-\x7e]+$/.test(s)) return "";
+  const name = /^C[A-Z2-7]{55}$/.test(s) ? shortAddr(s) : s;
+  return item.length === 60 ? `${name} #${new DataView(item.buffer, item.byteOffset).getUint32(56) + 1}` : name;
+}
+
 export function describeCond(c: Cond, lang: Lang, tokens: TokenMeta): string {
   const tr = lang === "tr";
   switch (c.type) {
@@ -95,6 +106,13 @@ export function describeCond(c: Cond, lang: Lang, tokens: TokenMeta): string {
       return tr
         ? `${shortAddr(c.contract)} sözleşmesinde “${c.role}” rolü olan`
         : `have the “${c.role}” role in ${shortAddr(c.contract)}`;
+    case "allows": {
+      const about = itemLabel(c.item);
+      const app = shortAddr(c.contract);
+      return tr
+        ? `${app} uygulamasının${about ? ` ${about} için` : ""} izin verdiği`
+        : `are allowed by the ${app} app${about ? ` for ${about}` : ""}`;
+    }
     case "timeAfter":
       return tr ? `${formatDate(c.at, lang)} sonrasında açan` : `open after ${formatDate(c.at, lang)}`;
     case "timeBefore":

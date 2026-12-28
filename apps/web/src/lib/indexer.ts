@@ -1,7 +1,7 @@
 import "server-only";
 import type { PolicyView } from "@itarel/sdk";
 import { scValToNative, type rpc } from "@stellar/stellar-sdk";
-import { itarelConfig } from "./config";
+import { engineIds } from "./config";
 import { reader } from "./server";
 import { store } from "./store";
 
@@ -79,10 +79,10 @@ const DAY_TTL_S = 90 * 86_400;
  * en fazla SYNC_EVERY_S saniyede bir çalışır; o arada gelen istekler mevcut dizini okur.
  */
 export async function syncEvents(): Promise<void> {
-  if (!store || !itarelConfig.engineId) return;
+  if (!store || !engineIds.length) return;
   if ((await store.set(K.lock, 1, { nx: true, ex: SYNC_EVERY_S })) !== "OK") return;
   const server = reader().rpc;
-  const filters = [{ type: "contract" as const, contractIds: [itarelConfig.engineId] }];
+  const filters = [{ type: "contract" as const, contractIds: engineIds }];
   const started = Date.now();
   let cursor = await store.get<string>(K.cursor);
 
@@ -127,7 +127,7 @@ export async function syncEvents(): Promise<void> {
         cmds.push(["HINCRBY", K.total, "created", 1]);
       } else if (e.kind === "opened") {
         const creator = creators.get(e.id);
-        // Yazar her zaman açabilir; kendi açışı ne sayılır ne bildirilir.
+        // Yazarın kendi açışı ne sayılır ne bildirilir (bağlayıcı kilitte o da olay üretir).
         if (!creator || creator === e.who) continue;
         days.add(d);
         cmds.push(["ZADD", K.openers(e.id), e.at, e.who]);
@@ -159,7 +159,7 @@ export async function syncEvents(): Promise<void> {
 /** İmleç yoksa: RPC'nin tuttuğu en eski ledger'dan (biraz içeriden) başla, başlangıcı yaz. */
 async function fromOldest(server: rpc.Server): Promise<rpc.Api.GetEventsResponse> {
   const h = await server.getHealth();
-  const filters = [{ type: "contract" as const, contractIds: [itarelConfig.engineId] }];
+  const filters = [{ type: "contract" as const, contractIds: engineIds }];
   const res = await server.getEvents({ filters, startLedger: h.oldestLedger + 60, limit: PAGE });
   // RPC bu alanı döndürür ama SDK tipinde yok.
   const oldestAt = Number((h as { oldestLedgerCloseTime?: string }).oldestLedgerCloseTime) * 1000;

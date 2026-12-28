@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Asset, Keypair, StrKey } from "@stellar/stellar-sdk";
 import { audienceDraft, audienceOf, draft, fromRule, localInput, toRule } from "../src/lib/draft.ts";
-import { mergeLists, ruleSummary } from "../src/lib/format.ts";
+import { itemLabel, mergeLists, ruleSummary } from "../src/lib/format.ts";
 
 const issuer = Keypair.random().publicKey();
 const contract = new Asset("FERN", issuer).contractId("Test SDF Network ; September 2015");
@@ -110,4 +110,25 @@ test("koşulları farklı yollar birleştirilmez", () => {
   const min = (n) => ({ type: "balance", token: contract, min: n });
   assert.equal(mergeLists([[a, min(1n)], [b, min(2n)]]).length, 2);
   assert.equal(mergeLists([[a, min(1n)], [b, min(1n)]]).length, 1);
+});
+
+// Yalnızca o koşulu düşürmek yolu herkese açardı.
+test("uygulama kontratına soran yol yeniden kullanılırken bütünüyle atılır", () => {
+  const allows = { type: "allows", contract, item: new TextEncoder().encode("job-42") };
+  const later = { type: "timeAfter", at: NOW / 1000 };
+  assert.deepEqual(fromRule([[later, allows]], {}, "en", NOW), []);
+  const kept = fromRule([[later, allows], [later]], {}, "en", NOW);
+  assert.deepEqual(kept.map((c) => c.map((d) => d.type)), [["timeAfter"]]);
+  assert.match(ruleSummary([[allows]], "en", {}), /are allowed by the .+ app for job-42$/);
+});
+
+test("başvuru okunur yazılır: adres kısalır, aşama birden sayılır, okunamayan gösterilmez", () => {
+  const staged = new Uint8Array(60);
+  staged.set(new TextEncoder().encode(contract));
+  staged[59] = 1;
+  const short = `${contract.slice(0, 4)}…${contract.slice(-4)}`;
+  assert.equal(itemLabel(new TextEncoder().encode(contract)), short);
+  assert.equal(itemLabel(staged), `${short} #2`);
+  assert.equal(itemLabel(new Uint8Array([0, 1, 2])), "");
+  assert.equal(itemLabel(new Uint8Array()), "");
 });

@@ -193,6 +193,8 @@ export function CreateForm({ lang }: { lang: Lang }) {
         creator: who,
         content: { kind, name, mime, data },
         rule,
+        // Paylaşılan link: oluşturan her zaman açabilmeli ve kaldırabilmeli.
+        strict: false,
         note: note.trim(),
         sign: async (xdr, opts) => {
           setPhase("sign");
