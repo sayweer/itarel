@@ -19,6 +19,8 @@ const perIp = limiter(30, 60_000);
 const DAY = 24 * 60 * 60_000;
 const perCreator = sharedLimiter("upload", envInt("ITAREL_UPLOADS_PER_CREATOR_DAILY", 20), DAY);
 const uploadsDaily = sharedLimiter("upload-day", envInt("ITAREL_UPLOADS_DAILY", 500), DAY);
+/** Bir dosya tek yükleme ister; birkaç hak yarıda kalan denemeler içindir. */
+const perPolicy = sharedLimiter("upload-policy", 5, DAY);
 /**
  * Depodaki dosyanın, etiketi verilen sürümünün özeti. CDN silinen dosyayı bir süre daha verebilir
  * ve benzersiz sorgu bunu atlamaz; okunan kopya o sürüm değilse hakkında karar verilmez.
@@ -58,7 +60,7 @@ export async function POST(request: Request) {
           networkPassphrase: itarelConfig.networkPassphrase,
         });
         // İmza doğrulandıktan sonra düşülür: başkası bir yazarın hakkını tüketemez.
-        if ((await perCreator(policy.creator)) || (await uploadsDaily("all"))) throw new Error("upload_quota");
+        if (await perCreator(policy.creator)) throw new Error("upload_quota");
         const want = hex(policy.content.sha256);
         const stored = await head(pathname).catch((e) => {
           if (e instanceof BlobNotFoundError) return null;
@@ -70,6 +72,9 @@ export async function POST(request: Request) {
           // geldiyse etiketi başkadır ve silme reddedilir.
           await del(pathname, { ifMatch: stored.etag });
         }
+        // Ortak kota yalnızca gerçekten verilecek jetonda düşülür: reddedilen istekleri
+        // tekrarlayan biri herkesin günlük hakkını bitiremesin.
+        if ((await perPolicy(policyId)) || (await uploadsDaily("all"))) throw new Error("upload_quota");
         return {
           allowedContentTypes: ["application/octet-stream"],
           maximumSizeInBytes: policy.content.size,
