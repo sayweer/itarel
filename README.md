@@ -111,13 +111,15 @@ The complete trust model is in [docs/protocol.md](docs/protocol.md#trust-model).
 
 ## Testnet deployment
 
-**Everything above describes Engine v3, which is not live yet.** The site below still runs Engine v2, without strict locks, contract rules or boxes. Once v3 is deployed, links made on v2 keep opening.
+The site runs Engine v3. Links made on v2 keep opening.
 
 | | |
 |---|---|
 | App | <https://itarel.xyz> |
-| Engine (v2) | [`CBYBESUAFPOCDVLD5X6ZULNVYG76LBSCBG2XHYEHFDWEWQDPN3HXOKS5`](https://stellar.expert/explorer/testnet/contract/CBYBESUAFPOCDVLD5X6ZULNVYG76LBSCBG2XHYEHFDWEWQDPN3HXOKS5) |
-| Registry (v2) | [`CB76TDKCOUZR7H7VKEVF4GYAZNNHCFZEHC43IDC3BJS24JJPB74ADGDU`](https://stellar.expert/explorer/testnet/contract/CB76TDKCOUZR7H7VKEVF4GYAZNNHCFZEHC43IDC3BJS24JJPB74ADGDU) |
+| Engine | [`CA744PAQMRX2P63DKF5IUHIZWMQSEJQ3CSE7F63J7WTLRV22HZVR5PUI`](https://stellar.expert/explorer/testnet/contract/CA744PAQMRX2P63DKF5IUHIZWMQSEJQ3CSE7F63J7WTLRV22HZVR5PUI) |
+| Registry | [`CDDQIKMMLFFSGNJWIHVB4TEJWBFOVHYO4JFOURTDJDN36KJ2IQ3G2HCL`](https://stellar.expert/explorer/testnet/contract/CDDQIKMMLFFSGNJWIHVB4TEJWBFOVHYO4JFOURTDJDN36KJ2IQ3G2HCL) |
+| Trustless Work gate | [`CDU76AXYJHQ53YMMTSPTAICYLXGWMRP5APCMBGWAUJOLDAO5AD46BDWC`](https://stellar.expert/explorer/testnet/contract/CDU76AXYJHQ53YMMTSPTAICYLXGWMRP5APCMBGWAUJOLDAO5AD46BDWC) |
+| Engine v2 (older links) | [`CBYBESUAFPOCDVLD5X6ZULNVYG76LBSCBG2XHYEHFDWEWQDPN3HXOKS5`](https://stellar.expert/explorer/testnet/contract/CBYBESUAFPOCDVLD5X6ZULNVYG76LBSCBG2XHYEHFDWEWQDPN3HXOKS5) |
 | Key servers | [`itarel-ks-1`](https://itarel-ks-1.vercel.app/v1/info), [`itarel-ks-2`](https://itarel-ks-2.vercel.app/v1/info), [`itarel-ks-3`](https://itarel-ks-3.vercel.app/v1/info) |
 
 There is no mainnet deployment.
