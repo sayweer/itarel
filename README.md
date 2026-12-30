@@ -97,6 +97,7 @@ For example, "holds at least 100 tokens **and** it is before Friday, **or** is o
 |---|---|
 | One key server | Learns nothing about the content. It can refuse to answer, but the other two are enough. |
 | Two colluding key servers | Can read **everything** locked to that committee. |
+| Your app's RPC provider | Can show a false rule, escrow state or sender. Use one the other party does not control. |
 | A key server's RPC provider | Can trick that server into releasing its share by reporting a false grant. |
 | A reader who opened a link | Can copy the content. Removing the link does not take it back. |
 | Anyone watching the chain | Sees the metadata listed below, but not the content. |
