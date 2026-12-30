@@ -1,6 +1,6 @@
 // Ağda hesabı olmayan okuyucu için sponsorlu hesap açılışı (0 XLM, rezervi sponsor öder).
-// Yalnızca, belirtilen sırrı ŞU AN açabilecek adresler için: rastgele hesap açtırıp
-// sponsorun rezervini kilitlemek mümkün olmasın. İşlemi sponsor imzalar; okuyucunun
+// Yalnızca, belirtilen sırrı ŞU AN açabilecek adresler için. Bu tek başına koruma değildir:
+// herkese açık kurallı bir link her adresi geçirir. Kilitlenen rezervi günlük tavan sınırlar. İşlemi sponsor imzalar; okuyucunun
 // cüzdanı ikinci imzayı atıp kendisi gönderir.
 
 import { Keypair, StrKey } from "@stellar/stellar-sdk";

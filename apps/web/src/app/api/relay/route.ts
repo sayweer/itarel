@@ -142,6 +142,10 @@ export async function POST(request: Request) {
       return json({ error: "bad_request" }, 400);
     }
     if (waiting >= MAX_WAITING) return json({ error: "sponsor_busy" }, 503);
+    // Sıraya girmeden önce aynı denetim: geçersiz imzalı istekler sırayı doldurup başkalarını
+    // bekletmesin. Sıra gelince yeniden kurulur, çünkü sponsorun sıra numarası değişmiş olur.
+    await buildSponsoredRequest(rpc, policy, key, req);
+    if (waiting >= MAX_WAITING) return json({ error: "sponsor_busy" }, 503);
     return await exclusive(() => sendSponsored(rpc, policy, key, req));
   } catch (e) {
     if (e instanceof RelayRejected) return json({ error: e.message }, 400);
