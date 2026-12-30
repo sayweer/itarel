@@ -85,6 +85,8 @@ assert.equal(og.status, 200); assert.match(og.headers.get("content-type"), /imag
 // 5) Kaldırma + blob temizliği
 await it.submitDirect(await signer(creator)(await it.buildRemoveTx(creator.publicKey(), fileLock.policyId)));
 await post("/api/blob/cleanup", { policy: fileLock.policyId });
-const gone = await fetch(`${BLOB}/b/${fileLock.policyId}?x=${Date.now()}`, { cache: "no-store" });
-assert.equal(gone.ok, false, "blob silinmedi"); ok("kaldırılan sırrın dosyası Blob'dan silindi");
+// Depodan hemen silinir ama CDN eski kopyayı bir süre daha verir (belgede 60 sn, ölçülen ~100 sn).
+const stillServed = async () => (await fetch(`${BLOB}/b/${fileLock.policyId}`, { cache: "no-store" })).ok;
+for (const end = Date.now() + 180_000; (await stillServed()) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 5_000));
+assert.equal(await stillServed(), false, "blob silinmedi"); ok("kaldırılan sırrın dosyası Blob'dan silindi");
 console.log(`\nLink: ${SITE}/l/${textLock.policyId}`);
