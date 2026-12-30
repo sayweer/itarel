@@ -45,7 +45,9 @@ export async function vetBySimulation(server: rpc.Server, tx: Transaction): Prom
   const declared = resourceFeeOf(tx);
   const inclusion = Number(tx.fee) - declared;
   if (inclusion > MAX_INCLUSION_FEE) throw new RelayRejected("inclusion_fee_too_high");
-  const sim = await server.simulateTransaction(tx);
+  // "enforce": yetki girdisi işlemde olduğu gibi denetlenir. Varsayılan kipte eksik girdi
+  // simülasyonda tamamlanmış sayılır, zincirde ise işlem düşer ve ücretini sponsor öder.
+  const sim = await server.simulateTransaction(tx, undefined, "enforce");
   if (!rpc.Api.isSimulationSuccess(sim)) throw new RelayRejected(simulationCode(sim));
   const needed = Number(sim.minResourceFee);
   if (declared > needed * 1.5 + 50_000) throw new RelayRejected("resource_fee_too_high");
@@ -120,7 +122,9 @@ export function validateRequestTx(txXdr: string, p: RelayPolicy): Transaction {
   const source = Keypair.fromPublicKey(tx.source);
   const digest = tx.hash();
   if (!tx.signatures.some((sg) => source.verify(digest, sg.signature))) throw new RelayRejected("bad_signature");
-  assertPlainAuth(op.auth ?? [], engineId);
+  const auth = op.auth ?? [];
+  if (auth.length !== 1) throw new RelayRejected("one_auth_only");
+  assertPlainAuth(auth, engineId);
   return tx;
 }
 
