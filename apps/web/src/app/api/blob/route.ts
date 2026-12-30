@@ -19,10 +19,13 @@ const perIp = limiter(30, 60_000);
 const DAY = 24 * 60 * 60_000;
 const perCreator = sharedLimiter("upload", envInt("ITAREL_UPLOADS_PER_CREATOR_DAILY", 20), DAY);
 const uploadsDaily = sharedLimiter("upload-day", envInt("ITAREL_UPLOADS_DAILY", 500), DAY);
-/** Depodaki dosyanın özeti. Benzersiz sorgu, önbellekteki eski kopyayı atlar. */
-async function storedDigest(pathname: string): Promise<string> {
+/**
+ * Depodaki dosyanın, etiketi verilen sürümünün özeti. CDN silinen dosyayı bir süre daha verebilir
+ * ve benzersiz sorgu bunu atlamaz; okunan kopya o sürüm değilse hakkında karar verilmez.
+ */
+async function storedDigest(pathname: string, etag: string): Promise<string> {
   const res = await fetch(`${blobBaseUrl}/${pathname}?v=${Date.now()}`, { cache: "no-store" });
-  if (!res.ok) throw new Error("storage_unavailable");
+  if (!res.ok || res.headers.get("etag") !== etag) throw new Error("storage_unavailable");
   return hex(await sha256(new Uint8Array(await res.arrayBuffer())));
 }
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -62,7 +65,7 @@ export async function POST(request: Request) {
           throw e;
         });
         if (stored) {
-          if ((await storedDigest(pathname)) === want) throw new Error("already_uploaded");
+          if ((await storedDigest(pathname, stored.etag)) === want) throw new Error("already_uploaded");
           // Yanlış bir yükleme yolu tıkamasın. Yalnızca o sürüm silinir: bu arada doğru dosya
           // geldiyse etiketi başkadır ve silme reddedilir.
           await del(pathname, { ifMatch: stored.etag });
@@ -81,8 +84,8 @@ export async function POST(request: Request) {
       // Vercel yükleme bitince çağırır (yerelde çağrılmaz): özet tutmuyorsa sil.
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const { sha256: want } = JSON.parse(tokenPayload ?? "{}") as { sha256?: string };
-        // Yalnızca okunabildiyse ve özet tutmuyorsa sil: geçici bir okuma hatası doğru dosyayı silmesin.
-        const got = await storedDigest(blob.pathname).catch(() => null);
+        // Yalnızca bu sürüm okunabildiyse ve özet tutmuyorsa sil: geçici bir hata doğru dosyayı silmesin.
+        const got = await storedDigest(blob.pathname, blob.etag).catch(() => null);
         if (got !== null && got !== want) await del(blob.pathname, { ifMatch: blob.etag });
       },
     });
