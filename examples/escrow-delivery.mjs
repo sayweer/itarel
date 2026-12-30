@@ -49,6 +49,7 @@ const terms = {
   receiver: seller.address,
   amount: PRICE,
   token: Asset.native().contractId(networkPassphrase),
+  platform: arbiter.address,
   platformFee: 0,
 };
 

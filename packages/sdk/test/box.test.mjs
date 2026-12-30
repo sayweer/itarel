@@ -231,11 +231,11 @@ test("eski Engine'deki politika bulunur ve bütün çağrılar oraya gider", asy
 // Köprü sözleşmesinin testindeki şartlar ve özet (contracts/gate-trustless-work/src/test.rs).
 const terms = {
   amount: 5_000_000_000n, approver: contract(1), code: "02".repeat(32), disputeResolver: contract(3),
-  platformFee: 100, receiver: contract(4), receiverMemo: 7, token: contract(5),
+  platform: contract(6), platformFee: 100, receiver: contract(4), receiverMemo: 7, token: contract(5),
 };
 
 test("trustlessWork: başvuru köprünün hesapladığıyla bayt bayt aynıdır", () => {
-  const digest = "3933d897052823eea069af1d39fcc64f6cba4f3a2ca92d803ed0c6fe";
+  const digest = "8fd6ce3ba8d990138be84ac856eb67c058911186049bee64c85353f7";
   const item = (m) => Buffer.from(escrowItem(contract(9), terms, m)).toString("hex");
   assert.equal(item(), "09".repeat(32) + "ffffffff" + digest);
   assert.equal(item(258), "09".repeat(32) + "00000102" + digest);
@@ -248,29 +248,44 @@ test("trustlessWork: anlaşma zincirdekiyle aynıysa ona bağlanır, farklıysa 
   const onChain = (t) => {
     const entry = (k, val) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val });
     const who = (a) => new Address(a).toScVal();
-    return xdr.ScVal.scvMap([
+    const shown = xdr.ScVal.scvMap([
       entry("amount", nativeToScVal(t.amount, { type: "i128" })), entry("approver", who(t.approver)),
       entry("code", xdr.ScVal.scvBytes(Buffer.from(t.code, "hex"))), entry("dispute_resolver", who(t.disputeResolver)),
-      entry("platform_fee", xdr.ScVal.scvU32(t.platformFee)), entry("receiver", who(t.receiver)),
+      entry("platform", who(t.platform)), entry("platform_fee", xdr.ScVal.scvU32(t.platformFee)), entry("receiver", who(t.receiver)),
       entry("receiver_memo", xdr.ScVal.scvU32(t.receiverMemo)), entry("token", who(t.token)),
+    ]);
+    const i128 = (n) => nativeToScVal(n, { type: "i128" });
+    return xdr.ScVal.scvMap([
+      entry("due", i128(money.due)), entry("held", i128(money.held)), entry("terms", shown), entry("untouched", xdr.ScVal.scvBool(untouched)),
     ]);
   };
   let chain = terms;
+  let money = { due: 5n, held: 5n };
+  let untouched = true;
   sdk.simulate = async (c, method, args) => (calls.push([c.contractId(), method, ...args.map(scValToNative)]), onChain(chain));
   assert.deepEqual(await trustlessWork(sdk, { gate, escrow, terms }), { type: "allows", contract: gate, item: escrowItem(escrow, terms) });
   await trustlessWork(sdk, { gate, escrow, milestone: 2, terms });
-  assert.deepEqual(calls, [[gate, "terms", escrow, null], [gate, "terms", escrow, 2]]);
+  assert.deepEqual(calls, [[gate, "state", escrow, null], [gate, "state", escrow, 2]]);
 
-  const other = contract(6);
+  // Şartlar tutsa da ödenmiş bir emanete ya da parası eksik olana kilitlenmez.
+  untouched = false;
+  await assert.rejects(trustlessWork(sdk, { gate, escrow, terms }), { code: "escrow_used" });
+  untouched = true;
+  money = { due: 5n, held: 4n };
+  await assert.rejects(trustlessWork(sdk, { gate, escrow, terms }), { code: "escrow_unfunded" });
+  money = { due: 5n, held: 6n };
+  await trustlessWork(sdk, { gate, escrow, terms });
+
+  const other = contract(7);
   const changes = {
-    amount: [1n, "amount"], approver: [other, "approver"], code: ["03".repeat(32), "code"], disputeResolver: [other, "dispute_resolver"],
+    amount: [1n, "amount"], approver: [other, "approver"], code: ["03".repeat(32), "code"], disputeResolver: [other, "dispute_resolver"], platform: [other, "platform"],
     platformFee: [9900, "platform_fee"], receiver: [other, "receiver"], receiverMemo: [0, "receiver_memo"], token: [other, "token"],
   };
   for (const [k, [v, name]] of Object.entries(changes)) {
     chain = { ...terms, [k]: v };
     await assert.rejects(trustlessWork(sdk, { gate, escrow, terms }), { code: "terms_changed", message: new RegExp(`: ${name}$`) });
   }
-  for (const bad of [{ escrow: creator }, { milestone: -1 }, { terms: { ...terms, code: "" } }]) {
+  for (const bad of [{ escrow: creator }, { milestone: -1 }, { terms: { ...terms, code: "" } }, { milestone: 0, terms: { ...terms, platform: terms.approver } }]) {
     await assert.rejects(trustlessWork(sdk, { gate, escrow, terms, ...bad }), { code: "bad_escrow" });
   }
 });

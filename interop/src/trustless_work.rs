@@ -4,7 +4,7 @@ use crate::world::{wasm, Cond, Locked, World, NOT_ALLOWED, STRICT};
 use soroban_sdk::token::StellarAssetClient;
 use soroban_sdk::{
     contract, contractimpl, contracttype, vec, xdr::ToXdr, Address, Bytes, Env, IntoVal, Map,
-    String, Symbol, Val, Vec,
+    String, Symbol, TryFromVal, Val, Vec,
 };
 
 const PRICE: i128 = 500 * 10_000_000;
@@ -177,6 +177,32 @@ impl Job {
         item.extend_from_array(&stage.unwrap_or(u32::MAX).to_be_bytes());
         item.append(&Bytes::from(digest).slice(..28));
         item
+    }
+
+    /// Satıcının kilitlemeden önce gördüğü: (dokunulmamış mı, parası tam mı).
+    fn ready(&self, escrow: &Address, stage: Option<u32>) -> (bool, bool) {
+        let e = &self.w.env;
+        let state: Map<Symbol, Val> =
+            self.w
+                .call(&self.gate, "state", (escrow.clone(), stage).into_val(e));
+        let get = |name: &str| state.get(Symbol::new(e, name)).unwrap();
+        let money = |name: &str| i128::try_from_val(e, &get(name)).unwrap();
+        (
+            bool::try_from_val(e, &get("untouched")).unwrap(),
+            money("held") >= money("due"),
+        )
+    }
+
+    fn update(&self, record: &multi::Escrow) -> bool {
+        let e = &self.w.env;
+        matches!(
+            e.try_invoke_contract::<Val, soroban_sdk::Error>(
+                &self.escrow,
+                &Symbol::new(e, "update_escrow"),
+                (self.platform.clone(), record.clone()).into_val(e),
+            ),
+            Ok(Ok(_))
+        )
     }
 
     fn code(&self) -> Val {
@@ -552,4 +578,121 @@ fn malformed_escrow_reference_only_denies() {
     let l =
         j.w.lock(&j.seller, j.rule(Bytes::from_array(e, &item)), "x");
     assert_eq!(j.w.open(&l, &j.buyer, 0, &[0, 1]), Err(NOT_ALLOWED));
+}
+
+/// Trustless Work'ün kaydı tuttuğu depo anahtarı.
+#[contracttype]
+enum DataKey {
+    Escrow,
+}
+
+/// Alıcı kendi sözleşmesine "ödendi" yazıp sonra onu gerçek koda yükseltebilir. Kod özeti ve
+/// şartlar tutar; satıcıyı yalnızca durum denetimi korur.
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn forged_history_under_genuine_code_is_visible_before_locking() {
+    let (j, _, record) = single_job();
+    let e = &j.w.env;
+    assert_eq!(j.ready(&j.escrow, None), (true, true));
+
+    let fake = e.register(wasm("tw_single.wasm").as_slice(), ());
+    let paid = single::Escrow {
+        flags: Flags {
+            disputed: false,
+            released: true,
+            resolved: false,
+        },
+        ..record
+    };
+    e.as_contract(&fake, || {
+        e.storage().persistent().set(&DataKey::Escrow, &paid)
+    });
+    let item = j.item_with(&fake, None, Some(j.code()));
+    assert_eq!(item, j.item_with(&fake, None, None), "kod ve şartlar aynı");
+    let file = j.w.lock(&j.seller, j.rule(item), "f");
+    assert_eq!(j.who_opens(&file, "f"), BUYER, "denetlemeyen kandırılırdı");
+    assert_eq!(j.ready(&fake, None), (false, false));
+}
+
+/// Parası yatmamış aşamalı emanette platform tutarı bir kuruşa indirip ödendikten sonra geri
+/// yazabilir. Satıcı ancak para tamamken kilitler.
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn unfunded_stage_is_visible_before_locking() {
+    let (j, record) = staged_job();
+    let e = &j.w.env;
+    assert_eq!(j.ready(&j.escrow, Some(0)), (true, true));
+    let empty = e.register(wasm("tw_multi.wasm").as_slice(), ());
+    let _: Val =
+        j.w.call(&empty, "initialize_escrow", (record.clone(),).into_val(e));
+    assert_eq!(j.ready(&empty, Some(0)), (true, false));
+    let part = (j.buyer.clone(), record, PRICE * 2 - 1).into_val(e);
+    let _: Val = j.w.call(&empty, "fund_escrow", part);
+    assert_eq!(j.ready(&empty, Some(0)), (true, false));
+}
+
+/// Bilinen sınır: aşamalı emanette platform alıcıyla birlikse, iade edilmiş bir aşamayı silip
+/// bir kuruşa yeniden kurarak dosyayı açtırabilir. Fazladan tek birim bunu engeller, çünkü
+/// Trustless Work bakiye sıfırlanmadan kaydı değiştirtmez.
+#[test]
+#[ignore = "scripts/interop.sh"]
+fn staged_job_trusts_the_platform_unless_a_unit_stays() {
+    for extra in [0i128, 1] {
+        let (j, record) = staged_job();
+        let e = &j.w.env;
+        if extra > 0 {
+            j.run(
+                "fund_escrow",
+                (j.buyer.clone(), record.clone(), extra).into_val(e),
+            );
+        }
+        let file = j.deliver(Some(1), "kod.zip");
+        let pay = |i: u32| {
+            j.run("approve_milestone", (i, j.buyer.clone()).into_val(e));
+            j.run(
+                "release_milestone_funds",
+                (j.buyer.clone(), j.platform.clone(), i).into_val(e),
+            );
+        };
+        pay(0);
+        j.run("dispute_milestone", (1u32, j.buyer.clone()).into_val(e));
+        let refund = j.payout(&j.buyer);
+        j.run(
+            "resolve_milestone_dispute",
+            (j.arbiter.clone(), 1u32, j.platform.clone(), refund).into_val(e),
+        );
+        assert_eq!(j.who_opens(&file, "kod.zip"), ARBITER);
+
+        let paid = |m: multi::Milestone| multi::Milestone {
+            flags: multi::Flags {
+                disputed: false,
+                released: true,
+                resolved: false,
+                approved: true,
+            },
+            ..m
+        };
+        let first = paid(record.milestones.get(0).unwrap());
+        let second = record.milestones.get(1).unwrap();
+        let with = |milestones| multi::Escrow {
+            milestones,
+            ..record.clone()
+        };
+        let shrunk = j.update(&with(vec![e, first.clone()]));
+        assert_eq!(shrunk, extra == 0);
+        if !shrunk {
+            assert_eq!(j.who_opens(&file, "kod.zip"), ARBITER);
+            continue;
+        }
+        let dust = multi::Milestone {
+            amount: 1,
+            ..second.clone()
+        };
+        let cheap = with(vec![e, first.clone(), dust]);
+        assert!(j.update(&cheap));
+        j.run("fund_escrow", (j.buyer.clone(), cheap, 1i128).into_val(e));
+        pay(1);
+        assert!(j.update(&with(vec![e, first, paid(second)])));
+        assert_eq!(j.who_opens(&file, "kod.zip"), BUYER);
+    }
 }

@@ -81,6 +81,7 @@ Content over 4 KB is not stored on chain. Pass `uploadBlob` to `lock` and `fetch
 
 - Have the seller's app read the job from chain first and check the buyer, the amount, **the token** and the arbiter. A buyer could fund the job with a worthless token they made themselves, or name themselves as arbiter.
 - If the deal can be edited later, tie the lock to its terms and not only to its id. Otherwise someone can finish the job, rewrite who the buyer is, and open the file.
+- Lock only against a job that is **fully funded, unpaid and undisputed**. Otherwise the file may open at once, or for less than the agreed price.
 - Decide what happens after a refund. In the sample nobody can open the file then.
 
 ## Trustless Work escrows
@@ -99,23 +100,34 @@ const allowed = await trustlessWork(itarel, {
     receiver: seller,
     amount: 5_000_000_000n,
     token: USDC,
+    platform,         // the platform role of the escrow
     platformFee: 100, // basis points
   },
 });
 // then: rule: [[allowed]]
 ```
 
-If the escrow on chain differs from `terms`, this throws `terms_changed` and nothing gets locked.
+Nothing gets locked unless the escrow is exactly the agreed one and ready:
 
-**Set `code` from your own release, never by reading it from the escrow.** A buyer can deploy a look-alike contract that shows the agreed terms and simply says "released". The code hash is what tells them apart. Get it with `stellar contract info hash --wasm escrow.wasm`, or from the platform that deploys the escrows.
+| Error | Meaning |
+|---|---|
+| `terms_changed` | the escrow on chain differs from `terms` |
+| `escrow_used` | it was already released, disputed or resolved |
+| `escrow_unfunded` | it does not hold the full amount yet. In a multi release escrow, that means all open milestones |
+
+These checks trust the RPC you use. Use one the buyer does not control.
+
+**Set `code` from your own release, never by reading it from the escrow.** A buyer can deploy a look-alike contract that shows the agreed terms and simply says "released". The code hash exposes that. It does not prove the record is honest, because a buyer can write a paid record first and then upgrade their contract to the genuine code. That is what `escrow_used` catches. Get the hash with `stellar contract info hash --wasm escrow.wasm`, or from the platform that deploys the escrows.
 
 | Escrow state | Who can open |
 |---|---|
 | Funded | nobody |
 | Released | `approver` (the buyer) |
-| Disputed, or resolved by the arbiter | `dispute_resolver` |
+| Disputed before release, or resolved by the arbiter | `dispute_resolver` |
 
-The file belongs to these exact terms, not to the escrow address. Trustless Work lets the platform edit an escrow whenever its balance is zero, even after it paid out or refunded. If the buyer, arbiter, receiver, amount, token or fee change, the file closes for everyone, including a buyer who already paid. To prevent that, fund the escrow with one extra unit (0.0000001 of the token). The balance then never reaches zero and Trustless Work refuses every edit. Otherwise the buyer should open and save the file right after paying.
+The file belongs to these exact terms, not to the escrow address. Trustless Work lets the platform edit an escrow whenever its balance is zero, even after it paid out or refunded. If the buyer, arbiter, receiver, platform, amount, token or fee change, the file closes for everyone, including a buyer who already paid. To prevent that, fund the escrow with one extra unit (0.0000001 of the token). The balance then never reaches zero and Trustless Work refuses every edit. Otherwise the buyer should open and save the file right after paying.
+
+**In a multi release escrow you trust the platform, unless that extra unit stays in.** The escrow does not record how much a milestone paid. At zero balance, a platform working with the buyer can rebuild a refunded milestone at a tiny price, have it released, and write the old price back. The file then opens for the buyer. Fund the extra unit before the seller locks. `trustlessWork` refuses a multi release escrow whose platform is also the buyer.
 
 After an arbiter resolves a dispute, the escrow does not record who was paid. The gate therefore keeps the file open to the arbiter only, and the arbiter passes it on if the buyer should have it.
 
@@ -150,6 +162,7 @@ opened.close();
 ```
 
 - The last argument of `sealItem` ties the item to its owner. Someone who copies a sealed vote and submits it as their own gets an item that does not open. Take it from data the voter cannot fake, such as the address your contract recorded.
+- This check is only as honest as the RPC you read from. The box id commits to its creator, not to its rule, so an RPC working with the organizer could show voters a stricter rule than the real one. Use an RPC the organizer does not control, or compare two.
 - `sealItem` refuses a box whose committee is weaker than your own pinned one. It does not judge the rule, which is why the check above matters. It ignores `allows` conditions: if your contract also has a say, make sure it says no until voting ends.
 - The person who counts sees each vote after voting ends. This hides votes *during* the vote, not forever.
 - A rule can name your contract here too, with `allows`.

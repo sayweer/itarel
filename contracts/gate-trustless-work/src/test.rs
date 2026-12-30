@@ -51,6 +51,7 @@ pub struct Milestone {
 pub struct Roles {
     pub approver: Address,
     pub service_provider: Address,
+    pub platform: Address,
     pub dispute_resolver: Address,
     pub receiver: Address,
 }
@@ -131,6 +132,7 @@ fn setup() -> Setup {
     let roles = Roles {
         approver: Address::generate(&env),
         service_provider: Address::generate(&env),
+        platform: Address::generate(&env),
         dispute_resolver: Address::generate(&env),
         receiver: Address::generate(&env),
     };
@@ -253,10 +255,11 @@ fn changed_terms_close_the_file() {
     escrow.set(&agreed);
     let item = s.item(&id, None);
     let eve = Address::generate(&s.env);
-    let changes: [fn(&mut Escrow, &Address); 7] = [
+    let changes: [fn(&mut Escrow, &Address); 8] = [
         |e, x| e.roles.approver = x.clone(),
         |e, x| e.roles.dispute_resolver = x.clone(),
         |e, x| e.roles.receiver = x.clone(),
+        |e, x| e.roles.platform = x.clone(),
         |e, x| e.trustline.address = x.clone(),
         |e, _| e.amount = 1,
         |e, _| e.platform_fee = 9900,
@@ -305,6 +308,7 @@ fn digest_matches_the_sdk() {
         approver: c(1),
         code: BytesN::from_array(&e, &[2; 32]),
         dispute_resolver: c(3),
+        platform: c(6),
         platform_fee: 100,
         receiver: c(4),
         receiver_memo: 7,
@@ -316,8 +320,75 @@ fn digest_matches_the_sdk() {
         .collect();
     assert_eq!(
         hex,
-        "3933d897052823eea069af1d39fcc64f6cba4f3a2ca92d803ed0c6fe"
+        "8fd6ce3ba8d990138be84ac856eb67c058911186049bee64c85353f7"
     );
+}
+
+/// Trustless Work ödenmiş işte de anlaşmazlık açtırır: hakem o dosyayı artık açamaz.
+#[test]
+fn dispute_after_payment_does_not_open_for_the_arbiter() {
+    let s = setup();
+    let id = s.env.register(Single, ());
+    SingleClient::new(&s.env, &id).set(&s.single(Flags {
+        disputed: true,
+        ..RELEASED
+    }));
+    assert_eq!(s.all(&s.item(&id, None)), BUYER);
+}
+
+#[test]
+fn state_reports_money_and_history() {
+    use soroban_sdk::token::StellarAssetClient;
+    let mut s = setup();
+    s.env.mock_all_auths();
+    let token = s
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&s.env))
+        .address();
+    s.trustline.address = token.clone();
+    let mint = |to: &Address, n| StellarAssetClient::new(&s.env, &token).mint(to, &n);
+
+    let id = s.env.register(Single, ());
+    let escrow = SingleClient::new(&s.env, &id);
+    for (flags, untouched) in [
+        (LOCKED, true),
+        (RELEASED, false),
+        (DISPUTED, false),
+        (RESOLVED, false),
+    ] {
+        escrow.set(&s.single(flags));
+        assert_eq!(s.gate.state(&id, &None).untouched, untouched);
+    }
+    mint(&id, 499);
+    let state = s.gate.state(&id, &None);
+    assert_eq!((state.due, state.held), (500, 499));
+    assert_eq!(state.terms, s.gate.terms(&id, &None));
+
+    // Aşamalıda para ortaktır: kapanmamış bütün aşamalara yetmelidir.
+    let staged = s.env.register(Multi, ());
+    let stage = |amount, flags| Milestone {
+        amount,
+        flags,
+        receiver: s.roles.receiver.clone(),
+    };
+    MultiClient::new(&s.env, &staged).set(&Staged {
+        title: String::from_str(&s.env, "site"),
+        roles: s.roles.clone(),
+        platform_fee: 0,
+        trustline: s.trustline.clone(),
+        receiver_memo: 0,
+        milestones: vec![
+            &s.env,
+            stage(1, RELEASED),
+            stage(20, LOCKED),
+            stage(300, DISPUTED),
+            stage(4000, RESOLVED),
+        ],
+    });
+    mint(&staged, 320);
+    let state = s.gate.state(&staged, &Some(1));
+    assert_eq!((state.due, state.held, state.untouched), (320, 320, true));
+    assert!(!s.gate.state(&staged, &Some(0)).untouched);
 }
 
 /// Bir emanetin ödenmesi başka bir emanetin dosyasını açmaz.
