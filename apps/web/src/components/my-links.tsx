@@ -45,7 +45,7 @@ export function MyLinks({ lang }: { lang: Lang }) {
         .catch(() => null);
       if (!alive || !r) return;
       setData({ ...r, owner: address, since });
-      if (r.enabled) markSeen(address);
+      if (r.enabled && r.opens[0]) markSeen(address, r.opens[0].at);
     };
     void load();
     const timer = setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS);

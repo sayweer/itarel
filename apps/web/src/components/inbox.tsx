@@ -18,8 +18,12 @@ export function lastSeen(address: string): number {
   return Number(localStorage.getItem(SEEN(address)) ?? 0) || 0;
 }
 
-export function markSeen(address: string) {
-  localStorage.setItem(SEEN(address), String(Date.now()));
+/**
+ * `at`: gösterilen en yeni açılışın zamanı. Cihazın saati yazılmaz: dizin zincirin gerisinden
+ * gelir, o arada olan ve henüz gösterilmeyen bir açılış "görüldü" sayılırdı.
+ */
+export function markSeen(address: string, at: number) {
+  localStorage.setItem(SEEN(address), String(at));
   window.dispatchEvent(new Event(SEEN_EVENT));
 }
 
