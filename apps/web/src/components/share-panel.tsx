@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState, type Ref } from "react";
-import type { Draft } from "@/lib/draft";
+import { audienceOf, type Draft } from "@/lib/draft";
 import { formatDate } from "@/lib/format";
 import { dicts, type Lang } from "@/lib/i18n";
 import { Button, CopyButton, Stamp } from "./ui";
@@ -11,9 +11,11 @@ import { Button, CopyButton, Stamp } from "./ui";
 export function announcement(lang: Lang, note: string, clauses: Draft[][], link: string): string {
   const t = dicts[lang].sharing;
   const [clause, ...others] = clauses;
-  const main = others.length ? undefined : clause?.[0];
+  // Kitle dışında bir koşul daha varsa (ör. rol) "şu token'ı tutan herkes" demek yanlış olur.
+  const audience = audienceOf(clauses);
+  const main = clause?.[0];
   const who =
-    main?.type === "balance" && main.asset ? t.holders(main.asset.code, main.min.trim()) : main?.type === "anyOf" ? t.wallets : t.other;
+    audience === "holders" && main?.asset ? t.holders(main.asset.code, main.min.trim()) : audience === "wallets" ? t.wallets : t.other;
   const times = others.length
     ? []
     : clause!.flatMap((d) => {

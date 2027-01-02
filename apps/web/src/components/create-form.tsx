@@ -84,7 +84,9 @@ export function CreateForm({ lang }: { lang: Lang }) {
       }));
       if (!alive) return;
       const next = fromRule(policy.rule, assets, lang);
-      if (next.length) setClauses(next);
+      // Kuralın hiçbir yolu formda kurulamıyorsa (ör. uygulama kontratı) "aynı kural" denmez.
+      if (!next.length) throw new Error("rule does not fit the form");
+      setClauses(next);
       setReused({ note: policy.note || dicts[lang].noNote });
     })().catch((e) => {
       console.error("reuse rule", e);
