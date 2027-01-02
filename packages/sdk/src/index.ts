@@ -767,8 +767,8 @@ export class Itarel {
   ): Promise<{ c1: string; c2: string }> {
     if (!isServerUrl(s.url)) throw new ItarelError("bad_server", `${s.url}: geçersiz sunucu adresi`);
     for (let attempt = 0; attempt < 6; attempt++) {
-      // Ağ hatası, zaman aşımı ve 5xx geçicidir (soğuk başlangıç): Grant'in bedeli ödendi,
-      // tek bir takılma yüzünden sunucuyu eleme.
+      // Ağ hatası, zaman aşımı, 5xx (soğuk başlangıç) ve hız sınırı (aynı ağdan çok okuyucu)
+      // geçicidir: Grant'in bedeli ödendi, tek bir takılma yüzünden sunucuyu eleme.
       const res = await fetch(`${s.url}/v1/key`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -778,7 +778,7 @@ export class Itarel {
         // Yanıt vermeyen tek sunucu açmayı sonsuza dek bekletmesin.
         signal: AbortSignal.timeout(15_000),
       }).catch(() => null);
-      if (!res || res.status >= 500) {
+      if (!res || res.status >= 500 || res.status === 429) {
         await sleep(1000 + attempt * 500);
         continue;
       }
@@ -903,12 +903,17 @@ export class Itarel {
   /**
    * Kuralın her koşulu bu çağıran için şu an tutuyor mu. Sözleşmedeki `holds` ile aynı
    * mantık; yalnızca "neden açamıyorum" açıklaması içindir, yetkiyi sözleşme verir.
-   * Dış çağrı hata verirse koşul sağlanmamış sayılır (sözleşme de öyle sayar).
+   * Sözleşmenin hatası koşulu sağlanmamış sayar (Engine de öyle sayar); ağ hatası fırlatılır,
+   * yoksa meşgul bir RPC "bakiyen yok" diye gösterilirdi.
    */
   async explainRule(rule: Rule, caller: string, policyId: string): Promise<CondStatus[][]> {
     const who = new Address(caller).toScVal();
     const call = async (contract: string, method: string, args: xdr.ScVal[]) =>
       scValToNative(await this.simulate(new Contract(contract), method, args)) as unknown;
+    const unmet = (e: unknown) => {
+      if (e instanceof ItarelError) return null;
+      throw e;
+    };
     // Sözleşme zamanı defterden okur; tarayıcı saati yanlışsa açıklama da yanlış olurdu.
     const closed = Number((await this.rpc.getLatestLedger()).closeTime);
     const now = Number.isFinite(closed) && closed > 0 ? closed : Date.now() / 1000;
@@ -921,20 +926,20 @@ export class Itarel {
         case "anyOf":
           return { cond, met: cond.addresses.includes(caller) };
         case "balance": {
-          const b = await call(cond.token, "balance", [who]).catch(() => null);
+          const b = await call(cond.token, "balance", [who]).catch(unmet);
           const balance = typeof b === "bigint" ? b : 0n;
           return { cond, met: balance >= cond.min, balance };
         }
         case "authorized":
-          return { cond, met: (await call(cond.token, "authorized", [who]).catch(() => false)) === true };
+          return { cond, met: (await call(cond.token, "authorized", [who]).catch(unmet)) === true };
         case "role": {
-          const r = await call(cond.contract, "has_role", [who, xdr.ScVal.scvSymbol(cond.role)]).catch(() => null);
+          const r = await call(cond.contract, "has_role", [who, xdr.ScVal.scvSymbol(cond.role)]).catch(unmet);
           // Sözleşme `Option<u32>` bekler; başka türde yanıt (ör. bool) sağlanmış sayılmaz.
           return { cond, met: typeof r === "number" };
         }
         case "allows": {
           const args = [who, bytesVal(unhex(policyId)), bytesVal(cond.item)];
-          return { cond, met: (await call(cond.contract, "can_open", args).catch(() => false)) === true };
+          return { cond, met: (await call(cond.contract, "can_open", args).catch(unmet)) === true };
         }
       }
     };
