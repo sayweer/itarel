@@ -76,6 +76,7 @@ async function sendSponsored(
       if (lastHash && e instanceof RelayRejected && (await rpc.getTransaction(lastHash)).status === "SUCCESS") {
         return json({ hash: lastHash });
       }
+      if (attempt > 0 && !lastHash) await refund(req.caller);
       throw e;
     }
     if (attempt === 0 && (await limited(req.caller))) return json({ error: "rate_limited" }, 429);

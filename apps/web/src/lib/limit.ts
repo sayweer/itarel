@@ -30,6 +30,11 @@ local n = redis.call('INCR', KEYS[1])
 if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return n`;
 
+/** Yalnızca var olan sayaçtan düşer: pencere bu arada döndüyse DECR süresiz bir -1 kaydı bırakırdı. */
+const UNCOUNT = `
+if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then return redis.call('DECR', KEYS[1]) end
+return 0`;
+
 /**
  * Sponsorun parasını koruyan sınırlar için: Redis bağlıysa sayaç bütün sunucu örneklerinde
  * ortaktır ve yeniden başlatmada sıfırlanmaz (sabit pencere). Redis yoksa ya da yanıt
@@ -52,7 +57,7 @@ export function sharedLimiter(name: string, perWindow: number, windowMs: number)
     }
   };
   hit.refund = async (key: string): Promise<void> => {
-    await store?.decr(bucket(key)).catch((e) => console.error("limit", e));
+    await store?.eval(UNCOUNT, [bucket(key)], []).catch((e) => console.error("limit", e));
   };
   return hit;
 }
