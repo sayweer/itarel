@@ -31,11 +31,12 @@ const GUARDIAN = svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 2
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  const policy = isPolicyId(id) ? await reader().getPolicy(id).catch(() => null) : null;
+  // undefined: ağa ulaşılamadı. Link sağlam olabilir; kart öyle demez ve önbelleğe alınmaz.
+  const policy = isPolicyId(id) ? await reader().getPolicy(id).catch(() => undefined) : null;
   const live = policy && !policy.removed ? policy : null;
   const tokens = live ? await tokenMeta(live) : {};
   const audience = audienceLabel(live ? ruleAudience(live.rule, tokens) : null, "en");
-  const title = live?.note || (live ? "Something is locked here." : "This link is not available.");
+  const title = live?.note || (live || policy === undefined ? "Something is locked here." : "This link is not available.");
   const rule = live ? ruleSummary(live.rule, "en", tokens) : "";
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
@@ -80,7 +81,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     {
       ...size,
       // Her istek bir zincir okuması ve PNG çizimi; paylaşım botları kısa süre önbellekten alsın.
-      headers: { "cache-control": "public, max-age=300, s-maxage=300" },
+      headers: { "cache-control": policy === undefined ? "no-store" : "public, max-age=300, s-maxage=300" },
       fonts: [
         { name: "Schibsted", data: await semibold, style: "normal", weight: 600 },
         { name: "Schibsted", data: await extrabold, style: "normal", weight: 800 },
