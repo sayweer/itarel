@@ -32,24 +32,32 @@ export async function POST(request: Request) {
   }
 
   const r = reader();
-  const exists = await r.rpc.getAccount(address).then(
-    () => true,
-    () => false,
-  );
-  if (exists) return Response.json({ error: "already_active" }, { status: 409 });
-
-  const policy = await r.getPolicy(policyId).catch(() => null);
-  if (!policy || policy.removed) return Response.json({ error: "not_found" }, { status: 404 });
-  if ((await r.pickClause(policy, address).catch(() => null)) === null) {
-    return Response.json({ error: "not_allowed" }, { status: 403 });
-  }
-  if ((await perIp(clientIp(request))) || (await daily("all"))) {
-    return Response.json({ error: "rate_limited" }, { status: 429 });
-  }
-
   const key = Keypair.fromSecret(secret);
-  const sponsorAccount = await r.rpc.getAccount(key.publicKey()).catch(() => null);
-  if (!sponsorAccount) return Response.json({ error: "relay_failed" }, { status: 502 });
-  const xdr = buildActivationTx(sponsorAccount, address, key, itarelConfig.networkPassphrase);
-  return Response.json({ xdr });
+  try {
+    const exists = await r.rpc.getAccount(address).then(
+      () => true,
+      (e: unknown) => {
+        if (/account not found/i.test(String((e as Error)?.message))) return false;
+        throw e;
+      },
+    );
+    if (exists) return Response.json({ error: "already_active" }, { status: 409 });
+
+    const policy = await r.getPolicy(policyId);
+    if (!policy || policy.removed) return Response.json({ error: "not_found" }, { status: 404 });
+    if ((await r.pickClause(policy, address)) === null) {
+      return Response.json({ error: "not_allowed" }, { status: 403 });
+    }
+    // Haklardan önce okunur: sponsor hesabı okunamazsa okuyucunun hakkı yanmasın.
+    const sponsorAccount = await r.rpc.getAccount(key.publicKey());
+    if ((await perIp(clientIp(request))) || (await daily("all"))) {
+      return Response.json({ error: "rate_limited" }, { status: 429 });
+    }
+    const xdr = buildActivationTx(sponsorAccount, address, key, itarelConfig.networkPassphrase);
+    return Response.json({ xdr });
+  } catch (e) {
+    // Ağ hatası "böyle bir link yok" ya da "bu cüzdan açamaz" diye gösterilmez.
+    console.error("activate", e);
+    return Response.json({ error: "relay_failed" }, { status: 502 });
+  }
 }
